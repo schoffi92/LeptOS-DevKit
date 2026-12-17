@@ -118,7 +118,7 @@ pixels per line) for the program to use.
 | Type | Fields of `struct gfx_event` |
 |---|---|
 | `WIN_EVENT_KEY` | `key.scancode` (PC set 1), `key.pressed` (0 on release), `key.extended` (arrows and the like), `key.modifiers` (`INPUT_MOD_SHIFT`, `_CTRL`, `_ALT`, `_ALTGR`, `_CAPS`), `key.ch` (the Unicode character typed in the user's layout, 0 for none), `key.ascii` |
-| `WIN_EVENT_MOUSE` | `x`, `y` (in the window), `kind` (`WIN_MOUSE_MOVE`, `_PRESS`, `_RELEASE`), `buttons` (`INPUT_BUTTON_LEFT`, `_RIGHT`, `_MIDDLE` held) |
+| `WIN_EVENT_MOUSE` | `x`, `y` (in the window), `kind` (`WIN_MOUSE_MOVE`, `_PRESS`, `_RELEASE`, `_WHEEL`), `buttons` (`INPUT_BUTTON_LEFT`, `_RIGHT`, `_MIDDLE` held); for `WIN_MOUSE_WHEEL`, `wheel`: the notches, positive towards the user (scroll down). The wheel goes to the window under the pointer, focused or not |
 | `WIN_EVENT_CLOSE` | the close box was clicked |
 | `WIN_EVENT_FOCUS` | `focused`: got (1) or lost (0) the keyboard focus |
 | `WIN_EVENT_RESIZE` | `width`, `height`: a resizable window was maximised or restored. It already has its new size and pixels (the old picture top-left): draw everything again, then `gfx_show`. |

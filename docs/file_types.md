@@ -73,6 +73,7 @@ any launch. Two related fields:
 | NetSurf | `.html .htm .xhtml .png .jpg .jpeg .gif .bmp` |
 | Links | `.html .htm` |
 | EPUB Reader | `.epub` |
+| Jukebox | `.mp3 .flac .ogg .oga .wav .m3u .m3u8` |
 | Markdown Editor | `.md .markdown` |
 | Edit | `.txt .md .lua .c .h .json .xml .ui .css .conf .ini .cfg .log .csv .sh .desktop` |
 | play | `.wav .mp3 .flac` (in a Terminal window: closing it stops the sound) |
@@ -81,6 +82,9 @@ any launch. Two related fields:
 
 `/bin/open` (`src/user/apps/open/open.c`) does the following:
 
+0. A few types belong to base programs, not packs: `.lpatch` (a system
+   patch) opens in `/bin/sysupdate`, the System Update window
+   (`docs/patching.md`). `--with` skips this.
 1. It asks regd for the installed packs (`REG_LIST`) and reads each pack's
    `<mount>/manifest.json`. It can't just list `/apps`, because each pack
    is a mount, and a mount point doesn't appear in its parent's listing.
@@ -103,5 +107,5 @@ declared `0755` is served as `0555`, and a document declared `0644` as
 
 These lines in `src/drive/kernel/launch.list` run at boot with `open -n`.
 They check that a `.jpg` resolves to NetSurf (as a `file://` URL), that
-`.html` would ask between Links and NetSurf, and that a file with no
-extension finds no app.
+`.html` would ask between Links and NetSurf, that a file with no
+extension finds no app, and that a `.lpatch` goes to `/bin/sysupdate`.

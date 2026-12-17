@@ -157,6 +157,7 @@
 #define SDL_VIDEO_DRIVER_DUMMY 1        /* ours, named "leptos" (see above) */
 #define SDL_AUDIO_DRIVER_DUMMY 1        /* ours, named "leptos" */
 #define SDL_VIDEO_RENDER_SW 1           /* (always there in SDL2: the software renderer) */
+#define SDL_VIDEO_OPENGL 1              /* SDL_GL_*: our libGL.so.1, GL 1.1 (no GL renderer) */
 #define SDL_THREAD_PTHREAD 1
 #define SDL_THREAD_PTHREAD_RECURSIVE_MUTEX 1
 #define SDL_TIMER_UNIX 1

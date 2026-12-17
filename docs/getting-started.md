@@ -27,6 +27,7 @@ The Lua modules are in `lua/lua_api.md`; the C libraries in
 | `lua-terminal` | a Lua script in a Terminal window, reading every key |
 | `c-window` | the same window app in C |
 | `c-console` | a C program in a Terminal window |
+| `c-opengl` | a C program drawing with OpenGL 1.1 in an SDL 2 window |
 
 The name is the pack's: up to 10 lowercase letters, digits, `-` or `_`.
 `lapp-new` makes a folder of that name with the source, the manifest and
@@ -84,3 +85,6 @@ To try a new version, remove the old one first: `sudo pkg remove <name>`.
 - Dialogs laid out in Qt Designer: `docs/form_dialog.md`.
 - Threads (`<pthread.h>`, `<semaphore.h>`): `docs/threads.md`.
 - SDL 2 (`#include "SDL.h"`, `-lSDL2`): `docs/sdl2.md`.
+- OpenGL 1.1 and GLU (`<GL/gl.h>`, `<GL/glu.h>`, `-lGL -lGLU`), in an SDL
+  window (`SDL_WINDOW_OPENGL`) or a gfx window (`<GL/lept.h>`): the
+  `c-opengl` template.

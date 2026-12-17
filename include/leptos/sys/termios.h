@@ -45,6 +45,29 @@ struct winsize {
 #define OPOST   0x0001
 #define ONLCR   0x0004
 
+/* For a serial line: a pseudo-terminal has none, so these are accepted
+   (raw-mode code clears and sets them) and have no effect. The values are
+   the usual ones (Linux's), as the ones above are. */
+#define IGNBRK  0x0001      /* c_iflag: breaks, parity, 8th bit, CR/NL */
+#define BRKINT  0x0002
+#define IGNPAR  0x0004
+#define PARMRK  0x0008
+#define INPCK   0x0010
+#define ISTRIP  0x0020
+#define INLCR   0x0040
+#define IGNCR   0x0080
+#define CSIZE   0x0030      /* c_cflag: character size, parity, stop bits */
+#define CS5     0x0000
+#define CS6     0x0010
+#define CS7     0x0020
+#define CS8     0x0030
+#define CSTOPB  0x0040
+#define CREAD   0x0080
+#define PARENB  0x0100
+#define PARODD  0x0200
+#define HUPCL   0x0400
+#define CLOCAL  0x0800
+
 /* c_cc indexes */
 #define VINTR   0
 #define VERASE  2

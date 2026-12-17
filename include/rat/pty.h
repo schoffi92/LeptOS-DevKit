@@ -47,6 +47,18 @@
  * read, master reads return 0.
  */
 
+/*
+ * Pipes (PTY_PIPE) live here too: a byte stream between processes with no
+ * line discipline, for the shell's `a | b`. handle is the read end,
+ * handle2 the write end; both are granted to children like terminal ends.
+ * A read with nothing there waits (PTY_NOWAIT: RAT_EAGAIN), and returns 0
+ * once every write end is closed; a write into a full pipe waits, and
+ * fails with RAT_EPIPE once every read end is closed. Writes of at most
+ * PTY_PIPE_ATOMIC bytes are never split. PTY_GETATTR, PTY_SETATTR and
+ * PTY_NOTIFY do not apply to them (RAT_EINVAL): a pipe is not a terminal.
+ */
+#define PTY_PIPE_ATOMIC 512         /* PIPE_BUF */
+
 #define PTY_DATA_MAX 1024           /* bytes per read or write call */
 
 /* The flags and c_cc indexes the service understands; the same values as
@@ -74,6 +86,7 @@ enum pty_op {
     PTY_GRANT   = 6,    /* handle, pid: a copy for that process, same number */
     PTY_CLOSE   = 7,    /* handle */
     PTY_NOTIFY  = 8,    /* handle (a master end): send me PTY_MSG_OUTPUT */
+    PTY_PIPE    = 9,    /* -> handle = read end, handle2 = write end */
 };
 
 #define PTY_NOWAIT 1                /* pty_request.flags */
@@ -96,7 +109,7 @@ struct pty_request {
 
 struct pty_reply {
     int64_t status;                 /* >= 0 (bytes for read/write) or RAT_E* */
-    uint32_t handle, handle2;       /* PTY_CREATE */
+    uint32_t handle, handle2;       /* PTY_CREATE, PTY_PIPE */
     struct pty_attr attr;           /* PTY_GETATTR */
     uint32_t winch;                 /* every reply about a pty: how many times its
                                        rows/cols have changed (so a reader learns

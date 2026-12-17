@@ -9,7 +9,7 @@
  * so listing that folder lists the themes. A theme is data only: no code of
  * a theme ever runs, so a theme cannot take over the programs that draw with
  * it (the display server, the password prompt). tools/mktheme builds a
- * theme from src/themes/<codename>/ (theme.ini and icons/*.bmp); lib/theme.c
+ * theme from src/themes/<codename>/ (theme.ini and icons/<name>.bmp); lib/theme.c
  * reads it. The format is in docs/theme_format.md.
  *
  * The lists below are ABI. Their order gives each entry its number, so they

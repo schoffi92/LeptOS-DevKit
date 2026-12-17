@@ -122,7 +122,7 @@ says which version added what.
   for a key by its quoted name anywhere in the text. Keep the file short,
   put `name`, `version`, `type` and `entry` near the top, and do not use
   those names as keys elsewhere in it.
-- A pack holds at most 96 entries, counting the manifest, `SHA256SUMS` and
+- A pack holds at most 256 entries, counting the manifest, `SHA256SUMS` and
   its signature.
 - Paths in a pack are relative, use `/`, and contain no `..`.
 - A file name is at most 123 characters (RatFS).

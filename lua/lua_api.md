@@ -1,15 +1,21 @@
 # Lua on LeptOS: the modules
 
 `/bin/lua` is Lua 5.5 with all of its standard libraries, plus five
-modules of LeptOS's own:
+modules of LeptOS's own. Of the standard ones, `io.popen` and `os.execute`
+run a command line with `/bin/sh -c` (`docs/shell.md`): `io.popen(cmd)`
+reads its output, `io.popen(cmd, "w")` writes its input, and closing the
+file, like `os.execute(cmd)`, gives `true, "exit", 0`, or `nil, "exit", n`
+for a command that failed. Quote file names you put in a command line:
+`"'" .. name:gsub("'", "'\\''") .. "'"`. C modules (`require` of a `.so`)
+are not supported.
 
 | Module | Version | For |
 |---|---|---|
 | `term` | 1.0 | full-screen terminal programs: raw keys, the terminal's size |
-| `gfx` | 1.4 | windows, drawing, mouse and keyboard, fonts, images, system dialogs |
+| `gfx` | 1.6 | windows, drawing, mouse and keyboard, fonts, images, system dialogs |
 | `zip` | 1.0 | reading zip archives (and `.epub` files) |
-| `sys` | 1.1 | a directory, the home directory, the user's language |
-| `audio` | 1.0 | playing sound |
+| `sys` | 1.3 | directories, the home directory, the user's language and translations |
+| `audio` | 1.2 | playing sound; decoding sound files; a level meter and spectrum; internet radio |
 
 A module is loaded with `require`; none is a global:
 
@@ -38,8 +44,8 @@ a `lua-app` pack (`manifest.md`).
 ## Versions
 
 Each module carries its version as `_VERSION` (`gfx._VERSION` is
-`"1.4"`). The minor number goes up when the module only grows: an app
-written for gfx 1.1 runs on 1.4. The major number goes up when something
+`"1.6"`). The minor number goes up when the module only grows: an app
+written for gfx 1.1 runs on 1.6. The major number goes up when something
 changes or goes away. A lua-app's manifest names the version it needs of
 each module (`"lua": { "modules": { "gfx": "1.1" } }`); `/bin/lua` warns
 before running an app that asks for more than the system has.
@@ -49,7 +55,14 @@ What each version added:
 - gfx 1.1: `gfx.form`. gfx 1.2: `w:wait(ms)`, `gfx.clock`, `w:trapezoid`,
   `w:ellipse`, `w:clip`. gfx 1.3: resizable windows and the `resize` event.
   gfx 1.4: `gfx.screen`, `gfx.modes`, `gfx.setmode` and the `screen` event.
-- sys 1.1: `sys.lang`.
+  gfx 1.5: `gfx.wait`, for programs with several windows, and `gfx.open`'s
+  `x`, `y`; `gfx.theme`,
+  `w:uifont` and the `look` event, to draw in the user's look. gfx 1.6:
+  the mouse wheel (`kind = "wheel"`) and middle button; image methods
+  `size`, `pixel`, `rotate`, `flip`, `scale`; `gfx.loadimage`'s pixel limit.
+- audio 1.1: `audio.load` (sound files) and `audio.levels`. audio 1.2:
+  `audio.radio` and `audio.resolve` (internet radio).
+- sys 1.1: `sys.lang`. sys 1.2: `sys.gettext`. sys 1.3: `sys.dir`.
 
 Errors that can happen in normal use (a file that is not there, a
 cancelled dialog) come back as `nil, message`, as `io.open` does. Wrong
@@ -115,7 +128,7 @@ the window's own pixels; `show` sends what changed to the screen.
 
 | Function | Returns |
 |---|---|
-| `gfx.open(width, height [, title] [, opts])` | a window, or `nil, err`. `opts`: `{ resizable = true }` lets the user maximise it (1.3). |
+| `gfx.open(width, height [, title] [, opts])` | a window, or `nil, err`. `opts`: `{ resizable = true }` lets the user maximise it (1.3); `{ x =, y = }` asks for a place on the screen, the inside's top-left corner, below its title bar (1.5). Without them the display chooses. |
 | `gfx.clock()` | milliseconds since boot, a float (1.2) |
 | `gfx.screen()` | `width, height` of the usable screen, below the top strip (1.4) |
 | `gfx.modes()` | the screen modes the display can switch to, `{ {width=, height=}, ... }` smallest first, then the mode it is in as `width, height`. A display with no driver for its card has one mode (1.4) |
@@ -130,14 +143,16 @@ Methods of a window. Those that draw return the window, so calls chain:
 | `w:text(x, y, s, color [, scale])` | UTF-8 text, top-left at `x, y`; `scale` (default 1) magnifies the built-in font |
 | `w:textwidth(s [, scale])` | the width `text` would draw, in pixels |
 | `w:setfont(font)` | draw text with a font from `gfx.loadfont`; `nil` for the built-in font |
-| `w:blit(image, x, y [, width, height])` | draw an image from `gfx.loadimage`, scaled to the rectangle (default: its own size), blending its alpha |
+| `w:uifont()` | draw text in the font the user chose in Appearance (none chosen: the built-in one). Returns `scale, line_height`: give `scale` to `w:text` and `w:textwidth` (2 for the built-in font, 1 for a chosen one); a line of text is `line_height` pixels (1.5) |
+| `w:blit(image, x, y [, width, height])` | draw an image from `gfx.loadimage`, scaled to the rectangle (default: its own size), blending its alpha. The scaling takes the nearest pixel: fast, and right for enlarging; to show a picture smaller, draw an `img:scale` copy |
 | `w:trapezoid(x1, y1, hw1, x2, y2, hw2, color)` | a shape with horizontal top and bottom edges: row `y1` is centred on `x1`, `hw1` pixels each side, row `y2` on `x2`, `hw2`, rows between interpolated (1.2) |
 | `w:ellipse(cx, cy, rx, ry, color)` | a filled ellipse (1.2) |
 | `w:clip(x, y, width, height)`, `w:clip()` | `fill`, `trapezoid` and `ellipse` draw only inside the rectangle, until lifted with `w:clip()` (1.2) |
 | `w:show()` | put what was drawn on the screen |
 | `w:size()` | `width, height` (they change when a resizable window is maximised) |
 | `w:focus()` | ask for the keyboard focus. A new window has none until it is clicked. |
-| `w:wait([ms])` | the next event, as a table; with `ms`, at most that long, then `{ type = "timeout" }` (1.2) |
+| `w:wait([ms])` | the next event, as a table; with `ms`, at most that long, then `{ type = "timeout" }` (1.2). Events for the program's other windows come back as `other`, so a program with several windows uses `gfx.wait` |
+| `gfx.wait([ms])` | the next event of any of the program's open windows, with `e.window` the window it is for; with `ms`, at most that long (a `timeout` has no `window`). An error if no window is open (1.5) |
 | `w:close()` | close it. A window is also closed when it is garbage-collected. |
 
 Colours are integers `0xRRGGBB`.
@@ -149,12 +164,13 @@ Colours are integers `0xRRGGBB`.
 | Event | Fields |
 |---|---|
 | `key` | `scancode` (PC set 1: Esc `0x01`, Backspace `0x0e`, Enter `0x1c`; arrows come with `extended`), `char` (the UTF-8 character typed, in the user's keyboard layout, or `nil`), `pressed` (false on release), `shift`, `ctrl`, `alt`, `extended` |
-| `mouse` | `x`, `y` (in the window), `kind` = `"move"`, `"press"` or `"release"`, `left`, `right` (buttons held) |
+| `mouse` | `x`, `y` (in the window), `kind` = `"move"`, `"press"`, `"release"` or `"wheel"`, `left`, `right`, `middle` (buttons held). A `wheel` event has `wheel`: the notches turned, positive towards the user (scroll down, zoom out), negative away; it goes to the window under the pointer, focused or not (1.6) |
 | `close` | the close box was clicked |
 | `focus` | `focused`: the window got or lost the keyboard focus |
 | `resize` | `width`, `height`: a resizable window was maximised or restored. The clip box is reset; draw everything again at the new size (1.3) |
 | `screen` | `width`, `height`: the screen mode changed; the new usable screen size. A window that should fill the screen opens again at the new size (1.4) |
-| `timeout` | `w:wait(ms)` ran out of time |
+| `timeout` | `w:wait(ms)` or `gfx.wait(ms)` ran out of time |
+| `look` | `theme`: the user chose another theme (its codename). Take its colours with `gfx.theme(e.theme)` and draw again (1.5) |
 | `other` | anything else: ignore it |
 
 For a game, wait for at most the time left in the frame:
@@ -171,12 +187,53 @@ while running do
 end
 ```
 
+With two windows, one loop serves both:
+
+```lua
+local player = assert(gfx.open(300, 120, "Player"))
+local list = assert(gfx.open(300, 400, "Playlist"))
+while true do
+  local e = gfx.wait(40)                -- 25 times a second at least
+  if e.type == "close" and e.window == player then break end
+  if e.type == "close" and e.window == list then list:close() end
+  if e.window == list then on_list(e) elseif e.window == player then on_player(e) end
+  update()                              -- keep the sound going, redraw
+end
+```
+
+### The user's look (1.5)
+
+An app that draws its own controls can take the colours of the theme the
+user chose, so it looks like the system's own windows:
+
+| Function | Returns |
+|---|---|
+| `gfx.theme([codename])` | the theme's colours, by their keys in the theme file (`docs/theme_format.md`): `window`, `text`, `text_dim`, `field`, `button`, `button_text`, `default_button`, `default_button_text`, `accent`, `outline`, `scroll_track`, `scroll_thumb`, `selection`, `selection_text`, `error`, ... Also `name` (the codename), `line` (a control's border, pixels) and `uppercase` (button labels in capitals). Without a codename: the user's theme; one that cannot be read gives the built-in Light |
+
+```lua
+local th = gfx.theme()
+local scale, lh = w:uifont()
+w:fill(0, 0, 300, 100, th.window)
+w:text(8, 8, "Hello", th.text, scale)
+-- in the loop: if e.type == "look" then th = gfx.theme(e.theme) ... draw again
+```
+
 ### Fonts and images
 
 | Function | Returns |
 |---|---|
 | `gfx.loadfont(path, px [, mono_w])` | `font, height, ascent`, or `nil, err`. A TrueType file drawn at `px` pixels; `mono_w > 0` puts every character in a cell that wide. `height` is the line height, `ascent` the baseline from the top. |
-| `gfx.loadimage(bytes)` | `image, width, height, format`, or `nil, err`. Decodes PNG, JPEG, GIF, BMP, TGA, PNM or WebP from a string (read a file with `io.open(path, "rb"):read("a")`, or an archive entry with `zip`). Images over 8 million pixels are refused. |
+| `gfx.loadimage(bytes [, maxpixels])` | `image, width, height, format`, or `nil, err`. Decodes PNG, JPEG, GIF, BMP, TGA, PNM or WebP from a string (read a file with `io.open(path, "rb"):read("a")`, or an archive entry with `zip`). Images over `maxpixels` are refused: 8 million unless given, at most 50 million (1.6). Each pixel takes 4 bytes of memory. |
+
+Methods of an image (1.6):
+
+| Method | |
+|---|---|
+| `img:size()` | `width, height` |
+| `img:pixel(x, y)` | `r, g, b, a` (0..255), or nothing outside the image |
+| `img:rotate(quarters)` | turn it clockwise by that many quarter turns (negative: anticlockwise), in place; returns the image |
+| `img:flip("h" or "v")` | mirror it left-right or top-bottom, in place; returns the image |
+| `img:scale(width, height)` | a new image of that size, smoothly scaled: each pixel the average of what it covers when smaller, bilinear when larger, weighted by alpha so transparent pixels do not bleed. The original stays |
 
 The system fonts are in `/usr/share/font`.
 
@@ -219,9 +276,25 @@ What the standard `io` and `os` libraries cannot do on LeptOS.
 
 | Function | Returns |
 |---|---|
+| `sys.dir(path)` | the directory's entries sorted by name, `{ {name =, dir = true/false, size =}, ... }`, or `nil, err`; `.` and `..` are not among them (1.3) |
 | `sys.mkdir(path)` | `true`, or `nil, err`. A directory that already exists counts as success. Parents are not made: make each level in turn. |
 | `sys.home()` | the user's home directory, from `/etc/passwd`, or `nil`. Use it instead of `os.getenv("HOME")`: an app started from the desktop gets no environment. |
 | `sys.lang()` | the user's language, such as `"hu_HU"` or `"en_US"` (1.1). See `language.md`. |
+| `sys.gettext(domain [, dir])` | two functions, `_` and `ngettext`, that look text up in the domain's catalogs (1.2): `_(s)` is `s` in the user's language, or `s` itself when there is no translation; `ngettext(singular, plural, n)` picks the form for the number `n`. The catalogs are `dir/<lang>/LC_MESSAGES/<domain>.mo`; without `dir`, the pack's own `/apps/<domain>/locale` if it has one, else the system's `/usr/share/locale`. |
+
+Translating an app (gettext, as C programs do): name the domain after the
+pack, mark the text, and let `make pot` collect it.
+
+```lua
+local _, ngettext = sys.gettext("calc")
+w:text(8, 8, _("Settings"), 0xFFFFFF)
+local s = ngettext("%d lap", "%d laps", n):format(n)
+```
+
+The pack keeps the translations in `src/packs/<pack>/locale/`: a
+`POTFILES` naming the script, the template `make pot` writes, and a
+`<lang>.po` for each language. The pack's `pack.mk` puts the compiled
+catalogs in the pack with `$(call pack_locale,<pack>)`.
 
 Keep an app's settings in `sys.home() .. "/.config/<app>"`.
 
@@ -241,6 +314,84 @@ Sound through the system's playback service, mixed with other programs'.
 | `audio.info()` | `{ device, rate, streams, played, peak, master, xruns }` |
 | `audio.master(v)` | sets the master volume, 0..256 |
 
+### Sound files (1.1)
+
+`libaudiodec` decodes WAV, MP3, FLAC and Ogg Vorbis, told apart by their
+first bytes, not by the name.
+
+| Function | Returns |
+|---|---|
+| `audio.load(path)` | a decoder, or `nil, err` (a missing file, not a sound file, damaged) |
+| `d:info()` | `{ format, rate, channels, frames, seconds }`. `format` is `"WAV"`, `"MP3"`, `"FLAC"`, `"Ogg FLAC"` or `"Ogg Vorbis"`. An MP3 says 0 frames and 0 seconds until `d:length()` |
+| `d:read(frames)` | a string of 16-bit samples, channels interleaved: what `s:write` takes. At most 65536 frames a call; fewer at the end, then `nil` |
+| `d:seek(seconds)` | `true`, or `false` if it cannot |
+| `d:tell()` | where it is, in seconds |
+| `d:length()` | the length in seconds. An MP3 is decoded to its end once to learn it (a moment for a long one), then the decoder goes back |
+| `d:close()` | closes it (also on garbage collection) |
+| `audio.levels(samples, channels [, bands])` | `peaks, bars`, for a meter and a spectrum, from such a string. `peaks[c]` is channel c's loudest sample; `bars` are `bands` (default 16, at most 64) spectrum bars of the last 1024 frames, low to high, spaced evenly in pitch, -60..0 dB. All 0..1. Done in C (an FFT), so it costs a display loop little |
+
+A player keeps the stream topped up without ever waiting in `write`:
+
+```lua
+local d = assert(audio.load(path))
+local info = d:info()
+local s = assert(audio.open(info.rate, info.channels, "myplayer"))
+while true do
+  local room = s:space()
+  if room > 0 then
+    local chunk = d:read(room)
+    if not chunk then break end
+    s:write(chunk)
+    local peaks, bars = audio.levels(chunk, info.channels, 16)  -- draw them
+  end
+  -- ... gfx.wait(20) here, handle the windows
+end
+s:drain()
+```
+
+### Internet radio (1.2)
+
+`audio.radio(url)` plays a station: an MP3 or Ogg Vorbis stream over http or
+https (Icecast, SHOUTcast). The network and the decoding run in threads of
+their own, so nothing here ever waits: a player reads what is ready
+between its events, as it does from a file.
+
+| Function | Returns |
+|---|---|
+| `audio.radio(url)` | a radio, already connecting, or `nil, err` |
+| `r:read(frames)` | a string of 16-bit samples ready now: `""` while it buffers (about 2 s at the start, 1 s after running dry), `nil` once it is over |
+| `r:state()` | `"connecting"`; `"buffering", percent`; `"playing"`; `"error", message`; `"ended"` (the server closed the stream) |
+| `r:info()` | `{ format, rate, channels }` once the first sound is decoded, else `nil` |
+| `r:title()` | the song now playing, as the station says it (ICY `StreamTitle`), or `nil` |
+| `r:station()` | `{ name, genre, bitrate, type }`, from the answer's `icy-name`, `icy-genre`, `icy-br` and `Content-Type` (those the station sent) |
+| `r:close()` | stops it (also on garbage collection) |
+| `audio.resolve(url)` | `{ url, ... }` or `nil, err`. A playlist link (`.m3u`, `.pls`) gives the streams it names; a stream gives its own URL (after redirects). It waits for the answer, at most 10 s: use it when a station is added, not in a playing loop |
+
+A station sending AAC or Opus is refused ("format not supported"). A
+connection that drops after sound came is tried again up to three times.
+A radio cannot pause or seek: close it, and open it again to go on live.
+
+```lua
+local r = assert(audio.radio("https://example.org/stream.mp3"))
+local s
+while true do
+  local st, extra = r:state()
+  if st == "error" then print(extra) break end
+  if st == "ended" then break end
+  local info = r:info()
+  if info and not s then s = assert(audio.open(info.rate, info.channels, "radio")) end
+  local room = s and s:space() or 0
+  if room > 0 then
+    local c = r:read(room)
+    if c and #c > 0 then s:write(c) end
+  end
+  -- gfx.wait(20) here: the window, r:title() for the display
+end
+r:close()
+```
+
+A beep:
+
 ```lua
 local audio = require "audio"
 local s = assert(audio.open(22050, 1, "beeper"))
@@ -257,3 +408,5 @@ s:close()
 - `edit` (`src/packs/edit/edit.lua`): a terminal editor on `term`, with `gfx` dialogs when they are there.
 - `epubreader`: fonts, images, `zip`, `gfx.form` settings.
 - `leptgp`: a racing game: `w:wait(ms)`, `trapezoid`, resizing, `audio`.
+- `jukebox` (`src/packs/jukebox/jukebox.lua`): a music player: `audio.load`,
+  `audio.levels`, a stream kept topped up; `gfx.theme`, `w:uifont`, `gfx.wait`.

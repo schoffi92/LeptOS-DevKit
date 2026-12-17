@@ -3,7 +3,7 @@
 /*
  * nic.h - the protocol between a network card driver and its client.
  *
- * A network card driver (e1000d) registers as "eth0". It moves whole
+ * A network card driver (e1000d, rtl8168d) registers as "eth0". It moves whole
  * Ethernet frames and knows nothing of what is in them: addresses, IP, TCP
  * are the client's business (netd, later). Only root may use it -- raw
  * frames can claim to come from anyone.

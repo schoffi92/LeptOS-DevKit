@@ -20,8 +20,11 @@
  *   audiodec_close(d);
  *
  * audiodec_open_memory() decodes from bytes the program holds (a sound
- * from its pack, say); the bytes must stay until audiodec_close(). A
- * decoder is one stream's: use one per thread of reading.
+ * from its pack, say); the bytes must stay until audiodec_close().
+ * audiodec_open_callbacks() (1.1) decodes a stream that arrives as it
+ * comes, such as internet radio: the bytes come from a callback, the
+ * length is not known (frames 0) and seeking is refused. A decoder is one
+ * stream's: use one per thread of reading.
  */
 #ifndef AUDIODEC_H
 #define AUDIODEC_H
@@ -53,6 +56,12 @@ struct audiodec_info {
 struct audiodec *audiodec_open(const char *path, int *err);
 struct audiodec *audiodec_open_memory(const void *data, size_t len, int *err);
 
+/* A stream (1.1): read(ctx, buf, len) gives up to len bytes, as many as it
+   has (it may wait for them), and 0 at the end or on an error. MP3, Ogg
+   Vorbis, FLAC and WAV; FLAC in Ogg only from a file or memory. */
+typedef size_t (*audiodec_read_fn)(void *ctx, void *buf, size_t len);
+struct audiodec *audiodec_open_callbacks(audiodec_read_fn read, void *ctx, int *err);
+
 void audiodec_info(const struct audiodec *d, struct audiodec_info *out);
 
 /* Decode up to `frames` frames into out, interleaved (frames * channels
@@ -60,13 +69,14 @@ void audiodec_info(const struct audiodec *d, struct audiodec_info *out);
 uint64_t audiodec_read_s16(struct audiodec *d, int16_t *out, uint64_t frames);
 uint64_t audiodec_read_f32(struct audiodec *d, float *out, uint64_t frames);  /* -1.0 .. 1.0 */
 
-/* Go to a frame (0 = the start). 0 on success, -1 if not possible. */
+/* Go to a frame (0 = the start). 0 on success, -1 if not possible (always,
+   for a stream from audiodec_open_callbacks). */
 int audiodec_seek(struct audiodec *d, uint64_t frame);
 uint64_t audiodec_tell(const struct audiodec *d);
 
 void audiodec_close(struct audiodec *d);
 
 const char *audiodec_strerror(int err);
-const char *audiodec_version(void);     /* "audiodec 1.0 (dr_mp3 ..., dr_flac ..., libVorbis ...)" */
+const char *audiodec_version(void);     /* "audiodec 1.1 (dr_mp3 ..., dr_flac ..., libVorbis ...)" */
 
 #endif

@@ -3,15 +3,18 @@
 LeptOS has [SDL 2](https://libsdl.org) (Simple DirectMedia Layer), the
 library most games and media programs are written on. It is
 `/lib/libSDL2.so`, SDL 2.32.10. A program written for SDL 2 on Linux or
-Windows builds here unchanged, as long as it needs no OpenGL. It draws with
-SDL's surfaces or its software renderer, plays sound through SDL's audio
-callback, and uses SDL's threads, timers and events.
+Windows builds here unchanged. It draws with SDL's surfaces, its software
+renderer or OpenGL 1.1 (LeptOS's own, in software: `docs/opengl.md`),
+plays sound through SDL's audio callback, and uses SDL's threads, timers
+and events.
 
 `sdldemo.lapp` (the **SDL Demo** icon on every desktop) is a small example.
 Balls bounce around a resizable window, drawn with an `SDL_Renderer`, and
 each bounce beeps through the audio callback. Click to add a ball. Space
 adds one and Backspace removes one, M turns the sound off, F or F11 goes
-fullscreen, and Esc quits.
+fullscreen, and Esc quits. Two more programs on SDL ship with LeptOS:
+`gears.lapp`, the OpenGL demo, and the Video Player, which is FFmpeg's
+`ffplay` (`docs/video.md`).
 
 ## What works
 
@@ -19,6 +22,7 @@ fullscreen, and Esc quits.
 |---|---|
 | Video | a window is a LeptOS window (libgfx); its surface is the window's own pixels (`SDL_PIXELFORMAT_RGB888`) |
 | Rendering | the software renderer (`SDL_CreateRenderer` gives it): textures, scaling, blending, colour and alpha mods, lines, rectangles, geometry |
+| OpenGL | `SDL_WINDOW_OPENGL` and `SDL_GL_*`: OpenGL 1.1 compatibility contexts from `libGL.so.1`, which SDL loads when first asked; depth and stencil buffers; `SDL_GL_SetSwapInterval` paces to 60/n a second (`docs/opengl.md`) |
 | Keyboard | key events with SDL scancodes (PC keys, the E0 keys); text input (`SDL_TEXTINPUT`) in the user's keyboard layout, accented letters included |
 | Mouse | motion, left, right and middle buttons |
 | Window events | close, focus, moved, resized (maximise and restore by the user, Super+Up) |
@@ -33,7 +37,7 @@ fullscreen, and Esc quits.
 | Shared objects | `SDL_LoadObject` / `SDL_LoadFunction` (dlopen) |
 
 Not there:
-- OpenGL and Vulkan, because LeptOS has no 3D driver. Programs needing them fail at `SDL_CreateWindow` with `SDL_WINDOW_OPENGL`.
+- OpenGL 3.0 and later, core and ES profiles (`SDL_GL_CreateContext` fails with "OpenGL 1.1 only"), and Vulkan: LeptOS has no 3D driver, and its GL is 1.1 in software.
 - Joysticks, game controllers, haptics and sensors (SDL reports none), and battery information.
 - Audio capture.
 - The mouse wheel, because the window protocol has no wheel events.
@@ -105,7 +109,7 @@ its checksum. LeptOS's own parts are in `src/user/lib/sdl2/`:
 | File | What |
 |---|---|
 | `SDL_config.h` | the build's configuration, written by hand instead of by CMake: which C library functions there are, which backends |
-| `SDL_leptosvideo.c` | the video driver: windows, the framebuffer, events, clipboard, message boxes |
+| `SDL_leptosvideo.c` | the video driver: windows, the framebuffer, events, clipboard, message boxes, OpenGL contexts |
 | `SDL_leptosaudio.c` | the audio driver: an audiod stream |
 | `SDL_leptosfilesystem.c` | `SDL_GetBasePath`, `SDL_GetPrefPath` |
 
@@ -159,10 +163,14 @@ instead of `/lib`'s.
 
 ## Tests
 
-`sdltest` runs at boot (`/kernel/launch.list`). Its 27 checks cover:
+`sdltest` runs at boot (`/kernel/launch.list`). Its 36 checks cover:
 - the drivers chosen, and a display mode;
 - a window's fills read back from its pixels;
 - the software renderer with a scaled streaming texture, read back;
+- OpenGL: a GL 1.1 context in an `SDL_WINDOW_OPENGL` window, GL reached
+  through `SDL_GL_GetProcAddress`, a triangle drawn and read back, the
+  buffers following a new window size, the attributes, the swap interval,
+  and GL 3 refused;
 - timers firing and stopping, and `SDL_Delay`;
 - a thread and a semaphore, and two threads under an SDL mutex;
 - an audio device in float at 22050 Hz, pulled by SDL's audio thread;

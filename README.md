@@ -8,11 +8,11 @@ from. Apps are written in Lua or in C.
 | Folder | What is in it |
 |---|---|
 | `bin/` | `leptos-cc` (compile and link a C program for LeptOS with this machine's gcc), `lapp-new` (start an app from a template), `mkpack` (make an app pack), `packkey` (make a key to sign packs) |
-| `include/` | the C headers: the C library (newlib), POSIX (`leptos/`), LeptOS (`gfx.h`, `image.h`, `audio.h`, `audiodec.h`, `rat/`), and zlib, Lua, cJSON, WebP, libffi, Monocypher |
+| `include/` | the C headers: the C library (newlib), POSIX (`leptos/`), LeptOS (`gfx.h`, `image.h`, `audio.h`, `audiodec.h`, `rat/`), and zlib, Lua, cJSON, WebP, libffi, Monocypher, SDL 2 (`SDL2/`), OpenGL (`GL/`, `KHR/`), FFmpeg (`libavcodec/`, `libavformat/`, ...), dav1d |
 | `lib/` | the shared libraries of `/lib` and the start code, to link against |
 | `lua/` | the Lua documentation, Markdown and HTML: the modules (`lua_api.md`) and writing a Lua app (`lua-apps.md`) |
-| `docs/` | the other documents, Markdown and HTML: getting started, C apps, the C API, the pack manifest, pack keys, TinyCC on LeptOS, form dialogs, file types |
-| `templates/` | small apps to start from: `c-console`, `c-window`, `lua-window`, `lua-terminal` |
+| `docs/` | the other documents, Markdown and HTML: getting started, C apps, the C API, the pack manifest, pack keys, TinyCC on LeptOS, form dialogs, file types, threads, SDL 2, OpenGL, FFmpeg |
+| `templates/` | small apps to start from: `c-console`, `c-window`, `c-opengl`, `lua-window`, `lua-terminal` |
 
 Start with `docs/getting-started.md` (or open `docs/getting-started.html`
 in a browser).

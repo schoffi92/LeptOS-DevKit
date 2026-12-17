@@ -34,9 +34,20 @@ nav { font-size: 14px; color: #6a7180; }
 <p>List in <code>&quot;modules&quot;</code> every LeptOS module the script <code>require</code>s (<code>gfx</code>, <code>term</code>, <code>zip</code>, <code>sys</code>, <code>audio</code>), each with the oldest version that has what you use (<a href="lua_api.html"><code>lua_api.md</code></a> says which version added what). Before your script runs, <code>/bin/lua</code> compares that with the system and warns the user if it does not match. A terminal app adds <code>&quot;terminal&quot;: true</code>.</p>
 <h2 id="writing-it">Writing it</h2>
 <ul><li><code>require &quot;gfx&quot;</code> and the others: no module is a global.</li><li>The working directory is not the pack. Reach your own files through the script's path: <code>local dir = arg[0]:match(&quot;^(.*/)&quot;)</code>, then <code>dir .. &quot;logo.png&quot;</code>. To split the app into files: <code>package.path = dir .. &quot;?.lua;&quot; .. package.path</code>.</li><li>An app started from the desktop has no environment: use <code>sys.home()</code>, not <code>os.getenv(&quot;HOME&quot;)</code>. Keep settings in <code>sys.home() .. &quot;/.config/&lt;name&gt;/&quot;</code> (make it with <code>sys.mkdir</code>).</li><li>Errors: a Lua error stops the script. Functions that can fail in normal use (opening a file, a cancelled dialog) return <code>nil, message</code> instead.</li><li>Modules in C cannot be loaded; Lua files can.</li></ul>
+<h2 id="translations">Translations</h2>
+<p>The text can follow the user's language (Appearance), as LeptOS's own apps do. Keep it English in the script, and look it up where it is shown (<code>sys</code> 1.2, <a href="lua_api.html"><code>lua_api.md</code></a>):</p>
+<pre><code>local _, ngettext = sys.gettext(&quot;myapp&quot;)      -- the pack&#x27;s name
+w:text(20, 20, _(&quot;Click me&quot;), 0xFFFFFF, 2)
+local s = ngettext(&quot;%d file&quot;, &quot;%d files&quot;, n):format(n)</code></pre>
+<p>Do not name a throwaway variable <code>_</code> (<code>for _, v in ipairs(t)</code>): it would hide the lookup. The lua-window template does this. On the build machine (GNU gettext's tools):</p>
+<pre><code>make pot                                     # locale/myapp.pot: every marked string
+msginit -l de -i locale/myapp.pot -o locale/de.po
+# translate de.po (a text file; Poedit and other .po editors work too)
+make lapp                                    # compiles locale/*.po into the pack</code></pre>
+<p>Text without a translation shows in English.</p>
 <h2 id="trying-it-without-a-pack">Trying it without a pack</h2>
 <p>On LeptOS, a script runs straight away: <code>lua main.lua</code>. Copy it there with <code>wget</code> (<a href="../docs/getting-started.html"><code>docs/getting-started.md</code></a>), or write it in LeptOS's editor (<code>edit main.lua</code>).</p>
 <h2 id="examples-on-leptos">Examples on LeptOS</h2>
-<p>The system's own Lua apps are readable on the running system: <code>/apps/calc/share/calc/calc.lua</code> (a calculator: a window, buttons, keys), <code>/apps/edit/share/edit/edit.lua</code> (a terminal editor), and the EPUB reader and Lepton GP (fonts, images, zip, sound, a game loop) in <code>/apps/epubreader</code> and <code>/apps/leptgp</code>.</p>
+<p>The system's own Lua apps are readable on the running system: <code>/apps/calc/share/calc/calc.lua</code> (a calculator: a window, buttons, keys), <code>/apps/edit/share/edit/edit.lua</code> (a terminal editor), and the EPUB reader and LeptOS GP (fonts, images, zip, sound, a game loop) in <code>/apps/epubreader</code> and <code>/apps/leptgp</code>.</p>
 </body>
 </html>

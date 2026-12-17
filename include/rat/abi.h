@@ -34,7 +34,11 @@ enum rat_syscall {
                                 text (root or group log; one subscriber) */
 
     SYS_SPAWN    = 14,  /* spawn(&rat_spawn): start a program -> child pid */
-    SYS_WAIT     = 15,  /* wait(child pid)  (blocks) -> exit code 0..255 */
+    SYS_WAIT     = 15,  /* wait(child pid, flags) -> exit code 0..255; pid 0:
+                               any child -> pid << 8 | exit code. Blocks
+                               unless flags has RAT_WAIT_NOHANG, then
+                               RAT_EAGAIN while it runs; RAT_ENOPROC: no
+                               such child (or none at all) */
 
     SYS_MMAP     = 16,  /* mmap(address or 0, length): zeroed rw- pages -> address */
     SYS_MUNMAP   = 17,  /* munmap(address, length)       -> 0 */
@@ -105,6 +109,9 @@ enum rat_syscall {
 
 /* receive's timeout for "only if a message is already there". */
 #define RAT_RECEIVE_POLL (~0ull)
+
+/* SYS_WAIT flags */
+#define RAT_WAIT_NOHANG 1           /* RAT_EAGAIN instead of waiting */
 
 
 /* mprotect's protections. Pages are always readable (x86 cannot have
@@ -221,6 +228,7 @@ enum rat_error {
     RAT_EROFS   = -24,  /* the filesystem is read-only */
     RAT_EMLINK  = -25,  /* the file has as many links as it can have */
     RAT_EBUSY   = -26,  /* in use by another process (a claimed device) */
+    RAT_EPIPE   = -27,  /* a write into a pipe nobody reads any more */
 };
 
 /* Messages with this sender come from the kernel itself. No process can

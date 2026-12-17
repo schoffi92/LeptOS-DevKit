@@ -350,13 +350,17 @@ struct win_key_event {
     struct input_key key;
 };
 
-enum win_mouse_kind { WIN_MOUSE_MOVE, WIN_MOUSE_PRESS, WIN_MOUSE_RELEASE };
+enum win_mouse_kind { WIN_MOUSE_MOVE, WIN_MOUSE_PRESS, WIN_MOUSE_RELEASE, WIN_MOUSE_WHEEL };
 
 struct win_mouse_event {
     uint32_t window;
     int16_t x, y;                   /* in window coordinates */
     uint8_t buttons;                /* INPUT_BUTTON_* held now */
     uint8_t kind;                   /* enum win_mouse_kind */
+    int8_t wheel;                   /* WIN_MOUSE_WHEEL: notches, positive
+                                       towards the user (scroll down); sent
+                                       to the window under the pointer */
+    uint8_t reserved;
 };
 
 struct win_focus_event {

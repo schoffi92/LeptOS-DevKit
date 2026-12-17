@@ -233,7 +233,11 @@ struct gfx_event {
     int type;                   /* WIN_EVENT_* or GFX_EVENT_* */
     struct input_key key;       /* WIN_EVENT_KEY */
     int x, y, buttons, kind;    /* WIN_EVENT_MOUSE */
-    int focused;                /* WIN_EVENT_FOCUS */
+    union {                     /* one int: the struct keeps its size (ABI) */
+        int focused;            /* WIN_EVENT_FOCUS */
+        int wheel;              /* WIN_EVENT_MOUSE, kind WIN_MOUSE_WHEEL: notches,
+                                   positive towards the user (scroll down) */
+    };
     int hotkey;                 /* WIN_EVENT_HOTKEY: a WIN_HOTKEY_* id */
     char theme[WIN_LOOK_THEME_MAX]; /* WIN_EVENT_LOOK: the new theme's codename */
     int width, height;          /* WIN_EVENT_RESIZE: the window's new size;

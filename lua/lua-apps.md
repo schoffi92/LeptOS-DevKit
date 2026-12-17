@@ -38,6 +38,27 @@ if it does not match. A terminal app adds `"terminal": true`.
   use (opening a file, a cancelled dialog) return `nil, message` instead.
 - Modules in C cannot be loaded; Lua files can.
 
+## Translations
+
+The text can follow the user's language (Appearance), as LeptOS's own
+apps do. Keep it English in the script, and look it up where it is
+shown (`sys` 1.2, `lua_api.md`):
+
+    local _, ngettext = sys.gettext("myapp")      -- the pack's name
+    w:text(20, 20, _("Click me"), 0xFFFFFF, 2)
+    local s = ngettext("%d file", "%d files", n):format(n)
+
+Do not name a throwaway variable `_` (`for _, v in ipairs(t)`): it would
+hide the lookup. The lua-window template does this. On the build machine
+(GNU gettext's tools):
+
+    make pot                                     # locale/myapp.pot: every marked string
+    msginit -l de -i locale/myapp.pot -o locale/de.po
+    # translate de.po (a text file; Poedit and other .po editors work too)
+    make lapp                                    # compiles locale/*.po into the pack
+
+Text without a translation shows in English.
+
 ## Trying it without a pack
 
 On LeptOS, a script runs straight away: `lua main.lua`. Copy it there
@@ -49,5 +70,5 @@ with `wget` (`docs/getting-started.md`), or write it in LeptOS's editor
 The system's own Lua apps are readable on the running system:
 `/apps/calc/share/calc/calc.lua` (a calculator: a window, buttons, keys),
 `/apps/edit/share/edit/edit.lua` (a terminal editor), and the EPUB reader
-and Lepton GP (fonts, images, zip, sound, a game loop) in `/apps/epubreader`
+and LeptOS GP (fonts, images, zip, sound, a game loop) in `/apps/epubreader`
 and `/apps/leptgp`.

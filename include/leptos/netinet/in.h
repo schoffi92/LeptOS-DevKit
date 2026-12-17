@@ -9,6 +9,18 @@
 #include <stdint.h>
 #include <sys/socket.h>
 
+/* POSIX has <netinet/in.h> define these; newlib's <sys/types.h> does only
+   when BSD names are visible (not under -D_XOPEN_SOURCE=600, say). Its
+   guards, so neither defines them twice. */
+#ifndef _IN_ADDR_T_DECLARED
+typedef uint32_t in_addr_t;
+#define _IN_ADDR_T_DECLARED
+#endif
+#ifndef _IN_PORT_T_DECLARED
+typedef uint16_t in_port_t;
+#define _IN_PORT_T_DECLARED
+#endif
+
 #define IPPROTO_IP      0
 #define IPPROTO_ICMP    1
 #define IPPROTO_TCP     6

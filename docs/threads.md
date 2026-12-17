@@ -47,6 +47,34 @@ Each task has its own:
 Switching between two threads of one process does not reload CR3: the
 address space is the same.
 
+### Floating point, SSE and AVX
+
+The x87, SSE and AVX registers belong to the thread: each task has its own
+save area (`fpu_state`, `src/kernel/hardware/fpu.c`), saved when the task
+stops running and loaded when it runs again, at every switch. (Saving
+lazily, on the first use after a switch, would save little: compilers use
+SSE for `memcpy` and every `double`, so nearly every thread would fault
+for its registers anyway.)
+
+- Where the CPU has XSAVE and AVX, the kernel turns on x87, SSE and AVX in
+  XCR0 and saves with `xsave`. The area is 832 bytes on today's CPUs. CPUID
+  leaf 0xD gives the size, and the area is 64-byte aligned, as `xsave`
+  needs.
+- Otherwise it uses `fxsave` (x87 and SSE, 512 bytes). Programs then see no
+  AVX: FFmpeg, dav1d and SDL check CPUID's OSXSAVE bit and XCR0 before
+  using it, as on any system.
+- AVX-512 is left off: 2 KiB more for every thread, and code that often
+  runs at a lower clock.
+- A new thread starts from a clean template: everything zero, MXCSR
+  `0x1F80` (exceptions masked, round to nearest).
+- The kernel never touches these registers (it is compiled with
+  `-mgeneral-regs-only`), so interrupts and system calls do not save them.
+
+The boot log says which it is: `FPU: xsave, 832 bytes: x87 SSE AVX, saved
+per task on every switch`. `avxtest` (in the tests pack) checks that the
+kernel saves AVX, and that two threads keep their own `xmm`/`ymm`
+registers across switches.
+
 ### System calls
 
 | Call | Number | Does |
@@ -97,10 +125,10 @@ one thread at a time. libc.so's own client code does not serialise them.
 libraries. The layout is the x86-64 one ("variant II"):
 
 ```
-   lower addresses                                   FS base (tp)
-   ... | library N block | ... | library 1 | program block | TCB ...
-                                                         ^
-                                                    tp[0] = tp
+   lower addresses                                              FS base (tp)
+   ... | spare room (dlopen) | library N | ... | library 1 | program | TCB ...
+                                                                    ^
+                                                               tp[0] = tp
 ```
 
 - The **thread control block** (TCB) is at the thread pointer, and its
@@ -116,10 +144,25 @@ libraries. The layout is the x86-64 one ("variant II"):
 - A new thread gets fresh blocks from `ld.so` through the API it gives the
   program (`lib/ldso_api.h`, version 2: `tls_new`, `tls_free`).
 
-**`dlopen` of a library with thread-locals is refused**, unless it is
-already loaded: blocks are fixed when the program starts. A library that
-has them must be needed from the start (a `DT_NEEDED` entry). `libc.so`
-has some, and it is always loaded.
+**`dlopen` of a library with thread-locals works**, as with glibc:
+
+- Every thread's block has **2 KiB of spare room** (`TLS_SURPLUS` in
+  `ldso.c`) below the blocks of the objects loaded at the start.
+- A `dlopen`ed library's block is placed in that room, at a fixed
+  distance from the thread pointer like the others. Its code needs
+  nothing different: `__tls_get_addr` and the `TPOFF64` relocation work
+  as for any library.
+- `ld.so` keeps a list of the live blocks (`tls_new` adds one, `tls_free`
+  removes it). Before the library's constructors run, its initial values
+  are copied into every thread's block, those of threads already running
+  included. Threads made later get them from `tls_new`.
+- A library whose thread-locals do not fit in the room left, or need an
+  alignment above 16 bytes (the thread pointer's), cannot be `dlopen`ed.
+  It can still be needed from the start (a `DT_NEEDED` entry), where
+  there is no limit.
+
+`libc.so` and `libGL.so` (its current context) have thread-locals; SDL
+`dlopen`s `libGL.so.1` when a program first asks for OpenGL.
 
 ---
 
@@ -255,7 +298,7 @@ Every POSIX app links against `libc.so`, so nothing more is needed: no
 |---|---|
 | `threadtest` (native) | kernel threads: futex locks and timeouts, FS base, a message waking a thread in `receive`, calls from two threads to one server, a file read from a thread, `exit`, a fault, `kill` and the main thread ending first, static `__thread` |
 | `dyntest` | thread-locals in a program and in `libdyn3.so`, through `ld.so`, in a second thread |
-| `dltest` | `dlopen` of a library with thread-locals is refused |
+| `dltest` | `dlopen` of a library with thread-locals while another thread waits: the main thread, that thread and a thread made afterwards each get their own copy, starting from the initial values |
 | `posixtest` | four threads at once: their own `errno` and `strtok`, malloc, stdio, number formatting and files side by side |
 | `pthreadtest` | every area in section 4, one PASS line each |
 

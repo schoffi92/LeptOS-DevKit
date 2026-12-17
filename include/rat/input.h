@@ -60,6 +60,9 @@ struct input_mouse {
     int16_t dx;         /* movement since the last event: right is positive */
     int16_t dy;         /* down is positive (screen direction) */
     uint8_t buttons;    /* INPUT_BUTTON_* held down now */
+    int8_t wheel;       /* wheel notches since the last event: positive is
+                           towards the user (the page moves down); in what
+                           was a padding byte, so older senders give 0 */
 };
 
 /* A driver -> inputd call. */

@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenGL on LeptOS</title>
+<style>
+body { font: 16px/1.5 system-ui, sans-serif; max-width: 52em; margin: 2em auto; padding: 0 1em;
+       color: #1d2330; background: #fbfbf8; }
+h1, h2, h3 { line-height: 1.2; margin-top: 1.6em; }
+h1 { border-bottom: 2px solid #d8a43a; padding-bottom: .2em; }
+code { font: 14px/1.4 ui-monospace, monospace; background: #eef0f3; padding: 0 .25em; border-radius: 3px; }
+pre { background: #1e2430; color: #e8eaee; padding: .8em 1em; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; color: inherit; padding: 0; }
+table { border-collapse: collapse; margin: 1em 0; }
+th, td { border: 1px solid #cfd4dc; padding: .3em .6em; text-align: left; vertical-align: top; }
+th { background: #eef0f3; }
+blockquote { border-left: 4px solid #cfd4dc; margin-left: 0; padding-left: 1em; color: #4a5160; }
+a { color: #2a5d9b; }
+nav { font-size: 14px; color: #6a7180; }
+</style>
+</head>
+<body>
+<nav><a href="../README.html">LeptOS devkit</a></nav>
+<h1 id="opengl-on-leptos">OpenGL on LeptOS</h1>
+<p>LeptOS has OpenGL 1.1, drawn in software: <code>/lib/libGL.so.1</code> and <code>/lib/libGLU.so.1</code>. Both are our own code (<code>src/user/lib/gl</code>, <code>src/user/lib/glu</code>); only the headers come from Mesa. There is no 3D hardware behind them. The library draws into a framebuffer in memory, and the picture is copied into an ordinary window. Programs written for GL 1.1 on Linux or Windows (fixed-function: <code>glBegin</code>/<code>glEnd</code>, vertex arrays, lights, textures, display lists) build and run unchanged. The common way in is through SDL 2 (<code>SDL_WINDOW_OPENGL</code>, <a href="sdl2.html"><code>docs/sdl2.md</code></a>); <code>&lt;GL/lept.h&gt;</code> is the way in without SDL.</p>
+<p><code>gears.lapp</code> (the <strong>Gears</strong> icon on every desktop) is the demo: three meshing gears, each a display list, lit by one light. Arrows turn the view, + and - zoom, Space pauses, and Esc or q quits. Dragging with the mouse turns the view too. The frame rate is drawn in the corner with <code>glBitmap</code>.</p>
+<pre><code>glGetString(GL_VENDOR)     &quot;LeptOS&quot;
+glGetString(GL_RENDERER)   &quot;LeptOS software rasterizer&quot;
+glGetString(GL_VERSION)    &quot;1.1 LeptOS&quot;
+glGetString(GL_EXTENSIONS) &quot;&quot;</code></pre>
+<h2 id="what-is-there">What is there</h2>
+<p>Every function of OpenGL 1.1 is there:</p>
+<table><thead><tr><th>Part</th><th>On LeptOS</th></tr></thead><tbody><tr><td>Geometry</td><td><code>glBegin</code>/<code>glEnd</code> with every primitive; vertex, normal, colour, texture coordinate and edge-flag arrays (<code>glDrawArrays</code>, <code>glDrawElements</code>, <code>glArrayElement</code>, <code>glInterleavedArrays</code>)</td></tr><tr><td>Transformation</td><td>the modelview (32 deep), projection (4) and texture (4) stacks; <code>glViewport</code>, <code>glDepthRange</code>; six user clip planes</td></tr><tr><td>Clipping</td><td>against the view volume in clip coordinates, so a polygon reaching behind the eye is cut at the near plane</td></tr><tr><td>Rasterization</td><td>GL's rules: a pixel is drawn when its centre is inside, so two triangles sharing an edge never leave a gap or draw a pixel twice; colours, depth and texture coordinates interpolated with perspective correction; points up to 64 pixels, lines up to 16, line and polygon stipple, polygon modes, culling, <code>glPolygonOffset</code></td></tr><tr><td>Lighting</td><td>eight lights (directional, point, spot, attenuation), materials, <code>glColorMaterial</code>, two-sided lighting, the local viewer; smooth and flat shading</td></tr><tr><td>Textures</td><td>1D and 2D texture objects up to 2048x2048, every internal format of 1.1, mipmaps, every filter, repeat and clamp, borders, the four environment modes, <code>glTexSubImage</code>, <code>glCopyTexImage</code>, texture coordinate generation (object, eye, sphere map)</td></tr><tr><td>Fragments</td><td>fog (linear, exp, exp2), scissor, alpha test, stencil (8 bits), depth test, blending, logic ops, colour, depth and stencil masks</td></tr><tr><td>Pixels</td><td><code>glDrawPixels</code>, <code>glReadPixels</code>, <code>glCopyPixels</code>, <code>glBitmap</code>, <code>glRasterPos</code>, every format and type of 1.1, <code>glPixelStore</code>, <code>glPixelTransfer</code>, <code>glPixelMap</code>, <code>glPixelZoom</code></td></tr><tr><td>Display lists</td><td>everything GL lets a list hold; images are copied with the unpack state of the moment, arrays are read when the list is made; lists can call lists (64 deep)</td></tr><tr><td>State</td><td><code>glPushAttrib</code>/<code>glPopAttrib</code> (16 deep), <code>glPushClientAttrib</code>, every <code>glGet*</code></td></tr><tr><td>Other</td><td>selection and feedback (<code>glRenderMode</code>, the name stack), evaluators (<code>glMap1</code>, <code>glMap2</code>, <code>glEvalMesh</code>), <code>glHint</code></td></tr></tbody></table>
+<p>GLU (<code>&lt;GL/glu.h&gt;</code>) has:</p>
+<ul><li>the matrices: <code>gluPerspective</code>, <code>gluLookAt</code>, <code>gluOrtho2D</code>, <code>gluPickMatrix</code>, <code>gluProject</code> and <code>gluUnProject</code>;</li><li>scaling and mipmaps: <code>gluScaleImage</code>, <code>gluBuild1DMipmaps</code> and <code>gluBuild2DMipmaps</code>;</li><li>quadrics: spheres, cylinders, disks and partial disks, with normals and texture coordinates;</li><li><code>gluErrorString</code> and <code>gluGetString</code>.</li></ul>
+<p>Not there:</p>
+<ul><li>The accumulation buffer. <code>glAccum</code> gives <code>GL_INVALID_OPERATION</code>, as GL allows when a framebuffer has no accumulation bits.</li><li>Colour-index mode. Every context is RGBA, and <code>glIndex*</code> and <code>glIndexMask</code> are accepted and do nothing.</li><li>Antialiasing. <code>GL_POINT_SMOOTH</code>, <code>GL_LINE_SMOOTH</code> and <code>GL_POLYGON_SMOOTH</code> can be enabled and change nothing, since GL makes them hints.</li><li>Extensions, and anything after 1.1 (3D textures, multitexture, shaders, buffer objects). SDL refuses a context of version 3.0 or later, or a core or ES profile.</li><li>GLU's tessellator, NURBS and 3D mipmaps.</li></ul>
+<h2 id="contexts-gl-lept-h">Contexts: <code>&lt;GL/lept.h&gt;</code></h2>
+<p><code>&lt;GL/lept.h&gt;</code> plays the part of GLX, WGL or EGL. A context owns its buffers: colour (RGBA, 8 bits each), and depth (float) and stencil (8 bits) if asked for. GL draws into them, and <code>lglSwapWindow</code> copies the picture into a gfx window (<a href="gfx_api.html"><code>docs/gfx_api.md</code></a>). The window is the front buffer, and the context's colour buffer is the back buffer.</p>
+<pre><code>#include &lt;gfx.h&gt;
+#include &lt;GL/gl.h&gt;
+#include &lt;GL/lept.h&gt;
+
+int main(void)
+{
+    struct gfx_window w;
+    if (gfx_open(&amp;w, 400, 300, &quot;Triangle&quot;) &lt; 0)
+        return 1;
+    LGLcontext *ctx = lglCreateContext(w.width, w.height, LGL_DEPTH);
+    lglMakeCurrent(ctx);
+    for (;;) {
+        glClearColor(0.1f, 0.1f, 0.2f, 1);
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        glBegin(GL_TRIANGLES);
+        glColor3f(1, 0, 0); glVertex2f(-0.8f, -0.8f);
+        glColor3f(0, 1, 0); glVertex2f( 0.8f, -0.8f);
+        glColor3f(0, 0, 1); glVertex2f( 0.0f,  0.8f);
+        glEnd();
+        lglSwapWindow(ctx, &amp;w);
+        struct gfx_event e;
+        gfx_wait(&amp;w, &amp;e);
+        if (e.type == WIN_EVENT_CLOSE)
+            break;
+    }
+    lglDestroyContext(ctx);
+    gfx_close(&amp;w);
+    return 0;
+}</code></pre>
+<table><thead><tr><th>Function</th><th>What</th></tr></thead><tbody><tr><td><code>lglCreateContext(w, h, flags)</code></td><td>a context with buffers of w x h; <code>LGL_DEPTH</code>, <code>LGL_STENCIL</code></td></tr><tr><td><code>lglMakeCurrent(ctx)</code></td><td>the calling thread's current context (NULL: none). The first time, the viewport and scissor box become the whole buffer, as with GLX</td></tr><tr><td><code>lglResizeBuffers(ctx, w, h)</code></td><td>new buffer sizes after the window was resized; the contents become undefined, and the viewport is the program's to set</td></tr><tr><td><code>lglSwapWindow(ctx, &amp;w)</code></td><td>copy the picture into the window and show it</td></tr><tr><td><code>lglCopyToXRGB(ctx, dst, stride, w, h)</code></td><td>the picture as 0x00RRGGBB pixels, top row first (for tests, or a program's own window code)</td></tr><tr><td><code>lglGetProcAddress(&quot;glDrawArrays&quot;)</code></td><td>a GL function's address by name</td></tr></tbody></table>
+<p>Each thread has its own current context (a thread-local in <code>libGL.so</code>). A context's GL calls must come from the thread where it is current.</p>
+<h2 id="with-sdl">With SDL</h2>
+<p>SDL 2's LeptOS driver opens <code>libGL.so.1</code> (with <code>dlopen</code>) when a program first asks for GL, as SDL does on Linux: <code>libSDL2.so</code> itself does not need libGL, so programs that never use GL do not load it. (A program calling GL functions has libGL loaded already, and the <code>dlopen</code> finds that copy.) An SDL GL context is an <code>LGLcontext</code>.</p>
+<ul><li><code>SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, ...)</code> and <code>SDL_GL_STENCIL_SIZE</code> choose the buffers. SDL asks for 2.1 by default, and a 1.1 context is given, as GLX gives such programs whatever it has.</li><li><code>SDL_GL_SwapWindow</code> copies the picture into the window.</li><li>A window's buffers follow its size. They are resized before the program hears <code>SDL_WINDOWEVENT_RESIZED</code>, so its <code>glViewport</code> there draws into buffers of the new size.</li><li>There is no vertical blank to wait for. <code>SDL_GL_SetSwapInterval(n)</code> paces the swaps to 60/n a second instead, so a program asking for vsync does not spin. -1 (adaptive vsync) is refused.</li></ul>
+<h2 id="building-a-program">Building a program</h2>
+<p>With the devkit:</p>
+<pre><code>leptos-cc -O2 -o gears gears.c -lSDL2 -lGL -lm          # through SDL
+leptos-cc -O2 -o tri tri.c -lgfx -lGL                   # through &lt;GL/lept.h&gt;</code></pre>
+<p><code>lapp-new c-opengl &lt;name&gt; &quot;&lt;Title&gt;&quot;</code> makes a pack from the OpenGL template: a triangle turning in a resizable SDL window. In the source tree, an app adds <code>$(GL_CFLAGS)</code> to its flags in its <code>app.mk</code>, as <code>apps/gears/app.mk</code> does. The shared libraries are linked <code>--as-needed</code>, so an app calling GL functions gets <code>NEEDED libGL.so.1</code> by itself. On LeptOS itself, <code>tcc -lGL</code> works: the headers are in <code>/usr/include/GL</code>.</p>
+<h2 id="how-fast">How fast</h2>
+<p>Each pixel costs a few hundred instructions, and LeptOS uses one CPU. In a VirtualBox VM on a recent PC, gears runs at about 850 frames a second at 480x360. Keep in mind:</p>
+<ul><li>Pixels cost more than vertices. A smaller window is the biggest speed-up.</li><li>The depth test, blending and texturing each add to every pixel. Enable them only around what needs them.</li><li>Display lists save the cost of calling, and nothing of drawing.</li><li><code>GL_NEAREST</code> texturing reads one texel a pixel, <code>GL_LINEAR</code> four, and <code>GL_LINEAR_MIPMAP_LINEAR</code> eight.</li></ul>
+<h2 id="how-it-is-made">How it is made</h2>
+<p><code>src/user/lib/gl/gl_internal.h</code> draws the pipeline: vertices in <code>vertex.c</code>, clipping and the viewport in <code>clip.c</code>, rasterization in <code>raster.c</code>, the per-fragment operations in <code>fragment.c</code>, textures in <code>texture.c</code>, lighting in <code>light.c</code>, pixel rectangles in <code>pixels.c</code> and <code>pixelfmt.c</code>, display lists in <code>list.c</code>, attribute stacks in <code>attrib.c</code>, selection and feedback in <code>select.c</code>, and evaluators in <code>eval.c</code>. All the state is one <code>struct gl_context</code>. Matrices are column-major, as GL gives them. The colour buffer's rows are bottom-up, as GL counts them, and <code>lglSwapWindow</code> turns them over.</p>
+<p>Display lists hook in at the top of each GL function that a list can hold: while a list is being made, the function records itself (and runs too, with <code>GL_COMPILE_AND_EXECUTE</code>) instead of drawing. Selection and feedback catch primitives after clipping, where GL defines them.</p>
+<h2 id="tests">Tests</h2>
+<p><code>gltest</code> runs at boot (<code>/kernel/launch.list</code>) and on the build machine (compiled for Linux with AddressSanitizer). It draws into contexts with no window, reads the pixels back, and compares them with what GL's rules give, worked out in the test: 121 checks, covering errors, matrices, coverage without gaps, depth, shading, perspective-correct interpolation, clipping, textures and mipmaps, lights, fog, stencil, blending, pixel transfers, display lists, attribute stacks, selection, feedback, evaluators and GLU. <code>gears -frames 60</code> also runs at boot, through SDL, and prints its rate.</p>
+<h2 id="files">Files</h2>
+<table><thead><tr><th>File</th><th>What</th></tr></thead><tbody><tr><td><code>src/user/lib/gl/</code></td><td>libGL: the pipeline, <code>GL/lept.h</code></td></tr><tr><td><code>src/user/lib/glu/</code></td><td>libGLU: <code>project.c</code>, <code>mipmap.c</code>, <code>quadric.c</code></td></tr><tr><td><code>third_party/glheaders/</code></td><td><code>GL/gl.h</code>, <code>GL/glext.h</code>, <code>KHR/khrplatform.h</code> (Mesa), <code>GL/glu.h</code> (Mesa GLU)</td></tr><tr><td><code>src/user/mk/gl.mk</code>, <code>glu.mk</code></td><td>the build</td></tr><tr><td><code>src/user/mk/sharedlibs.mk</code>, <code>mk/libversions.mk</code></td><td><code>libGL.so.1</code>, <code>libGLU.so.1</code></td></tr><tr><td><code>src/user/lib/sdl2/SDL_leptosvideo.c</code></td><td>the SDL GL driver</td></tr><tr><td><code>src/user/apps/gltest/</code></td><td>the test</td></tr><tr><td><code>src/user/apps/gears/</code>, <code>src/packs/gears/</code></td><td>the demo and its pack</td></tr><tr><td><code>src/devkit/templates/c-opengl/</code></td><td>the devkit template</td></tr></tbody></table>
+</body>
+</html>
