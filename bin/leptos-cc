@@ -1,0 +1,98 @@
+#!/bin/sh
+# leptos-cc - compile and link a C program for LeptOS 2027.1 (Whisker), with this
+# machine's gcc (or clang) and ld, and the devkit's headers and libraries.
+#
+#   leptos-cc -o hello hello.c                 a program
+#   leptos-cc -O2 -Wall -o paint main.c draw.c -lgfx
+#   leptos-cc -c util.c                        an object file only
+#
+# Arguments are gcc's: -c, -o, -O, -g, -W..., -D, -I, -std=..., .c/.o/.a
+# files, -l and -L. Every LeptOS library is linked "as needed", so the
+# program records only those it uses; -lgfx and the like are accepted but
+# not needed. -lm, -lpthread, -ldl and -lrt are ignored: libc.so has them;
+# so is -lSDL2main. SDL 2's headers are searched too ("SDL.h", as
+# sdl2-config gives on Linux, or <SDL2/SDL.h>). The program runs on
+# LeptOS (it starts through /lib/ld.so),
+# not on this machine.
+#
+# Environment: CC (default gcc), LD (default ld), LEPTOS_DEVKIT (default:
+# the folder this script is in, one up).
+set -e
+
+DK=${LEPTOS_DEVKIT:-$(cd "$(dirname "$0")/.." && pwd)}
+CC=${CC:-gcc}
+LD=${LD:-ld}
+
+GCC_INC=$($CC -print-file-name=include)
+LIBGCC=$($CC -print-libgcc-file-name)
+
+# The flags LeptOS's own apps are built with (src/user/Makefile): no PIC,
+# no stack protector, only LeptOS's headers.
+CFLAGS="-std=gnu11 -m64 -fno-pic -fno-pie -fno-stack-protector -fno-asynchronous-unwind-tables \
+ -ffunction-sections -fdata-sections -nostdinc -U_FORTIFY_SOURCE \
+ -D_POSIX_TIMERS=200809L -D_POSIX_MONOTONIC_CLOCK=200809L -D__LeptOS__ \
+ -isystem $DK/include/leptos -isystem $DK/include -isystem $GCC_INC -isystem $DK/include/SDL2"
+LDFLAGS="-nostdlib -z max-page-size=0x1000 -z separate-code -z now -z relro --hash-style=sysv \
+ -Ttext-segment=0x400000 -dynamic-linker /lib/ld.so --gc-sections -u main"
+SYSLIBS="avdevice avfilter avformat avcodec swscale swresample avutil dav1d SDL2 GLU GL curl freetype png tcc ffi monocypher image webpdemux webpmux webp sharpyuv audiodec vorbisfile vorbisenc vorbis ogg tls jpeg z cjson lua gfx intl c"
+
+usage() {
+    echo "usage: leptos-cc [gcc options] [-c] [-o out] file.c... [-lname...]" >&2
+    exit 2
+}
+
+out=
+compile_only=0
+cflags=
+sources=
+objects=
+libs=
+tmp=
+
+while [ $# -gt 0 ]; do
+    case $1 in
+        -o) [ $# -ge 2 ] || usage; out=$2; shift ;;
+        -o*) out=${1#-o} ;;
+        -c) compile_only=1 ;;
+        -lm|-lpthread|-ldl|-lrt) ;;     # all in libc.so: nothing to add
+        -lSDL2main) ;;                  # SDL 2 needs no main of its own here
+        -l*|-L*) libs="$libs $1" ;;
+        *.c) sources="$sources $1" ;;
+        *.o|*.a) objects="$objects $1" ;;
+        -h|--help) usage ;;
+        -*) cflags="$cflags $1" ;;
+        *) echo "leptos-cc: what is '$1'? (a .c, .o or .a file, or an option)" >&2; exit 2 ;;
+    esac
+    shift
+done
+[ -n "$sources$objects" ] || usage
+
+if [ $compile_only = 1 ]; then
+    if [ -n "$out" ]; then
+        set -- $sources
+        [ $# -eq 1 ] || { echo "leptos-cc: -c -o takes one source file" >&2; exit 2; }
+        $CC $CFLAGS $cflags -c "$1" -o "$out"
+    else
+        for s in $sources; do
+            $CC $CFLAGS $cflags -c "$s" -o "$(basename "${s%.c}").o"
+        done
+    fi
+    exit 0
+fi
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+n=0
+for s in $sources; do
+    n=$((n + 1))
+    o="$tmp/$n-$(basename "${s%.c}").o"
+    $CC $CFLAGS $cflags -c "$s" -o "$o"
+    objects="$objects $o"
+done
+[ -n "$out" ] || out=a.out
+
+lflags=
+for l in $SYSLIBS; do lflags="$lflags -l$l"; done
+# shellcheck disable=SC2086
+$LD $LDFLAGS -o "$out" "$DK/lib/crt1.o" $objects -L"$DK/lib" $libs \
+    --as-needed $lflags --no-as-needed "$LIBGCC"

@@ -1,0 +1,52 @@
+#!/bin/sh
+# lapp-new - start a LeptOS app from one of the devkit's templates.
+#
+#   lapp-new <template> <name> ["Title"]
+#
+#   lapp-new c-window paint2 "Paint Two"     ./paint2/, a C program with a window
+#   lapp-new lua-window counter              ./counter/, a Lua script with a window
+#
+# Templates: c-console, c-window, c-opengl, lua-window, lua-terminal. <name> is the
+# pack's name: 1-10 lowercase letters, digits, '-' or '_'. The new folder
+# builds with `make` (C) and becomes an app pack with `make lapp`.
+set -e
+
+DK=$(cd "$(dirname "$0")/.." && pwd)
+
+usage() {
+    echo "usage: lapp-new <template> <name> [\"Title\"]" >&2
+    echo "templates:" $(ls "$DK/templates") >&2
+    exit 2
+}
+
+[ $# -ge 2 ] || usage
+template=$1
+name=$2
+title=${3:-$2}
+
+[ -d "$DK/templates/$template" ] || { echo "lapp-new: no template '$template'" >&2; usage; }
+case $name in
+    *[!a-z0-9_-]*|'') echo "lapp-new: a name is lowercase letters, digits, '-' and '_'" >&2; exit 2 ;;
+esac
+[ ${#name} -le 10 ] || { echo "lapp-new: a pack name is at most 10 characters (pkg's limit)" >&2; exit 2; }
+[ ! -e "$name" ] || { echo "lapp-new: '$name' already exists" >&2; exit 1; }
+case $title in
+    *[\"\\/\&]*) echo "lapp-new: keep quotes, backslashes, / and & out of the title" >&2; exit 2 ;;
+esac
+
+cp -r "$DK/templates/$template" "$name"
+# The templates use "myapp" for the name and "My App" for the title;
+# files named after the app are renamed too.
+for f in $(find "$name" -type f); do
+    sed -i -e "s/myapp/$name/g" -e "s/My App/$title/g" -e "s|^DEVKIT ?= .*|DEVKIT ?= $DK|" "$f"
+done
+for f in $(find "$name" -depth -name '*myapp*'); do
+    mv "$f" "$(dirname "$f")/$(basename "$f" | sed "s/myapp/$name/g")"
+done
+
+echo "Made $name/ from $template."
+if [ -f "$name/main.c" ]; then
+    echo "  cd $name && make          build it ($name)"
+fi
+echo "  cd $name && make lapp     the pack: $name.lapp"
+echo "Then on LeptOS: pkg install $name.lapp, applaunch $name (docs/getting-started.md)"
