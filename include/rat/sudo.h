@@ -1,0 +1,64 @@
+#pragma once
+
+#include <stdint.h>
+
+/*
+ * Protocol of the sudo service (registered as "sudo"): run a program as
+ * root, if the caller may.
+ *
+ * The service runs as root. It learns who calls from the kernel (accept),
+ * and then:
+ *   - root: runs the program, no questions;
+ *   - a user in the group "wheel" (/etc/group): asks for that user's OWN
+ *     password on the display server's trusted prompt, up to 3 times, and
+ *     checks it against /etc/shadow;
+ *   - anyone else: refuses, without a prompt.
+ * Every request asks again: a correct password is not remembered.
+ *
+ * The program is started as a child of the service (as root), not of the
+ * caller, so the caller cannot wait() for it; it gets the pid, and can
+ * watch() it.
+ *
+ * On a terminal (SUDO_ON_PTY) the program must share the caller's
+ * pseudo-terminal, so it reads and writes the same window. The caller
+ * owns that pty, but the program is the service's child, so a handshake
+ * hands it over: the service spawns the program SUSPENDED with its
+ * stdin/stdout set to pty handle `pty` and replies with the pid; the
+ * caller grants that pty handle to the pid (pty_grant) and then asks the
+ * service to SUDO_RESUME it. Only the parent (the service) may resume, so
+ * the resume cannot be done by the caller directly.
+ */
+
+#define SUDO_ARGS_MAX 1024
+
+#define SUDO_RUN    1               /* run args[] (see flags) */
+#define SUDO_RESUME 2               /* resume a SUDO_ON_PTY child (pid) */
+
+#define SUDO_ON_PTY 1               /* flags: run on the caller's pty */
+
+struct sudo_request {
+    uint32_t op;                    /* SUDO_RUN or SUDO_RESUME */
+    uint32_t argc;                  /* SUDO_RUN: strings in args */
+    uint32_t flags;                 /* SUDO_RUN: SUDO_ON_PTY or 0 */
+    uint32_t pty;                   /* SUDO_ON_PTY: the caller's pty slave
+                                       handle, for the program's stdin/out */
+    uint64_t pid;                   /* SUDO_RESUME: the suspended child */
+    char args[SUDO_ARGS_MAX];       /* argc 0-terminated strings, in a row;
+                                       args[0] is the program's absolute path */
+};
+
+enum sudo_result {
+    SUDO_STARTED = 0,               /* pid holds the program's pid */
+    SUDO_NOT_ALLOWED,               /* not root, not in wheel (or unknown) */
+    SUDO_WRONG_PASSWORD,            /* 3 wrong passwords */
+    SUDO_CANCELLED,                 /* Escape on the prompt */
+    SUDO_NO_PROGRAM,                /* missing, not runnable, or no x bit */
+    SUDO_NO_PROMPT,                 /* the display server could not ask */
+    SUDO_BAD_REQUEST,
+};
+
+struct sudo_reply {
+    int32_t result;                 /* enum sudo_result */
+    int32_t error;                  /* a RAT_E* code with more detail, or 0 */
+    uint64_t pid;
+};

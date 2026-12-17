@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Getting started</title>
+<style>
+body { font: 16px/1.5 system-ui, sans-serif; max-width: 52em; margin: 2em auto; padding: 0 1em;
+       color: #1d2330; background: #fbfbf8; }
+h1, h2, h3 { line-height: 1.2; margin-top: 1.6em; }
+h1 { border-bottom: 2px solid #d8a43a; padding-bottom: .2em; }
+code { font: 14px/1.4 ui-monospace, monospace; background: #eef0f3; padding: 0 .25em; border-radius: 3px; }
+pre { background: #1e2430; color: #e8eaee; padding: .8em 1em; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; color: inherit; padding: 0; }
+table { border-collapse: collapse; margin: 1em 0; }
+th, td { border: 1px solid #cfd4dc; padding: .3em .6em; text-align: left; vertical-align: top; }
+th { background: #eef0f3; }
+blockquote { border-left: 4px solid #cfd4dc; margin-left: 0; padding-left: 1em; color: #4a5160; }
+a { color: #2a5d9b; }
+nav { font-size: 14px; color: #6a7180; }
+</style>
+</head>
+<body>
+<nav><a href="../README.html">LeptOS devkit</a></nav>
+<h1 id="getting-started">Getting started</h1>
+<p>An app for LeptOS is a <em>pack</em>: one <code>.lapp</code> file holding the program (or Lua script), its files, and a <code>manifest.json</code> saying what it is and how to start it. You make the pack on your Linux machine with this devkit, copy it to LeptOS, and install it there with <code>pkg install</code>.</p>
+<h2 id="1-choose-lua-or-c">1. Choose Lua or C</h2>
+<table><thead><tr><th></th><th>Lua</th><th>C</th></tr></thead><tbody><tr><td>Runs on</td><td>LeptOS's <code>/bin/lua</code> (Lua 5.5)</td><td>the machine directly</td></tr><tr><td>You need</td><td>this devkit</td><td>this devkit and gcc</td></tr><tr><td>Can use</td><td>the modules <code>gfx</code>, <code>term</code>, <code>zip</code>, <code>sys</code>, <code>audio</code> and the Lua standard library</td><td>the C library, POSIX, and every library in <code>/lib</code></td></tr><tr><td>Good for</td><td>small tools, games, anything with a simple window</td><td>speed, existing C code, the full system</td></tr></tbody></table>
+<p>The Lua modules are in <a href="../lua/lua_api.html"><code>lua/lua_api.md</code></a>; the C libraries in <a href="gfx_api.html"><code>docs/gfx_api.md</code></a>.</p>
+<h2 id="2-start-from-a-template">2. Start from a template</h2>
+<pre><code>bin/lapp-new &lt;template&gt; &lt;name&gt; [&quot;Title&quot;]</code></pre>
+<table><thead><tr><th>Template</th><th></th></tr></thead><tbody><tr><td><code>lua-window</code></td><td>a Lua script with a window: a button, a count, keys</td></tr><tr><td><code>lua-terminal</code></td><td>a Lua script in a Terminal window, reading every key</td></tr><tr><td><code>c-window</code></td><td>the same window app in C</td></tr><tr><td><code>c-console</code></td><td>a C program in a Terminal window</td></tr></tbody></table>
+<p>The name is the pack's: up to 10 lowercase letters, digits, <code>-</code> or <code>_</code>. <code>lapp-new</code> makes a folder of that name with the source, the manifest and a Makefile. Put the devkit's <code>bin/</code> on your <code>PATH</code> to call it from anywhere.</p>
+<h2 id="3-build-the-pack">3. Build the pack</h2>
+<pre><code>cd &lt;name&gt;
+make            # C only: the program
+make lapp       # &lt;name&gt;.lapp</code></pre>
+<p><code>make lapp</code> signs the pack with your pack key, <code>~/.config/leptos/pack.key</code>, if you have one. A LeptOS you built yourself already trusts that key (the build made it). To make a key, or to use one of your own, see <a href="pack_keys.html"><code>docs/pack_keys.md</code></a>.</p>
+<h2 id="4-get-it-onto-leptos">4. Get it onto LeptOS</h2>
+<p>LeptOS reaches the machine it runs on over the network, at <code>10.0.2.2</code>. On your machine, in the folder with the pack:</p>
+<pre><code>python3 -m http.server 8000</code></pre>
+<p>On LeptOS, in a Terminal:</p>
+<pre><code>wget http://10.0.2.2:8000/&lt;name&gt;.lapp</code></pre>
+<p>With VirtualBox, the virtual machine's network must be allowed to reach the host (<code>VBoxManage modifyvm &lt;vm&gt; --nat-localhostreachable1 on</code>, with the machine off). QEMU allows it as it is.</p>
+<h2 id="5-install-and-run">5. Install and run</h2>
+<p>On LeptOS:</p>
+<pre><code>sudo pkg install &lt;name&gt;.lapp
+applaunch &lt;name&gt;</code></pre>
+<p><code>pkg install</code> checks the pack (its contents, its signature, the key) and says why if it refuses. A pack signed by a key LeptOS does not know is refused; add your public key to <code>/etc/pkg/keys/</code> (<a href="pack_keys.html"><code>docs/pack_keys.md</code></a>), or install it once with <code>sudo pkg install --allow-untrusted &lt;name&gt;.lapp</code>. The App Manager installs packs too.</p>
+<p>To try a new version, remove the old one first: <code>sudo pkg remove &lt;name&gt;</code>.</p>
+<h2 id="what-next">What next</h2>
+<ul><li>Change the template: <code>main.lua</code> or <code>main.c</code>, and <code>manifest.json</code> (<a href="manifest.html"><code>docs/manifest.md</code></a> has every key: arguments, file types, a Terminal window).</li><li>Lua: <a href="../lua/lua-apps.html"><code>lua/lua-apps.md</code></a>, then <a href="../lua/lua_api.html"><code>lua/lua_api.md</code></a>.</li><li>C: <a href="c-apps.html"><code>docs/c-apps.md</code></a>, then <a href="gfx_api.html"><code>docs/gfx_api.md</code></a>.</li><li>Dialogs laid out in Qt Designer: <a href="form_dialog.html"><code>docs/form_dialog.md</code></a>.</li><li>Threads (<code>&lt;pthread.h&gt;</code>, <code>&lt;semaphore.h&gt;</code>): <a href="threads.html"><code>docs/threads.md</code></a>.</li><li>SDL 2 (<code>#include &quot;SDL.h&quot;</code>, <code>-lSDL2</code>): <a href="sdl2.html"><code>docs/sdl2.md</code></a>.</li></ul>
+</body>
+</html>

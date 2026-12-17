@@ -1,0 +1,109 @@
+#pragma once
+
+#include <stdint.h>
+
+/*
+ * Protocol of the pseudo-terminal service (registered as "pty").
+ *
+ * A pseudo-terminal is a pair of ends with a "line discipline" between:
+ *
+ *   terminal (master)  --keys-->   line discipline  --input-->  program (slave)
+ *                      <--output-- (echo, \n -> \r\n) <-output--
+ *
+ * The master end belongs to whoever shows the terminal (the terminal
+ * window); the slave end becomes a program's stdin, stdout and stderr.
+ *
+ * The line discipline, set with PTY_SETATTR (struct pty_attr, the same
+ * layout as struct termios):
+ *   ICANON on   input is collected into lines: Backspace edits the line,
+ *               Enter finishes it, Ctrl-D at the start of a line is end of
+ *               file. A read returns at most one line.
+ *   ICANON off  "raw": every byte is passed on at once (editors, games).
+ *   ECHO        typed characters are shown (written back to the master).
+ *   ICRNL       Enter (\r) arrives as \n.
+ *   OPOST+ONLCR output \n becomes \r\n (a terminal needs both).
+ *   ISIG        Ctrl-C throws away the line being typed (there are no
+ *               signals yet that could stop the program).
+ *
+ * Ends are reached through handles, as in the filesystem server: numbered
+ * per process, looked up by (caller pid, number), copied to a suspended
+ * child with PTY_GRANT, dropped when their process ends.
+ *
+ * Waiting: a slave read with nothing to read waits for input (its answer
+ * comes later); a slave write into a full output buffer waits for the
+ * master to read. The master never waits: a read with nothing there
+ * answers RAT_EAGAIN. A master that asked with PTY_NOTIFY gets a
+ * PTY_MSG_OUTPUT message when output arrives after its buffer was empty
+ * (and when the last slave end closes), so it can wait for its mailbox.
+ *
+ * In raw mode, VMIN 0 makes a slave read return 0 at once when there is
+ * nothing to read; VMIN >= 1 waits for at least one byte. VTIME is not
+ * supported (no timers in the service).
+ * A slave read with PTY_NOWAIT in flags never waits: where it would, it
+ * answers RAT_EAGAIN (in any mode; in canonical mode until a whole line is
+ * there). poll() and O_NONBLOCK reads in the POSIX layer use it.
+ * When all master handles are closed, slave reads return 0 (end of file)
+ * and writes RAT_EIO; when all slave handles are closed and the output is
+ * read, master reads return 0.
+ */
+
+#define PTY_DATA_MAX 1024           /* bytes per read or write call */
+
+/* The flags and c_cc indexes the service understands; the same values as
+   in <sys/termios.h> (the POSIX layer checks that they agree). */
+#define PTY_ISIG    0x0001          /* lflag */
+#define PTY_ICANON  0x0002
+#define PTY_ECHO    0x0008
+#define PTY_ECHOE   0x0010
+#define PTY_ECHONL  0x0040
+#define PTY_ICRNL   0x0100          /* iflag */
+#define PTY_OPOST   0x0001          /* oflag */
+#define PTY_ONLCR   0x0004
+#define PTY_VINTR   0               /* cc */
+#define PTY_VERASE  2
+#define PTY_VEOF    4
+#define PTY_VTIME   5
+#define PTY_VMIN    6
+
+enum pty_op {
+    PTY_CREATE  = 1,    /* -> handle = master end, handle2 = slave end */
+    PTY_READ    = 2,    /* handle, length -> data */
+    PTY_WRITE   = 3,    /* handle, data -> bytes taken */
+    PTY_GETATTR = 4,    /* handle -> attr */
+    PTY_SETATTR = 5,    /* handle, attr */
+    PTY_GRANT   = 6,    /* handle, pid: a copy for that process, same number */
+    PTY_CLOSE   = 7,    /* handle */
+    PTY_NOTIFY  = 8,    /* handle (a master end): send me PTY_MSG_OUTPUT */
+};
+
+#define PTY_NOWAIT 1                /* pty_request.flags */
+
+/* = struct termios, plus the window size. */
+struct pty_attr {
+    uint32_t iflag, oflag, cflag, lflag;
+    uint8_t cc[32];
+    uint16_t rows, cols;            /* the terminal's size in characters */
+};
+
+struct pty_request {
+    uint32_t op;
+    uint32_t handle;
+    uint32_t length;                /* PTY_READ: room; PTY_WRITE: data after us */
+    uint32_t flags;                 /* PTY_READ: PTY_NOWAIT */
+    uint64_t pid;                   /* PTY_GRANT */
+    struct pty_attr attr;           /* PTY_SETATTR */
+};
+
+struct pty_reply {
+    int64_t status;                 /* >= 0 (bytes for read/write) or RAT_E* */
+    uint32_t handle, handle2;       /* PTY_CREATE */
+    struct pty_attr attr;           /* PTY_GETATTR */
+    uint32_t winch;                 /* every reply about a pty: how many times its
+                                       rows/cols have changed (so a reader learns
+                                       of a resize: the POSIX layer's SIGWINCH) */
+    uint32_t reserved;
+};
+
+/* pty -> master's process, when output arrives (data: uint32_t handle of
+   the master end, as numbered for that process). */
+#define PTY_MSG_OUTPUT 0x300

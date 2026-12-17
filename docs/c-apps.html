@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>C apps</title>
+<style>
+body { font: 16px/1.5 system-ui, sans-serif; max-width: 52em; margin: 2em auto; padding: 0 1em;
+       color: #1d2330; background: #fbfbf8; }
+h1, h2, h3 { line-height: 1.2; margin-top: 1.6em; }
+h1 { border-bottom: 2px solid #d8a43a; padding-bottom: .2em; }
+code { font: 14px/1.4 ui-monospace, monospace; background: #eef0f3; padding: 0 .25em; border-radius: 3px; }
+pre { background: #1e2430; color: #e8eaee; padding: .8em 1em; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; color: inherit; padding: 0; }
+table { border-collapse: collapse; margin: 1em 0; }
+th, td { border: 1px solid #cfd4dc; padding: .3em .6em; text-align: left; vertical-align: top; }
+th { background: #eef0f3; }
+blockquote { border-left: 4px solid #cfd4dc; margin-left: 0; padding-left: 1em; color: #4a5160; }
+a { color: #2a5d9b; }
+nav { font-size: 14px; color: #6a7180; }
+</style>
+</head>
+<body>
+<nav><a href="../README.html">LeptOS devkit</a></nav>
+<h1 id="c-apps">C apps</h1>
+<p>A C app for LeptOS is a POSIX program, linked against LeptOS's shared libraries in <code>/lib</code>. The devkit builds it with your machine's own gcc: <code>bin/leptos-cc</code> hands gcc LeptOS's headers instead of the machine's, and links with LeptOS's start code and libraries.</p>
+<pre><code>leptos-cc -O2 -Wall -o hello hello.c
+leptos-cc -O2 -o paint main.c draw.c         # several files
+leptos-cc -c draw.c                          # an object file only</code></pre>
+<p>The result runs on LeptOS, not on your machine (its interpreter is <code>/lib/ld.so</code>). Every LeptOS library is linked "as needed": the program records only the ones it uses, so <code>-lgfx</code> and the like are not needed (but do no harm). Your own libraries and objects are linked as with gcc (<code>-L</code>, <code>-l</code>, <code>.a</code>, <code>.o</code>).</p>
+<p><code>leptos-cc</code> uses <code>gcc</code> and <code>ld</code> from your <code>PATH</code>; <code>CC=clang</code> and <code>LD=</code> choose others.</p>
+<h2 id="what-a-program-can-use">What a program can use</h2>
+<ul><li>The C library and POSIX: stdio, files and directories, <code>time</code>, sockets (TCP and UDP, <code>getaddrinfo</code>), <code>poll</code>, <code>posix_spawn</code>, terminals, <code>mmap</code>, <code>dlopen</code>. There is no <code>fork</code>: start programs with <code>posix_spawn</code>.</li><li>LeptOS's libraries: windows and drawing (<code>gfx.h</code>), images (<code>image.h</code>), sound (<code>audio.h</code>, <code>audiodec.h</code>), translations (<code>libintl.h</code>), and zlib, cJSON, Lua, WebP, libffi, Monocypher (<a href="gfx_api.html"><code>docs/gfx_api.md</code></a>).</li><li>Threads: not yet.</li></ul>
+<h2 id="things-to-know">Things to know</h2>
+<ul><li><strong>The stack is 16 KiB</strong> unless the program asks for more: <code>const size_t posix_stack_size = 256 * 1024;</code> at file level. Keep big arrays static or on the heap.</li><li><strong>No environment from the desktop.</strong> A program started from the desktop or by <code>applaunch</code> gets no environment variables (<code>HOME</code> included); find your files through the arguments (<code>&quot;args&quot;: [&quot;${pack}/share/myapp&quot;]</code> in the manifest) and the user's home with <code>getpwuid(getuid())</code>.</li><li><strong>The pack is read-only.</strong> Write settings and documents under the user's home, e.g. <code>~/.config/&lt;app&gt;/</code>.</li><li>**<code>__LeptOS__</code>** is defined when compiling for LeptOS (with <code>leptos-cc</code> and with <code>tcc</code>), if your code needs to tell.</li></ul>
+<h2 id="the-program-in-a-pack">The program in a pack</h2>
+<p>The template's <code>make lapp</code> strips the program and packs it as <code>bin/&lt;name&gt;</code>:</p>
+<pre><code>mkpack &lt;name&gt;.lapp manifest.json bin/&lt;name&gt;=&lt;name&gt;.stripped share/&lt;name&gt;/logo.png=logo.png</code></pre>
+<p>with <code>&quot;type&quot;: &quot;native-app&quot;</code> and <code>&quot;entry&quot;: { &quot;exec&quot;: &quot;bin/&lt;name&gt;&quot; }</code> in the manifest; add each extra file to <code>&quot;files&quot;</code> as well (<a href="manifest.html"><code>docs/manifest.md</code></a>). A console program gets <code>&quot;terminal&quot;: true</code>, so it opens in a Terminal window.</p>
+<h2 id="translations">Translations</h2>
+<p>A program's text can follow the user's language (Appearance), as LeptOS's own does. <code>&lt;libintl.h&gt;</code> is GNU gettext's interface, in <code>/lib/libintl.so</code>: keep the text English in the source, marked, and look it up where it is shown:</p>
+<pre><code>#include &lt;libintl.h&gt;
+#define _(s) gettext(s)
+
+bindtextdomain(&quot;myapp&quot;, &quot;/apps/myapp/locale&quot;);   /* the pack&#x27;s translations */
+textdomain(&quot;myapp&quot;);
+gfx_text(w, x, y, _(&quot;Click me&quot;), color, s);
+snprintf(t, sizeof t, ngettext(&quot;%d file&quot;, &quot;%d files&quot;, n), n);</code></pre>
+<p>The c-window template does this. On the build machine (GNU gettext's tools: <code>msgfmt</code>, <code>xgettext</code>, <code>msginit</code>, <code>msgmerge</code>):</p>
+<pre><code>make pot                                     # locale/myapp.pot: every marked string
+msginit -l de -i locale/myapp.pot -o locale/de.po
+# translate de.po (a text file; Poedit and other .po editors work too)
+make lapp                                    # compiles locale/*.po into the pack</code></pre>
+<p><code>make pot</code> again after changing the text merges the new strings into each <code>.po</code>; changed ones come back marked <code>fuzzy</code>, and stay English until checked. Text without a translation shows in English.</p>
+<h2 id="on-leptos-itself">On LeptOS itself</h2>
+<p><code>/bin/tcc</code> compiles the same programs on LeptOS, with the same headers:</p>
+<pre><code>tcc -o hello hello.c -lgfx
+tcc -run -lgfx hello.c</code></pre>
+<p>There <code>-l</code> is needed for each library. Packs are made on the build machine, as <code>mkpack</code> does not run on LeptOS. See <a href="tinycc.html"><code>docs/tinycc.md</code></a>.</p>
+</body>
+</html>

@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>File types: opening a file in its app</title>
+<style>
+body { font: 16px/1.5 system-ui, sans-serif; max-width: 52em; margin: 2em auto; padding: 0 1em;
+       color: #1d2330; background: #fbfbf8; }
+h1, h2, h3 { line-height: 1.2; margin-top: 1.6em; }
+h1 { border-bottom: 2px solid #d8a43a; padding-bottom: .2em; }
+code { font: 14px/1.4 ui-monospace, monospace; background: #eef0f3; padding: 0 .25em; border-radius: 3px; }
+pre { background: #1e2430; color: #e8eaee; padding: .8em 1em; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; color: inherit; padding: 0; }
+table { border-collapse: collapse; margin: 1em 0; }
+th, td { border: 1px solid #cfd4dc; padding: .3em .6em; text-align: left; vertical-align: top; }
+th { background: #eef0f3; }
+blockquote { border-left: 4px solid #cfd4dc; margin-left: 0; padding-left: 1em; color: #4a5160; }
+a { color: #2a5d9b; }
+nav { font-size: 14px; color: #6a7180; }
+</style>
+</head>
+<body>
+<nav><a href="../README.html">LeptOS devkit</a></nav>
+<h1 id="file-types-opening-a-file-in-its-app">File types: opening a file in its app</h1>
+<p>You can double-click a document in <strong>Files</strong> or on the desktop, or select it and press Enter. Either way it opens in the app made for that kind of file: a web page in NetSurf, a book in the EPUB reader, a sound in <code>play</code>. Each app's pack says which files it opens. There is no central table, so installing a pack adds its file types and removing it takes them away.</p>
+<h2 id="opening-a-file">Opening a file</h2>
+<table><thead><tr><th>Where</th><th>What</th></tr></thead><tbody><tr><td>Files</td><td>Enter or a double-click on a file opens it. Right-click → <strong>Open</strong> does the same, and <strong>Open with...</strong> always asks which app to use</td></tr><tr><td>Desktop</td><td>a double-click on a file icon (folders still open in Files)</td></tr><tr><td>Shell</td><td><code>open &lt;file&gt;</code></td></tr></tbody></table>
+<pre><code>open page.html                 # in its app, asking first if several apps take .html
+open -n page.html              # print what would run (or which apps it would ask about)
+open --choose page.html        # always ask, even if a choice is remembered
+open --with links page.html    # in that app
+open /usr/share                # a folder: in Files</code></pre>
+<p>Exit status: what <code>applaunch</code> returned (0: the app started), 1 if you cancelled the dialog, 2 for a usage error or a missing file, and 3 if no installed app opens that kind of file.</p>
+<h2 id="when-several-apps-open-the-same-type">When several apps open the same type</h2>
+<p><code>.html</code> opens in NetSurf and Links, and <code>.md</code> in Markdown Editor and Edit. The first time you open such a file, the <strong>Open With</strong> dialog lists the apps. Pick one with Up/Down. Tick <strong>Always use this app for .html files</strong> (Tab, then Space) and press OK, and the choice is remembered: those files then open without asking. To choose again, use <strong>Open with...</strong> in the Files menu or run <code>open --choose</code>.</p>
+<p>Choices are per user, one line per extension, in <code>~/.config/filetypes</code>:</p>
+<pre><code># The app each kind of file opens in (set by &quot;Always use this app&quot;).
+.html netsurf
+.md mdedit</code></pre>
+<p>You can edit the file by hand. A remembered app whose pack has since been removed is ignored, and <code>open</code> asks again.</p>
+<h2 id="declaring-file-types-in-a-pack">Declaring file types in a pack</h2>
+<p>In the pack's <code>manifest.json</code>, list extensions with their dot. Letter case is ignored, so <code>.JPG</code> matches too:</p>
+<pre><code>&quot;entry&quot;: { &quot;exec&quot;: &quot;bin/netsurf&quot;, &quot;args&quot;: [] },
+&quot;file_arg&quot;: &quot;url&quot;,
+&quot;file_types&quot;: [&quot;.html&quot;, &quot;.htm&quot;, &quot;.xhtml&quot;, &quot;.png&quot;, &quot;.jpg&quot;, &quot;.jpeg&quot;, &quot;.gif&quot;, &quot;.bmp&quot;],</code></pre>
+<p><code>open</code> runs <code>applaunch &lt;app&gt; &lt;file&gt;</code>, so the app gets the file as its last argument. The manifest's entry, type and <code>terminal</code> setting apply as for any launch. Two related fields:</p>
+<ul><li><code>&quot;file_arg&quot;: &quot;url&quot;</code> gives the app <code>file:///the/path</code> rather than the path, percent-encoded so names with spaces or <code>#</code> survive. NetSurf needs this: its command line takes only URLs.</li><li><code>entry.default_args</code> holds a sample document. The app gets it only when <code>applaunch</code> is given no arguments, so a file you open replaces it, and the sample never comes first.</li></ul>
+<table><thead><tr><th>Pack</th><th>Opens</th></tr></thead><tbody><tr><td>NetSurf</td><td><code>.html .htm .xhtml .png .jpg .jpeg .gif .bmp</code></td></tr><tr><td>Links</td><td><code>.html .htm</code></td></tr><tr><td>EPUB Reader</td><td><code>.epub</code></td></tr><tr><td>Markdown Editor</td><td><code>.md .markdown</code></td></tr><tr><td>Edit</td><td><code>.txt .md .lua .c .h .json .xml .ui .css .conf .ini .cfg .log .csv .sh .desktop</code></td></tr><tr><td>play</td><td><code>.wav .mp3 .flac</code> (in a Terminal window: closing it stops the sound)</td></tr></tbody></table>
+<h2 id="how-it-works">How it works</h2>
+<p><code>/bin/open</code> (<code>src/user/apps/open/open.c</code>) does the following:</p>
+<ol><li>It asks regd for the installed packs (<code>REG_LIST</code>) and reads each pack's <code>&lt;mount&gt;/manifest.json</code>. It can't just list <code>/apps</code>, because each pack is a mount, and a mount point doesn't appear in its parent's listing.</li><li>It keeps the packs whose <code>file_types</code> include the file's extension.</li><li>With one candidate, that app opens the file. With several, the user's remembered choice opens it, or else the dialog asks.</li><li>The dialog is a Qt Designer form generated in memory and shown by <code>/bin/formdlg</code> through <code>gfx_form</code>. See <a href="form_dialog.html"><code>form_dialog.md</code></a>.</li></ol>
+<p><code>open</code> starts <code>/bin/applaunch</code> and <code>/bin/filer</code> by their full paths, because Files starts programs without an environment, so there is no <code>PATH</code> to search.</p>
+<p>Files has to tell documents from programs. Its Enter key runs a program but opens a document. Inside a pack, packfs used to serve every file as <code>0555</code>, so every file looked like a program. packfs now takes each file's mode from the manifest's <code>files</code> list and drops the write bits: a program declared <code>0755</code> is served as <code>0555</code>, and a document declared <code>0644</code> as <code>0444</code>. The <code>packtest</code> boot check verifies this on Doom's pack.</p>
+<p>These lines in <code>src/drive/kernel/launch.list</code> run at boot with <code>open -n</code>. They check that a <code>.jpg</code> resolves to NetSurf (as a <code>file://</code> URL), that <code>.html</code> would ask between Links and NetSurf, and that a file with no extension finds no app.</p>
+</body>
+</html>

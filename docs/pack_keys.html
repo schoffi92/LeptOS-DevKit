@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pack keys</title>
+<style>
+body { font: 16px/1.5 system-ui, sans-serif; max-width: 52em; margin: 2em auto; padding: 0 1em;
+       color: #1d2330; background: #fbfbf8; }
+h1, h2, h3 { line-height: 1.2; margin-top: 1.6em; }
+h1 { border-bottom: 2px solid #d8a43a; padding-bottom: .2em; }
+code { font: 14px/1.4 ui-monospace, monospace; background: #eef0f3; padding: 0 .25em; border-radius: 3px; }
+pre { background: #1e2430; color: #e8eaee; padding: .8em 1em; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; color: inherit; padding: 0; }
+table { border-collapse: collapse; margin: 1em 0; }
+th, td { border: 1px solid #cfd4dc; padding: .3em .6em; text-align: left; vertical-align: top; }
+th { background: #eef0f3; }
+blockquote { border-left: 4px solid #cfd4dc; margin-left: 0; padding-left: 1em; color: #4a5160; }
+a { color: #2a5d9b; }
+nav { font-size: 14px; color: #6a7180; }
+</style>
+</head>
+<body>
+<nav><a href="../README.html">LeptOS devkit</a></nav>
+<h1 id="pack-keys">Pack keys</h1>
+<p>Every <code>.lapp</code> the build makes is signed, and <code>pkg install</code> takes only packs signed by a key the system trusts. This page covers the keys: where they are, how to use your own, and how to trust more. How the signature works is in <code>signing.md</code>, "Signed packages".</p>
+<h2 id="the-two-halves">The two halves</h2>
+<table><thead><tr><th></th><th>Where</th><th>What it does</th></tr></thead><tbody><tr><td>Secret key</td><td><code>~/.config/leptos/pack.key</code> on the build machine (WSL home), mode 600</td><td><code>mkpack</code> signs each pack with it</td></tr><tr><td>Public key</td><td><code>/etc/pkg/keys/build.pub</code> on the LeptOS drive</td><td><code>pkg install</code> checks signatures with it</td></tr></tbody></table>
+<p>Both are ordinary minisign keys. The first build that finds no secret key makes one (<code>tools/mkpack/packkey.c</code>), and every build puts the matching public key on the drive. Nothing needs setting up.</p>
+<p>The secret key has no password, because the build cannot stop to ask for one. Keep it out of the repository and back it up.</p>
+<h2 id="using-your-own-key">Using your own key</h2>
+<p>Make a minisign key without a password:</p>
+<pre><code>minisign -G -W -s ~/keys/leptos-pack.key -p ~/keys/leptos-pack.pub</code></pre>
+<p>If a key has a password, <code>minisign -C -W -s &lt;key&gt;</code> removes it; <code>mkpack</code> refuses keys with passwords. Then either copy the key over the default:</p>
+<pre><code>cp ~/keys/leptos-pack.key ~/.config/leptos/pack.key
+chmod 600 ~/.config/leptos/pack.key</code></pre>
+<p>or name it for one build:</p>
+<pre><code>make PACK_KEY=~/keys/leptos-pack.key</code></pre>
+<p>The build signs every pack with it and writes its public key into <code>/etc/pkg/keys/build.pub</code>. The drive is rebuilt when the key changes.</p>
+<h2 id="trusting-more-keys">Trusting more keys</h2>
+<p>On a running LeptOS, root copies a minisign public key into <code>/etc/pkg/keys/</code>. Any name ending in <code>.pub</code> works:</p>
+<pre><code>cp friend.pub /etc/pkg/keys/friend.pub</code></pre>
+<p>Deleting the file takes the trust away again.</p>
+<h2 id="checking">Checking</h2>
+<pre><code>pkg keys                  # the trusted keys and their ids
+pkg verify app.lapp       # whether a pack is signed, and by which key</code></pre>
+<p><code>pkg install</code> refuses a pack that is unsigned, signed by an unknown key, has a bad signature, was signed for another pack, or whose contents do not match <code>SHA256SUMS</code>. The reason goes to the system log and the exit code, and the App Manager shows it. As root, <code>pkg install --allow-untrusted</code> installs an unsigned pack or one from an unknown key, with a warning.</p>
+<h2 id="keep-in-mind">Keep in mind</h2>
+<ul><li><strong>If the secret key is lost</strong>, the next build makes a new one, and a system built with it refuses packs signed with the old one. Copy the old <code>.pub</code> into <code>/etc/pkg/keys/</code> to accept them again.</li><li>**Signatures are checked only by <code>pkg install</code>.** Installed apps keep working after a key change, and starting an app costs nothing extra.</li><li><strong>The public key can be shared freely; the secret key never.</strong></li></ul>
+</body>
+</html>

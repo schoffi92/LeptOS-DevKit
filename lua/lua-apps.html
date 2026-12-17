@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lua apps</title>
+<style>
+body { font: 16px/1.5 system-ui, sans-serif; max-width: 52em; margin: 2em auto; padding: 0 1em;
+       color: #1d2330; background: #fbfbf8; }
+h1, h2, h3 { line-height: 1.2; margin-top: 1.6em; }
+h1 { border-bottom: 2px solid #d8a43a; padding-bottom: .2em; }
+code { font: 14px/1.4 ui-monospace, monospace; background: #eef0f3; padding: 0 .25em; border-radius: 3px; }
+pre { background: #1e2430; color: #e8eaee; padding: .8em 1em; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; color: inherit; padding: 0; }
+table { border-collapse: collapse; margin: 1em 0; }
+th, td { border: 1px solid #cfd4dc; padding: .3em .6em; text-align: left; vertical-align: top; }
+th { background: #eef0f3; }
+blockquote { border-left: 4px solid #cfd4dc; margin-left: 0; padding-left: 1em; color: #4a5160; }
+a { color: #2a5d9b; }
+nav { font-size: 14px; color: #6a7180; }
+</style>
+</head>
+<body>
+<nav><a href="../README.html">LeptOS devkit</a></nav>
+<h1 id="lua-apps">Lua apps</h1>
+<p>A Lua app is a script that runs on LeptOS's own <code>/bin/lua</code> (Lua 5.5). Its pack holds only the script and its data; there is nothing to compile.</p>
+<h2 id="the-pack">The pack</h2>
+<p>The template's <code>make lapp</code> packs every <code>.lua</code> file of the folder under <code>share/&lt;name&gt;/</code>:</p>
+<pre><code>mkpack &lt;name&gt;.lapp manifest.json share/&lt;name&gt;/main.lua=main.lua</code></pre>
+<p>The manifest says which script to run and what it needs:</p>
+<pre><code>&quot;type&quot;: &quot;lua-app&quot;,
+&quot;entry&quot;: { &quot;script&quot;: &quot;share/myapp/main.lua&quot;, &quot;args&quot;: [] },
+&quot;lua&quot;: { &quot;version&quot;: &quot;5.5&quot;, &quot;modules&quot;: { &quot;gfx&quot;: &quot;1.0&quot; } },</code></pre>
+<p>List in <code>&quot;modules&quot;</code> every LeptOS module the script <code>require</code>s (<code>gfx</code>, <code>term</code>, <code>zip</code>, <code>sys</code>, <code>audio</code>), each with the oldest version that has what you use (<a href="lua_api.html"><code>lua_api.md</code></a> says which version added what). Before your script runs, <code>/bin/lua</code> compares that with the system and warns the user if it does not match. A terminal app adds <code>&quot;terminal&quot;: true</code>.</p>
+<h2 id="writing-it">Writing it</h2>
+<ul><li><code>require &quot;gfx&quot;</code> and the others: no module is a global.</li><li>The working directory is not the pack. Reach your own files through the script's path: <code>local dir = arg[0]:match(&quot;^(.*/)&quot;)</code>, then <code>dir .. &quot;logo.png&quot;</code>. To split the app into files: <code>package.path = dir .. &quot;?.lua;&quot; .. package.path</code>.</li><li>An app started from the desktop has no environment: use <code>sys.home()</code>, not <code>os.getenv(&quot;HOME&quot;)</code>. Keep settings in <code>sys.home() .. &quot;/.config/&lt;name&gt;/&quot;</code> (make it with <code>sys.mkdir</code>).</li><li>Errors: a Lua error stops the script. Functions that can fail in normal use (opening a file, a cancelled dialog) return <code>nil, message</code> instead.</li><li>Modules in C cannot be loaded; Lua files can.</li></ul>
+<h2 id="trying-it-without-a-pack">Trying it without a pack</h2>
+<p>On LeptOS, a script runs straight away: <code>lua main.lua</code>. Copy it there with <code>wget</code> (<a href="../docs/getting-started.html"><code>docs/getting-started.md</code></a>), or write it in LeptOS's editor (<code>edit main.lua</code>).</p>
+<h2 id="examples-on-leptos">Examples on LeptOS</h2>
+<p>The system's own Lua apps are readable on the running system: <code>/apps/calc/share/calc/calc.lua</code> (a calculator: a window, buttons, keys), <code>/apps/edit/share/edit/edit.lua</code> (a terminal editor), and the EPUB reader and Lepton GP (fonts, images, zip, sound, a game loop) in <code>/apps/epubreader</code> and <code>/apps/leptgp</code>.</p>
+</body>
+</html>

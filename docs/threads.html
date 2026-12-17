@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Threads</title>
+<style>
+body { font: 16px/1.5 system-ui, sans-serif; max-width: 52em; margin: 2em auto; padding: 0 1em;
+       color: #1d2330; background: #fbfbf8; }
+h1, h2, h3 { line-height: 1.2; margin-top: 1.6em; }
+h1 { border-bottom: 2px solid #d8a43a; padding-bottom: .2em; }
+code { font: 14px/1.4 ui-monospace, monospace; background: #eef0f3; padding: 0 .25em; border-radius: 3px; }
+pre { background: #1e2430; color: #e8eaee; padding: .8em 1em; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; color: inherit; padding: 0; }
+table { border-collapse: collapse; margin: 1em 0; }
+th, td { border: 1px solid #cfd4dc; padding: .3em .6em; text-align: left; vertical-align: top; }
+th { background: #eef0f3; }
+blockquote { border-left: 4px solid #cfd4dc; margin-left: 0; padding-left: 1em; color: #4a5160; }
+a { color: #2a5d9b; }
+nav { font-size: 14px; color: #6a7180; }
+</style>
+</head>
+<body>
+<nav><a href="../README.html">LeptOS devkit</a></nav>
+<h1 id="threads">Threads</h1>
+<p>A LeptOS process can run several threads: kernel tasks that share its address space, its handles and its pid, and are scheduled one by one like any other task. POSIX programs use them through <code>&lt;pthread.h&gt;</code> and <code>&lt;semaphore.h&gt;</code> in <code>libc.so</code>; native programs can use the system calls directly.</p>
+<p>Status: <strong>complete</strong>, in four steps:</p>
+<table><thead><tr><th>Step</th><th>What</th><th>Commit</th></tr></thead><tbody><tr><td>C1</td><td>kernel threads, futexes, FS base</td><td>949aa35</td></tr><tr><td>C2</td><td>thread-local storage (<code>PT_TLS</code>) in the kernel and <code>ld.so</code></td><td>6096956</td></tr><tr><td>C3</td><td>newlib for threads: per-thread state, locks, a thread-safe POSIX layer</td><td>dc3333a</td></tr><tr><td>C4</td><td>pthreads and semaphores in <code>libc.so</code></td><td>this document's commit</td></tr></tbody></table>
+<p>There is one processor. Threads take turns; they never run at the same moment. Locks are still needed, though: a thread can be switched out at any instruction (the timer), in the middle of an update another thread is about to read.</p>
+<p>---</p>
+<h2 id="1-the-kernel">1. The kernel</h2>
+<h3 id="tasks-and-processes">Tasks and processes</h3>
+<p>A process (<code>struct process</code>, <code>src/kernel/process/process.h</code>) owns the address space, the handles, the credentials and the pid. A task (<code>struct task</code>, <code>sched.h</code>) is something the scheduler runs: registers, a kernel stack, a state. Before threads every process had exactly one task; now it has a list (<code>threads</code>, linked by <code>next_in_process</code>), at most <code>PROCESS_MAX_THREADS</code> (64).</p>
+<p>Each task has its own:</p>
+<ul><li><strong>thread id</strong> (<code>tid</code>). The main thread's tid is the pid; the others come from the same counter as pids, so a tid never names some other process.</li><li><strong>FS base</strong> (<code>fs_base</code>), written to <code>MSR_FS_BASE</code> at every switch. It points at the thread's thread-local storage (section 2).</li><li><strong>call state</strong> (<code>struct ipc_call call</code>): a thread blocked in <code>sys_call</code> waits for its own reply.</li><li><strong>wait-queue link</strong> (<code>wq</code>, <code>wq_next</code>, <code>wq_key</code>), for whatever it sleeps on: a futex, a server's queue of waiting acceptors, a mailbox.</li></ul>
+<p>Switching between two threads of one process does not reload CR3: the address space is the same.</p>
+<h3 id="system-calls">System calls</h3>
+<table><thead><tr><th>Call</th><th>Number</th><th>Does</th></tr></thead><tbody><tr><td><code>thread_create(entry, stack_top, arg, tls)</code></td><td>35</td><td>a new thread running <code>entry(arg)</code> on the stack the caller mapped, FS base <code>tls</code> → tid</td></tr><tr><td><code>thread_exit(code, done)</code></td><td>36</td><td>the calling thread ends; if <code>done</code> is not 0 the kernel then sets that <code>uint32_t</code> to 1 and wakes its futex sleepers, once the thread is off its user stack (so a joiner may free it)</td></tr><tr><td><code>futex_wait(&amp;word, expected, timeout_ms)</code></td><td>37</td><td>sleep while <code>*word == expected</code> (checked with interrupts off, so a change in between is never missed) → 0, <code>RAT_EAGAIN</code>, <code>RAT_ETIMEOUT</code></td></tr><tr><td><code>futex_wake(&amp;word, n)</code></td><td>38</td><td>wake up to <code>n</code> sleepers on <code>word</code> → how many</td></tr><tr><td><code>set_fs_base(address)</code></td><td>39</td><td>this thread's FS base</td></tr><tr><td><code>gettid()</code></td><td>40</td><td>this thread's id</td></tr><tr><td><code>sleep(0)</code></td><td>3</td><td>yield: let other ready threads run first (<code>sched_yield</code>)</td></tr></tbody></table>
+<p>Futexes are keyed by (process, address), in 64 hash buckets (<code>futex.c</code>); they work between threads of one process only.</p>
+<h3 id="ending">Ending</h3>
+<ul><li>A thread that returns from its entry function must call <code>thread_exit</code> (the user-space start code does).</li><li>The last thread to end ends the process, with its exit code.</li><li><code>exit()</code> from any thread, or a <code>kill</code>, ends every thread (<code>end_threads</code>), and the process is freed when the last of them has been reaped (<code>process_thread_reaped</code>, <code>free_space</code>).</li><li>A fault in any thread ends the whole process, as on other systems.</li></ul>
+<h3 id="ipc-and-threads">IPC and threads</h3>
+<p>Calls are per thread: two threads can each be in <code>sys_call</code> to the same server and each gets its own reply. Messages (<code>sys_send</code>/<code>sys_receive</code>) are per process: any thread waiting in <code>receive</code> may take one.</p>
+<p>A server answers with <code>reply(id)</code>. If <code>id</code> is the pid that <code>accept</code> returned, the kernel picks <strong>the call from that process accepted last</strong>. That is always right for a server that replies before it accepts the next call, which most do. A server that defers replies (it accepts several calls and answers them later, as <code>ptyd</code>, <code>netd</code> and <code>audiod</code> do for blocking reads) could answer the wrong call if two threads of one client both wait in it at once. <code>reply</code> also takes a tid, which names one call exactly, but <code>accept</code> does not hand out the caller's tid yet. Until it does: in a threaded program, keep blocking calls to one such service to one thread at a time. libc.so's own client code does not serialise them.</p>
+<p>---</p>
+<h2 id="2-thread-local-storage">2. Thread-local storage</h2>
+<p><code>__thread</code> variables (<code>_Thread_local</code>) work in programs and in shared libraries. The layout is the x86-64 one ("variant II"):</p>
+<pre><code>   lower addresses                                   FS base (tp)
+   ... | library N block | ... | library 1 | program block | TCB ...
+                                                         ^
+                                                    tp[0] = tp</code></pre>
+<ul><li>The <strong>thread control block</strong> (TCB) is at the thread pointer, and its first word points to itself (<code>mov %fs:0</code> gives the thread pointer; the locks use it to tell threads apart).</li><li>Each module's block sits below the TCB, at an offset fixed when the program starts.</li><li>A <strong>static</strong> program's block is set up by the kernel from its <code>PT_TLS</code> segment (<code>setup_tls</code> in <code>process.c</code>).</li><li>A <strong>dynamic</strong> program's blocks are laid out by <code>ld.so</code> for the program and every library it needs (<code>tls_layout</code>), and it handles the <code>TPOFF64</code>, <code>DTPMOD64</code> and <code>DTPOFF64</code> relocations and <code>__tls_get_addr</code>.</li><li>A new thread gets fresh blocks from <code>ld.so</code> through the API it gives the program (<code>lib/ldso_api.h</code>, version 2: <code>tls_new</code>, <code>tls_free</code>).</li></ul>
+<p>**<code>dlopen</code> of a library with thread-locals is refused**, unless it is already loaded: blocks are fixed when the program starts. A library that has them must be needed from the start (a <code>DT_NEEDED</code> entry). <code>libc.so</code> has some, and it is always loaded.</p>
+<p>---</p>
+<h2 id="3-the-c-library">3. The C library</h2>
+<h3 id="newlib">newlib</h3>
+<p><code>tools/build-newlib.sh</code> builds newlib with:</p>
+<ul><li>**<code>__DYNAMIC_REENT__</code>.** newlib keeps per-thread state in a <code>struct _reent</code>: <code>errno</code>, <code>strtok</code>'s place, <code>rand</code>'s seed, the buffers of <code>asctime</code> and the number conversions. It finds the current one through <code>__getreent()</code>. The main thread uses newlib's own (<code>_impure_ptr</code>); every other thread has one in its record (<code>posix/thread.c</code>). The setting also goes into the installed <code>newlib.h</code>, so every program compiled against it agrees.</li><li><strong>Retargetable locking.</strong> malloc, every <code>FILE</code>, the atexit list and the environment lock through <code>__retarget_lock_*</code> functions, which <code>posix/lock.c</code> provides. They are recursive futex locks that know their owner by its thread pointer. All ten functions and all eight static lock objects must be ours: newlib's no-op versions are one archive member, which <code>tools/shlib-archives.sh</code> drops from <code>libc.so</code> as soon as we define any of them.</li></ul>
+<p><code>stdin</code>, <code>stdout</code> and <code>stderr</code> are the same streams in every thread (newlib 4.6 always does this), and <code>signal()</code> handlers are shared: <code>pthread_create</code> points every thread's table at the main thread's.</p>
+<p>After changing newlib's build, delete the user build directory: <code>-MMD</code> does not track headers found through <code>-isystem</code> (newlib's, and <code>src/user/posix/include</code>'s), so nothing would be recompiled.</p>
+<h3 id="the-posix-layer-and-the-clients">The POSIX layer and the clients</h3>
+<ul><li>The filesystem, pty and socket clients (<code>lib/fs.c</code>, <code>lib/pty_client.c</code>, <code>posix/socket.c</code>) keep their request and reply buffers per thread in <code>libc.so</code> (<code>RAT_PER_THREAD</code> in <code>rat.h</code>). That macro is thread-local only where <code>RAT_SHARED_LIB</code> is defined (the <code>apppic</code> objects of the shared libraries): <code>ld.so</code> and the native programs build the same files and must have no thread-local storage.</li><li>The mount table in <code>lib/fs.c</code> has a lock (<code>mount_lock</code>).</li><li>The descriptor table (<code>fd_lock</code>) and <code>sbrk</code> (<code>heap_lock</code>) in <code>posix/syscalls.c</code> have locks. Reading and writing a descriptor take none: closing one that another thread is still using is the program's mistake, as in POSIX.</li><li><code>dlopen</code>, <code>dlsym</code>, and the loader's <code>tls_new</code>/<code>tls_free</code> run under <code>dl_lock</code>. <code>dlerror</code>'s message is per thread.</li></ul>
+<p>---</p>
+<h2 id="4-pthreads">4. pthreads</h2>
+<p><code>&lt;pthread.h&gt;</code>, <code>&lt;semaphore.h&gt;</code> and <code>&lt;sched.h&gt;</code> are LeptOS's own (<code>src/user/posix/include</code>), and so is <code>&lt;sys/_pthreadtypes.h&gt;</code>. newlib's makes every object a 32-bit number to be looked up somewhere; ours keep their state in the object, so the static initialisers need no setup.</p>
+<table><thead><tr><th>Area</th><th>Functions</th><th>Notes</th></tr></thead><tbody><tr><td>Threads</td><td><code>pthread_create</code>, <code>join</code>, <code>detach</code>, <code>exit</code>, <code>self</code>, <code>equal</code>, <code>once</code>, <code>setname_np</code>/<code>getname_np</code></td><td>default stack 256 KiB with a read-only guard page below it; detached threads are freed by the next <code>create</code> or <code>join</code></td></tr><tr><td>Attributes</td><td><code>pthread_attr_*</code>: detach state, stack size (≥ 16 KiB), guard size, scope, inherit, policy, priority</td><td>only <code>PTHREAD_SCOPE_SYSTEM</code> and <code>SCHED_OTHER</code></td></tr><tr><td>Mutexes</td><td><code>pthread_mutex_*</code> incl. <code>timedlock</code>, <code>pthread_mutexattr_*</code></td><td>normal, recursive, error-checking</td></tr><tr><td>Condition variables</td><td><code>pthread_cond_*</code> incl. <code>timedwait</code>, <code>pthread_condattr_setclock</code></td><td><code>CLOCK_REALTIME</code> (default) or <code>CLOCK_MONOTONIC</code></td></tr><tr><td>Read-write locks</td><td><code>pthread_rwlock_*</code> incl. try and timed forms</td><td>writers go first</td></tr><tr><td>Spin locks</td><td><code>pthread_spin_*</code></td><td>yield while taken (one processor)</td></tr><tr><td>Barriers</td><td><code>pthread_barrier_*</code></td><td></td></tr><tr><td>Thread-specific data</td><td><code>pthread_key_create</code>/<code>delete</code>, <code>get</code>/<code>setspecific</code></td><td>64 keys, destructors at thread end (4 rounds)</td></tr><tr><td>Cleanup</td><td><code>pthread_cleanup_push</code>/<code>pop</code></td><td>run by <code>pop(1)</code> and <code>pthread_exit</code></td></tr><tr><td>Semaphores</td><td><code>sem_init</code>, <code>destroy</code>, <code>wait</code>, <code>trywait</code>, <code>timedwait</code>, <code>post</code>, <code>getvalue</code></td><td>private only</td></tr><tr><td>Scheduling</td><td><code>sched_yield</code>, <code>sched_get_priority_min</code>/<code>max</code> (0), <code>pthread_get</code>/<code>setschedparam</code></td><td>one policy and one priority; setting one is accepted and ignored</td></tr></tbody></table>
+<p><code>pthread_exit</code> in the main thread waits for the other threads to end, then ends the process through <code>exit(0)</code> (atexit handlers run, stdio is flushed).</p>
+<p>How the waiting objects work (<code>posix/pthread_sync.c</code>): each sleeps on a futex word in the object itself. Taking a free mutex, or posting a semaphore nobody waits on, makes no system call. A condition variable is a sequence number: a waiter notes it, gives up the mutex, and sleeps while it is unchanged, so a signal in between is not lost. Deadlines are turned into the kernel's milliseconds again after every wake-up.</p>
+<h3 id="not-supported">Not supported</h3>
+<ul><li><strong>Cancellation.</strong> <code>pthread_cancel</code> returns <code>ENOSYS</code>; the other cancellation calls do nothing.</li><li><strong>Sharing between processes.</strong> <code>PTHREAD_PROCESS_SHARED</code> gives <code>ENOTSUP</code>, <code>sem_init</code> with <code>pshared</code> gives <code>ENOSYS</code>, and named semaphores (<code>sem_open</code>) give <code>ENOSYS</code>: futexes are per process.</li><li><strong>Signals for other threads.</strong> <code>pthread_kill</code> works only on the calling thread (newlib's <code>raise</code>); <code>pthread_sigmask</code> blocks nothing.</li><li>**<code>fork</code>.** There is none, so <code>pthread_atfork</code> only says yes.</li></ul>
+<h3 id="an-example">An example</h3>
+<pre><code>#include &lt;pthread.h&gt;
+#include &lt;stdio.h&gt;
+
+static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+static long total;
+
+static void *work(void *arg)
+{
+    for (int i = 0; i &lt; 1000; i++) {
+        pthread_mutex_lock(&amp;lock);
+        total += (long)arg;
+        pthread_mutex_unlock(&amp;lock);
+    }
+    return NULL;
+}
+
+int main(void)
+{
+    pthread_t t[4];
+    for (long i = 0; i &lt; 4; i++)
+        pthread_create(&amp;t[i], NULL, work, (void *)(i + 1));
+    for (int i = 0; i &lt; 4; i++)
+        pthread_join(t[i], NULL);
+    printf(&quot;%ld\n&quot;, total);             /* 10000 */
+    return 0;
+}</code></pre>
+<p>Every POSIX app links against <code>libc.so</code>, so nothing more is needed: no <code>-lpthread</code> (the devkit's <code>leptos-cc</code> ignores it, as it does <code>-lm</code>, <code>-ldl</code> and <code>-lrt</code>).</p>
+<p>---</p>
+<h2 id="5-tests">5. Tests</h2>
+<table><thead><tr><th>Test</th><th>Checks</th></tr></thead><tbody><tr><td><code>threadtest</code> (native)</td><td>kernel threads: futex locks and timeouts, FS base, a message waking a thread in <code>receive</code>, calls from two threads to one server, a file read from a thread, <code>exit</code>, a fault, <code>kill</code> and the main thread ending first, static <code>__thread</code></td></tr><tr><td><code>dyntest</code></td><td>thread-locals in a program and in <code>libdyn3.so</code>, through <code>ld.so</code>, in a second thread</td></tr><tr><td><code>dltest</code></td><td><code>dlopen</code> of a library with thread-locals is refused</td></tr><tr><td><code>posixtest</code></td><td>four threads at once: their own <code>errno</code> and <code>strtok</code>, malloc, stdio, number formatting and files side by side</td></tr><tr><td><code>pthreadtest</code></td><td>every area in section 4, one PASS line each</td></tr></tbody></table>
+<h2 id="6-files">6. Files</h2>
+<ul><li>Kernel: <code>src/kernel/process/sched.c</code> and <code>sched.h</code>, <code>waitq.h</code>, <code>process.c</code> (threads, <code>setup_tls</code>), <code>futex.c</code>, <code>ipc.c</code>, <code>syscall.c</code>, <code>elf.c</code>; <code>src/include/rat/abi.h</code> (calls 35–40).</li><li>Loader: <code>src/user/ldso/ldso.c</code> (TLS layout and relocations, <code>tls_new</code>), <code>src/user/lib/ldso_api.h</code>.</li><li>C library: <code>tools/build-newlib.sh</code>, <code>src/user/posix/lock.c</code>, <code>thread.c</code>, <code>pthread_sync.c</code>, <code>dlfcn.c</code>, <code>syscalls.c</code>; <code>src/user/posix/include/pthread.h</code>, <code>semaphore.h</code>, <code>sched.h</code>, <code>sys/_pthreadtypes.h</code>; <code>src/user/lib/rat.h</code> (<code>rat_mutex</code>, <code>RAT_PER_THREAD</code>, the system call wrappers).</li></ul>
+</body>
+</html>

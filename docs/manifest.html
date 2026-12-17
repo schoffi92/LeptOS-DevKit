@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The app pack manifest</title>
+<style>
+body { font: 16px/1.5 system-ui, sans-serif; max-width: 52em; margin: 2em auto; padding: 0 1em;
+       color: #1d2330; background: #fbfbf8; }
+h1, h2, h3 { line-height: 1.2; margin-top: 1.6em; }
+h1 { border-bottom: 2px solid #d8a43a; padding-bottom: .2em; }
+code { font: 14px/1.4 ui-monospace, monospace; background: #eef0f3; padding: 0 .25em; border-radius: 3px; }
+pre { background: #1e2430; color: #e8eaee; padding: .8em 1em; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; color: inherit; padding: 0; }
+table { border-collapse: collapse; margin: 1em 0; }
+th, td { border: 1px solid #cfd4dc; padding: .3em .6em; text-align: left; vertical-align: top; }
+th { background: #eef0f3; }
+blockquote { border-left: 4px solid #cfd4dc; margin-left: 0; padding-left: 1em; color: #4a5160; }
+a { color: #2a5d9b; }
+nav { font-size: 14px; color: #6a7180; }
+</style>
+</head>
+<body>
+<nav><a href="../README.html">LeptOS devkit</a></nav>
+<h1 id="the-app-pack-manifest">The app pack manifest</h1>
+<p>An app for LeptOS ships as a pack, a <code>.lapp</code> file. A pack is a zip archive: <code>manifest.json</code> first, then the app's files, then <code>SHA256SUMS</code> and its signature (<code>signing.md</code>, "Signed packages"). <code>mkpack</code> builds it on the build machine:</p>
+<pre><code>mkpack myapp.lapp manifest.json bin/myapp=build/myapp share/myapp/logo.png=logo.png</code></pre>
+<p>Each <code>path=file</code> pair stores a file under that path in the pack. Once installed (<code>pkg install myapp.lapp</code>), the pack is mounted read-only at <code>/apps/&lt;name&gt;</code>, and <code>applaunch &lt;name&gt;</code> runs it.</p>
+<p>This page describes <code>manifest.json</code>.</p>
+<h2 id="examples">Examples</h2>
+<p>A C program:</p>
+<pre><code>{
+  &quot;format&quot;: 1,
+  &quot;name&quot;: &quot;paint&quot;,
+  &quot;version&quot;: &quot;1.0&quot;,
+  &quot;title&quot;: &quot;Paint&quot;,
+  &quot;description&quot;: &quot;A simple painting program: brushes, shapes, colours, and BMP files.&quot;,
+  &quot;company&quot;: &quot;LeptOS project&quot;,
+  &quot;type&quot;: &quot;native-app&quot;,
+  &quot;entry&quot;: { &quot;exec&quot;: &quot;bin/winpaint&quot;, &quot;args&quot;: [&quot;0&quot;] },
+  &quot;files&quot;: [
+    { &quot;path&quot;: &quot;bin/winpaint&quot;, &quot;mode&quot;: &quot;0755&quot;, &quot;uid&quot;: 0, &quot;gid&quot;: 0 }
+  ],
+  &quot;permissions&quot;: [],
+  &quot;needs&quot;: []
+}</code></pre>
+<p>A Lua script, which runs on the system's <code>/bin/lua</code>:</p>
+<pre><code>{
+  &quot;format&quot;: 1,
+  &quot;name&quot;: &quot;calc&quot;,
+  &quot;version&quot;: &quot;1.0&quot;,
+  &quot;title&quot;: &quot;Calculator&quot;,
+  &quot;description&quot;: &quot;A calculator for everyday sums, written in Lua on the gfx module.&quot;,
+  &quot;company&quot;: &quot;LeptOS project&quot;,
+  &quot;type&quot;: &quot;lua-app&quot;,
+  &quot;entry&quot;: { &quot;script&quot;: &quot;share/calc/calc.lua&quot;, &quot;args&quot;: [] },
+  &quot;lua&quot;: { &quot;version&quot;: &quot;5.5&quot;, &quot;modules&quot;: { &quot;gfx&quot;: &quot;1.1&quot; } },
+  &quot;files&quot;: [
+    { &quot;path&quot;: &quot;share/calc/calc.lua&quot;, &quot;mode&quot;: &quot;0644&quot;, &quot;uid&quot;: 0, &quot;gid&quot;: 0 }
+  ],
+  &quot;permissions&quot;: [],
+  &quot;needs&quot;: []
+}</code></pre>
+<h2 id="the-keys">The keys</h2>
+<table><thead><tr><th>Key</th><th>Required</th><th>What it is</th></tr></thead><tbody><tr><td><code>format</code></td><td>yes</td><td><code>1</code>.</td></tr><tr><td><code>name</code></td><td>yes</td><td>The pack's name: at most 10 characters, no <code>/</code>. It is the mount point (<code>/apps/&lt;name&gt;</code>), the name for <code>applaunch</code>, and the pack's file name in <code>/var/lib/pkg</code>.</td></tr><tr><td><code>version</code></td><td>yes</td><td>At most 15 characters, e.g. <code>&quot;1.0&quot;</code>. The signature names it (trusted comment <code>leptos-pack &lt;name&gt; &lt;version&gt;</code>).</td></tr><tr><td><code>title</code></td><td>yes</td><td>The name people see: the App Manager, the Terminal window's title, the "open with" dialog.</td></tr><tr><td><code>description</code>, <code>company</code></td><td>yes</td><td>Shown by the App Manager.</td></tr><tr><td><code>type</code></td><td>yes</td><td><code>&quot;native-app&quot;</code> (a program in the pack) or <code>&quot;lua-app&quot;</code> (a script for <code>/bin/lua</code>). <code>applaunch</code> refuses any other type.</td></tr><tr><td><code>entry.exec</code></td><td>native-app</td><td>The program to run, as a path in the pack (<code>bin/myapp</code>).</td></tr><tr><td><code>entry.script</code></td><td>lua-app</td><td>The script to run, as a path in the pack (<code>share/myapp/main.lua</code>). <code>mkpack</code> checks that it is in the pack.</td></tr><tr><td><code>entry.args</code></td><td>no</td><td>Arguments, always passed. At most 16, each up to 159 characters.</td></tr><tr><td><code>entry.default_args</code></td><td>no</td><td>Arguments used only when the app is started with none, such as a sample document that a file the user opens replaces.</td></tr><tr><td><code>entry.pick_var</code>, <code>entry.pick_paths</code></td><td>no</td><td><code>${&lt;pick_var&gt;}</code> in an argument becomes the first of <code>pick_paths</code> that exists. Doom uses it to prefer the user's WAD over the bundled one.</td></tr><tr><td><code>terminal</code></td><td>no</td><td><code>true</code>: a text-mode app, run in a new Terminal window.</td></tr><tr><td><code>lua.version</code></td><td>lua-app</td><td>The Lua it was written for: <code>&quot;5.5&quot;</code>.</td></tr><tr><td><code>lua.modules</code></td><td>lua-app</td><td>Each module it <code>require</code>s, with the version it needs: <code>{ &quot;gfx&quot;: &quot;1.1&quot;, &quot;sys&quot;: &quot;1.0&quot; }</code>. See "Lua apps" below.</td></tr><tr><td><code>file_types</code></td><td>no</td><td>Extensions the app opens, with their dot (<code>[&quot;.epub&quot;]</code>). <code>open</code> offers the app for those files (<a href="file_types.html"><code>file_types.md</code></a>).</td></tr><tr><td><code>file_arg</code></td><td>no</td><td><code>&quot;url&quot;</code>: hand the file over as a <code>file://</code> URL (<a href="file_types.html"><code>file_types.md</code></a>).</td></tr><tr><td><code>files</code></td><td>yes</td><td>Every file in the pack, with its <code>mode</code> (<code>&quot;0755&quot;</code> for a program, <code>&quot;0644&quot;</code> otherwise). Write bits are dropped: a pack is read-only. <code>uid</code> and <code>gid</code> are written as <code>0</code> and not used.</td></tr><tr><td><code>permissions</code>, <code>needs</code></td><td>yes</td><td>Written as <code>[]</code>. Reserved for later; nothing reads them yet.</td></tr></tbody></table>
+<p>In arguments, <code>${pack}</code> becomes the pack's mount point (<code>/apps/&lt;name&gt;</code>), so an app can find its own files without knowing where it lands, and <code>${home}</code> becomes the user's home directory. Arguments given to <code>applaunch</code> (or the file <code>open</code> hands over) come after the manifest's.</p>
+<h2 id="how-an-app-is-run">How an app is run</h2>
+<p><code>applaunch &lt;name&gt; [args]</code> asks regd where the pack is mounted, reads its manifest and runs:</p>
+<table><thead><tr><th>Type</th><th>Command</th></tr></thead><tbody><tr><td>native-app</td><td><code>/apps/&lt;name&gt;/&lt;exec&gt; &lt;args&gt;</code></td></tr><tr><td>lua-app</td><td><code>/bin/lua --pack /apps/&lt;name&gt; /apps/&lt;name&gt;/&lt;script&gt; &lt;args&gt;</code></td></tr><tr><td>either, with <code>&quot;terminal&quot;: true</code></td><td><code>/bin/terminal -T &lt;title&gt; &lt;the command above&gt;</code></td></tr></tbody></table>
+<p>The app runs as the user who started it. Its working directory is whatever its starter's was (the desktop's, from a launcher), so open your own files through <code>${pack}</code> passed in <code>args</code> (in C, from <code>argv</code>; in Lua, from <code>arg</code>), not by relative paths.</p>
+<h2 id="lua-apps">Lua apps</h2>
+<p>A lua-app's pack holds only its script and data; it must not bundle <code>bin/lua</code> (<code>mkpack</code> refuses). Before the script runs, <code>/bin/lua --pack</code> compares the manifest's <code>lua</code> block with the system:</p>
+<ul><li><code>lua.version</code> must match the system Lua's leading parts: <code>&quot;5.5&quot;</code> matches 5.5.x.</li><li>A LeptOS module (<code>term</code>, <code>gfx</code>, <code>zip</code>, <code>sys</code>, <code>audio</code>) must have the same major version and an equal or newer minor one: an app asking for gfx <code>&quot;1.1&quot;</code> runs with gfx 1.3. Standard libraries (<code>string</code>, <code>table</code>, ...) are checked against the Lua version.</li><li>Anything missing or different is listed in a Continue/Abort dialog.</li></ul>
+<p>Ask for the oldest version that has everything you use; <a href="../lua/lua_api.html"><code>lua_api.md</code></a> says which version added what.</p>
+<h2 id="limits">Limits</h2>
+<ul><li><code>pkg</code> and <code>applaunch</code> read only the first 4 KiB of the manifest, and look for a key by its quoted name anywhere in the text. Keep the file short, put <code>name</code>, <code>version</code>, <code>type</code> and <code>entry</code> near the top, and do not use those names as keys elsewhere in it.</li><li>A pack holds at most 96 entries, counting the manifest, <code>SHA256SUMS</code> and its signature.</li><li>Paths in a pack are relative, use <code>/</code>, and contain no <code>..</code>.</li><li>A file name is at most 123 characters (RatFS).</li></ul>
+<h2 id="building-and-installing">Building and installing</h2>
+<p><code>mkpack</code> checks that the manifest is valid JSON and has a <code>type</code>, and for a lua-app the <code>entry.script</code> and <code>lua</code> block. It signs the pack when <code>PACK_KEY</code> names a minisign key (<a href="pack_keys.html"><code>pack_keys.md</code></a>). On LeptOS, as root:</p>
+<pre><code>pkg install myapp.lapp        # checks, copies to /var/lib/pkg, mounts at /apps/myapp
+applaunch myapp
+pkg remove myapp</code></pre>
+<p>The App Manager installs packs too (its Install button).</p>
+</body>
+</html>

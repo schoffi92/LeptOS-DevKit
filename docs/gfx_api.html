@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>C apps on LeptOS: gfx and the other libraries</title>
+<style>
+body { font: 16px/1.5 system-ui, sans-serif; max-width: 52em; margin: 2em auto; padding: 0 1em;
+       color: #1d2330; background: #fbfbf8; }
+h1, h2, h3 { line-height: 1.2; margin-top: 1.6em; }
+h1 { border-bottom: 2px solid #d8a43a; padding-bottom: .2em; }
+code { font: 14px/1.4 ui-monospace, monospace; background: #eef0f3; padding: 0 .25em; border-radius: 3px; }
+pre { background: #1e2430; color: #e8eaee; padding: .8em 1em; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; color: inherit; padding: 0; }
+table { border-collapse: collapse; margin: 1em 0; }
+th, td { border: 1px solid #cfd4dc; padding: .3em .6em; text-align: left; vertical-align: top; }
+th { background: #eef0f3; }
+blockquote { border-left: 4px solid #cfd4dc; margin-left: 0; padding-left: 1em; color: #4a5160; }
+a { color: #2a5d9b; }
+nav { font-size: 14px; color: #6a7180; }
+</style>
+</head>
+<body>
+<nav><a href="../README.html">LeptOS devkit</a></nav>
+<h1 id="c-apps-on-leptos-gfx-and-the-other-libraries">C apps on LeptOS: gfx and the other libraries</h1>
+<p>A C app for LeptOS is an ordinary POSIX program: <code>main</code>, the C library (newlib, with LeptOS's POSIX layer: files, sockets, <code>posix_spawn</code>, <code>poll</code>, terminals), and LeptOS's own libraries for windows, images and sound. Apps are linked dynamically against the libraries in <code>/lib</code>. Build one with the devkit (<code>leptos-cc -o app main.c -lgfx</code>) or on LeptOS with TinyCC (<code>tcc -o app main.c -lgfx</code>, <a href="tinycc.html"><code>tinycc.md</code></a>).</p>
+<h2 id="the-libraries">The libraries</h2>
+<table><thead><tr><th>Link with</th><th>Header</th><th>For</th></tr></thead><tbody><tr><td>(always) <code>-lc</code></td><td><code>&lt;stdio.h&gt;</code>, <code>&lt;unistd.h&gt;</code>, <code>&lt;sys/socket.h&gt;</code>, ...</td><td>the C library and POSIX</td></tr><tr><td><code>-lgfx</code></td><td><code>&lt;gfx.h&gt;</code>, <code>&lt;audio.h&gt;</code></td><td>windows, drawing, events, fonts, system dialogs; sound playback</td></tr><tr><td><code>-limage</code></td><td><code>&lt;image.h&gt;</code></td><td>decoding PNG, JPEG, GIF, BMP, TGA, PNM, WebP to RGBA</td></tr><tr><td><code>-laudiodec</code></td><td><code>&lt;audiodec.h&gt;</code></td><td>decoding WAV, MP3, FLAC, Ogg Vorbis</td></tr><tr><td><code>-lz</code></td><td><code>&lt;zlib.h&gt;</code></td><td>zlib</td></tr><tr><td><code>-lcjson</code></td><td><code>&lt;cJSON.h&gt;</code></td><td>JSON</td></tr><tr><td><code>-llua</code></td><td><code>&lt;lua.h&gt;</code>, <code>&lt;lauxlib.h&gt;</code>, <code>&lt;lualib.h&gt;</code></td><td>embedding Lua 5.5</td></tr><tr><td><code>-lwebp</code>, <code>-lffi</code>, <code>-lmonocypher</code></td><td><code>&lt;webp/decode.h&gt;</code>, <code>&lt;ffi.h&gt;</code>, <code>&lt;monocypher.h&gt;</code></td><td>WebP, libffi, Monocypher</td></tr></tbody></table>
+<p><code>/lib</code> holds a few more (<code>libcurl</code>, <code>libtls</code>, <code>libpng</code>, <code>libjpeg</code>, <code>libfreetype</code>, Vorbis): the devkit links against them, but their headers are not in it yet. The libraries' versions are in <code>shared_libraries.md</code>.</p>
+<p><strong>The stack.</strong> <code>main</code> runs on a 16 KiB stack unless the program asks for more. A program with deep recursion or big local arrays says how much it needs:</p>
+<pre><code>const size_t posix_stack_size = 256 * 1024;</code></pre>
+<p>Keep large things (a <code>struct gfx_font</code> is about 73 KB) static or on the heap.</p>
+<h2 id="a-window">A window</h2>
+<pre><code>#include &lt;gfx.h&gt;
+
+int main(void)
+{
+    struct gfx_window w;
+    if (gfx_open(&amp;w, 320, 200, &quot;Hello&quot;) &lt; 0)
+        return 1;                       /* no display */
+    gfx_request_focus(&amp;w);
+    int x = 20;
+    for (;;) {
+        gfx_fill(&amp;w, 0, 0, w.width, w.height, 0x202830);
+        gfx_text(&amp;w, x, 80, &quot;Hello, LeptOS&quot;, 0xFFFFFF, 2);
+        gfx_show(&amp;w);
+
+        struct gfx_event ev;
+        gfx_wait(&amp;w, &amp;ev);
+        if (ev.type == WIN_EVENT_CLOSE)
+            break;
+        if (ev.type == WIN_EVENT_KEY &amp;&amp; ev.key.pressed &amp;&amp; ev.key.ch == &#x27;q&#x27;)
+            break;
+        if (ev.type == WIN_EVENT_MOUSE &amp;&amp; ev.kind == WIN_MOUSE_PRESS)
+            x = ev.x;
+    }
+    gfx_close(&amp;w);
+    return 0;
+}</code></pre>
+<p>A window is a buffer of pixels shared with the display server. Draw into it (or write <code>w.pixels</code> directly), then <code>gfx_show</code> sends what changed. Nothing is called back: the program loops on <code>gfx_wait</code>. Colours are <code>0xRRGGBB</code>.</p>
+<h3 id="opening-and-closing">Opening and closing</h3>
+<table><thead><tr><th>Function</th><th></th></tr></thead><tbody><tr><td><code>int gfx_open(w, width, height, title)</code></td><td>a window; 0, or a negative error (no display)</td></tr><tr><td><code>int gfx_open_at(w, x, y, width, height, title)</code></td><td>the same, at a wished position</td></tr><tr><td><code>int gfx_open_resizable(w, width, height, title)</code></td><td>one the user can maximise and restore: see <code>WIN_EVENT_RESIZE</code></td></tr><tr><td><code>int gfx_open_dialog(w, width, height, title)</code></td><td>a fixed-size dialog: only a close box in its title bar</td></tr><tr><td><code>int gfx_open_plain(w, x, y, width, height, title)</code></td><td>a borderless overlay on top (a menu, a tooltip); close it when it loses the focus</td></tr><tr><td><code>int gfx_screen_size(&amp;width, &amp;height)</code></td><td>the usable screen size, below the top strip</td></tr><tr><td><code>int gfx_screen_modes(&amp;reply)</code></td><td>the modes the display can switch to, and the one it is in (<code>struct win_modes_reply</code>, <code>rat/window.h</code>); <code>docs/display.md</code></td></tr><tr><td><code>int gfx_set_screen_mode(width, height)</code></td><td>switch the screen mode: the logged-in user and root only. Users choose theirs in the Display settings, so most apps never call this.</td></tr><tr><td><code>void gfx_close(w)</code></td><td>close it</td></tr><tr><td><code>int gfx_request_focus(w)</code></td><td>ask for the keyboard focus. A new window has none until clicked; dialogs ask on opening.</td></tr></tbody></table>
+<p><code>struct gfx_window</code> has <code>width</code>, <code>height</code> and <code>pixels</code> (XRGB, <code>width</code> pixels per line) for the program to use.</p>
+<p><code>gfx.h</code> also has calls for the desktop and the lock screen (<code>gfx_open_desktop</code>, <code>gfx_grab</code>, <code>gfx_set_appearance</code>) and the general <code>gfx_file_dialog</code> behind the file dialogs; apps do not need them.</p>
+<h3 id="drawing">Drawing</h3>
+<table><thead><tr><th>Function</th><th></th></tr></thead><tbody><tr><td><code>void gfx_fill(w, x, y, width, height, color)</code></td><td>a filled rectangle, clipped to the window</td></tr><tr><td><code>void gfx_text(w, x, y, s, color, scale)</code></td><td>UTF-8 text, top-left at <code>x, y</code>, in the window's font; <code>scale</code> magnifies a bitmap font</td></tr><tr><td><code>int gfx_text_width(w, s, scale)</code></td><td>the width <code>gfx_text</code> would draw</td></tr><tr><td><code>int gfx_font_scale(w)</code></td><td>the scale for ordinary UI text in the current font: 1 for an anti-aliased font, 2 for the built-in one</td></tr><tr><td><code>void gfx_blit(w, dx, dy, dw, dh, rgba, sw, sh)</code></td><td>an RGBA image (<code>sw</code>×<code>sh</code>, 4 bytes a pixel, R G B A) scaled into the rectangle, alpha-blended</td></tr><tr><td><code>void gfx_damage(w, x, y, width, height)</code></td><td>after writing <code>w.pixels</code> directly: mark the rectangle changed</td></tr><tr><td><code>void gfx_show(w)</code></td><td>send everything changed since the last call to the screen</td></tr></tbody></table>
+<h3 id="events">Events</h3>
+<table><thead><tr><th>Function</th><th></th></tr></thead><tbody><tr><td><code>void gfx_wait(w, &amp;ev)</code></td><td>wait for the next event</td></tr><tr><td><code>void gfx_wait_timeout(w, &amp;ev, ms)</code></td><td>the same, for at most <code>ms</code> milliseconds (then <code>GFX_EVENT_TIMEOUT</code>)</td></tr><tr><td><code>int gfx_key_utf8(&amp;ev.key, out)</code></td><td>the character a key typed, as UTF-8 in <code>out[5]</code>; returns its length, 0 for none</td></tr></tbody></table>
+<p><code>ev.type</code> is one of:</p>
+<table><thead><tr><th>Type</th><th>Fields of <code>struct gfx_event</code></th></tr></thead><tbody><tr><td><code>WIN_EVENT_KEY</code></td><td><code>key.scancode</code> (PC set 1), <code>key.pressed</code> (0 on release), <code>key.extended</code> (arrows and the like), <code>key.modifiers</code> (<code>INPUT_MOD_SHIFT</code>, <code>_CTRL</code>, <code>_ALT</code>, <code>_ALTGR</code>, <code>_CAPS</code>), <code>key.ch</code> (the Unicode character typed in the user's layout, 0 for none), <code>key.ascii</code></td></tr><tr><td><code>WIN_EVENT_MOUSE</code></td><td><code>x</code>, <code>y</code> (in the window), <code>kind</code> (<code>WIN_MOUSE_MOVE</code>, <code>_PRESS</code>, <code>_RELEASE</code>), <code>buttons</code> (<code>INPUT_BUTTON_LEFT</code>, <code>_RIGHT</code>, <code>_MIDDLE</code> held)</td></tr><tr><td><code>WIN_EVENT_CLOSE</code></td><td>the close box was clicked</td></tr><tr><td><code>WIN_EVENT_FOCUS</code></td><td><code>focused</code>: got (1) or lost (0) the keyboard focus</td></tr><tr><td><code>WIN_EVENT_RESIZE</code></td><td><code>width</code>, <code>height</code>: a resizable window was maximised or restored. It already has its new size and pixels (the old picture top-left): draw everything again, then <code>gfx_show</code>.</td></tr><tr><td><code>WIN_EVENT_SCREEN</code></td><td><code>width</code>, <code>height</code>: the screen mode changed; the new usable screen size. Windows that filled the screen (the desktop, maximised ones) also get <code>WIN_EVENT_RESIZE</code> for their new size.</td></tr><tr><td><code>WIN_EVENT_LOOK</code></td><td>the user changed the theme (<code>theme</code> names it): redraw if you follow it</td></tr><tr><td><code>GFX_EVENT_TIMEOUT</code></td><td><code>gfx_wait_timeout</code> ran out of time</td></tr><tr><td>anything else</td><td>ignore it</td></tr></tbody></table>
+<h3 id="fonts">Fonts</h3>
+<p>The built-in font is a small bitmap font (drawn at scale 2 for UI text). Others are in <code>/usr/share/font</code>: TrueType (<code>.ttf</code>) and LeptOS bitmap fonts (<code>.rfn</code>, <code>.rfn2</code>).</p>
+<table><thead><tr><th>Function</th><th></th></tr></thead><tbody><tr><td><code>int gfx_load_font(path, &amp;font)</code></td><td>load a <code>.rfn</code>/<code>.rfn2</code> bitmap font; 0, or a negative error</td></tr><tr><td><code>void gfx_set_font(w, &amp;font)</code></td><td>draw text with it; <code>NULL</code> for the built-in font. The font must outlive its use.</td></tr><tr><td><code>int gfx_bake_font(ttf, out, mono_w)</code></td><td>make a 16-pixel <code>.rfn2</code> from a TrueType font (<code>mono_w</code> 0 keeps its own widths)</td></tr><tr><td><code>int gfx_pick_font(out, sz)</code></td><td>the font dialog: a font's path, TrueType fonts baked for a 16-pixel line</td></tr><tr><td><code>int gfx_pick_font_src(out, sz)</code>, <code>gfx_pick_font_src_filter(filter, out, sz)</code></td><td>the font dialog, giving the font's own file (<code>.ttf</code>)</td></tr></tbody></table>
+<p>The user's chosen UI font and size are in their appearance settings; see how the system apps adopt them in <code>rat/appearance.h</code>.</p>
+<h3 id="system-dialogs">System dialogs</h3>
+<p>Each runs a helper program and blocks until the user is done. They return 0 on OK (filling <code>out</code>), 1 on Cancel, or a negative error.</p>
+<table><thead><tr><th>Function</th><th></th></tr></thead><tbody><tr><td><code>gfx_open_file(filter, startdir, out, sz)</code>, <code>gfx_save_file(...)</code>, <code>gfx_pick_folder(startdir, out, sz)</code></td><td>file dialogs. <code>filter</code>: <code>&quot;.png,.bmp&quot;</code> or <code>&quot;*&quot;</code>; <code>startdir</code> an absolute path or <code>NULL</code>.</td></tr><tr><td><code>int gfx_message(level, buttons, msg)</code></td><td><code>level</code> <code>&quot;info&quot;</code>, <code>&quot;warning&quot;</code>, <code>&quot;error&quot;</code>; <code>buttons</code> <code>&quot;ok&quot;</code>, <code>&quot;okcancel&quot;</code>, <code>&quot;yesno&quot;</code>, <code>&quot;continueabort&quot;</code>. Returns 0 for OK/Yes/Continue, 1 for the other button. <code>&quot;\n&quot;</code> in <code>msg</code> starts a new line.</td></tr><tr><td><code>gfx_info(msg)</code>, <code>gfx_warning(msg)</code>, <code>gfx_error(msg)</code></td><td>a message with OK</td></tr><tr><td><code>int gfx_confirm(msg)</code></td><td>1 for Yes, 0 for No</td></tr><tr><td><code>gfx_input(prompt, initial, out, sz)</code></td><td>one line of text</td></tr><tr><td><code>gfx_pick_color(initial, &amp;rgb)</code></td><td>a colour</td></tr><tr><td><code>gfx_pick_font_style(&amp;style)</code>, <code>gfx_pick_font_style_filter(&amp;style, filter)</code></td><td>a <code>struct gfx_font_style</code>: font, size, bold, italic, colour</td></tr><tr><td><code>gfx_form(ui, values, out, sz)</code></td><td>a dialog laid out in Qt Designer (<a href="form_dialog.html"><code>form_dialog.md</code></a>); <code>out</code> gets <code>key=value</code> lines. <code>gfx_form_get(out, name, val, sz)</code> picks one. Returns -2 if the form itself is bad.</td></tr><tr><td><code>gfx_show_properties(path)</code></td><td>the file-properties window</td></tr></tbody></table>
+<h2 id="images-libimage">Images: libimage</h2>
+<pre><code>#include &lt;image.h&gt;
+int err;
+struct image *im = image_load(&quot;picture.png&quot;, &amp;err);
+if (!im) { fprintf(stderr, &quot;%s\n&quot;, image_strerror(err)); return 1; }
+gfx_blit(&amp;w, 0, 0, im-&gt;width, im-&gt;height, im-&gt;pixels, im-&gt;width, im-&gt;height);
+image_free(im);</code></pre>
+<p><code>image_load(path, &amp;err)</code> and <code>image_load_memory(data, len, &amp;err)</code> give RGBA pixels (<code>width</code>, <code>height</code>, <code>pixels</code>, <code>format</code>); <code>image_info_memory</code> reads only the size. Errors: <code>IMAGE_EOPEN</code>, <code>IMAGE_EFORMAT</code>, <code>IMAGE_EDAMAGED</code>, <code>IMAGE_ETOOBIG</code> (over 16 million pixels), <code>IMAGE_ENOMEM</code>. Link with <code>-limage</code>.</p>
+<h2 id="sound-audio-and-libaudiodec">Sound: audio and libaudiodec</h2>
+<p><code>&lt;audio.h&gt;</code> (in libgfx) plays 16-bit samples through the system's mixer:</p>
+<table><thead><tr><th>Function</th><th></th></tr></thead><tbody><tr><td><code>int audio_open(&amp;s, rate, channels, name)</code></td><td>a stream; <code>name</code> shows in the volume mixer</td></tr><tr><td><code>int64_t audio_write(&amp;s, frames, count)</code></td><td>write <code>count</code> frames (interleaved <code>int16_t</code>); waits for room</td></tr><tr><td><code>uint32_t audio_space(&amp;s)</code></td><td>frames that fit without waiting</td></tr><tr><td><code>int audio_drain(&amp;s, timeout_ms)</code></td><td>wait until everything is played</td></tr><tr><td><code>int audio_set_volume(&amp;s, v)</code></td><td>0..256</td></tr><tr><td><code>int audio_close(&amp;s)</code></td><td></td></tr></tbody></table>
+<p><code>&lt;audiodec.h&gt;</code> (<code>-laudiodec</code>) decodes files: <code>audiodec_open(path, &amp;err)</code>, <code>audiodec_info</code> (rate, channels, length), <code>audiodec_read_s16(d, out, frames)</code>, <code>audiodec_seek</code>, <code>audiodec_close</code>. <code>/bin/play</code> (<code>src/user/apps/play</code>) uses both.</p>
+<h2 id="examples-on-the-system">Examples on the system</h2>
+<ul><li><code>src/packs/tests/tcc/window.c</code> (33 lines): a window, pixels written directly, text, the event loop.</li><li><code>src/user/apps/monitor</code>: a full window app (graphs, a process list, buttons), and its pack in <code>src/packs/monitor</code>.</li><li><code>src/user/apps/argecho</code>, <code>cat</code>: the smallest console programs.</li></ul>
+</body>
+</html>

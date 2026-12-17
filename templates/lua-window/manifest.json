@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "name": "myapp",
+  "version": "1.0",
+  "type": "lua-app",
+  "entry": { "script": "share/myapp/main.lua", "args": [] },
+  "lua": { "version": "5.5", "modules": { "gfx": "1.0" } },
+  "title": "My App",
+  "description": "A window app in Lua, made from the devkit's lua-window template.",
+  "company": "",
+  "files": [
+    { "path": "share/myapp/main.lua", "mode": "0644", "uid": 0, "gid": 0 }
+  ],
+  "permissions": [],
+  "needs": []
+}

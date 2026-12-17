@@ -1,0 +1,373 @@
+#pragma once
+
+#include <stdint.h>
+#include "input.h"
+
+/*
+ * The window protocol, between programs and the display server
+ * (registered as "display"). Programs normally use libgfx (lib/gfx.h)
+ * instead of this directly.
+ *
+ * A window's pixels belong to the program: it creates a shared memory
+ * object of width * height * 4 bytes (XRGB, one line after the other),
+ * grants it read-only to the display server, and passes its id in
+ * WIN_CREATE. It draws into its own memory and tells the server what
+ * changed with WIN_MSG_DAMAGE; the server copies just that part.
+ *
+ * Creating a window is a call (it needs an answer). Everything else is a
+ * mailbox message, so neither side ever waits for the other: damage and
+ * destroy from the program, events from the server.
+ */
+
+#define WINDOW_TITLE_MAX 32
+#define WINDOW_MIN_SIZE  16
+#define WINDOW_ANYWHERE  (-1)
+
+/* --- call: program -> display ------------------------------------------- */
+
+#define WIN_CREATE 1
+
+/* Window styles. NORMAL: a titled, movable, stacking window (the default,
+   value 0, so a zero-filled request asks for it). DESKTOP: a borderless
+   window pinned to the back, under every normal window and never raised
+   above them -- the surface a desktop or a wallpaper draws on. The server
+   forces its size and position to the whole area below the strip (ask
+   WIN_SCREEN for that size first). PLAIN: a borderless window that still
+   stacks and raises like a normal one -- for a transient overlay such as a
+   right-click menu or a tooltip. It is placed where asked, dismiss it (close
+   its window) when it loses focus. */
+#define WIN_STYLE_NORMAL  0
+#define WIN_STYLE_DESKTOP 1
+#define WIN_STYLE_PLAIN   2
+/* DIALOG: a titled, movable window like NORMAL, but fixed-size -- its title
+   bar carries only a close box (no minimise or maximise). For message boxes,
+   pickers and other transient fixed dialogs. */
+#define WIN_STYLE_DIALOG  3
+/* An option ORed into a NORMAL window's style: the window can change size.
+   Its title bar then has a maximise button, and the program must answer
+   WIN_EVENT_RESIZE with WIN_MSG_RESIZE (libgfx does: gfx_open_resizable).
+   WIN_STYLE_KIND takes the option off again. */
+#define WIN_STYLE_RESIZABLE 0x100
+#define WIN_STYLE_KIND(style) ((style) & 0xFF)
+
+struct win_create_request {
+    uint32_t op;                    /* WIN_CREATE */
+    int32_t width, height;          /* of the content, without decorations */
+    int32_t x, y;                   /* wished position of the content, or
+                                       WINDOW_ANYWHERE: the server decides */
+    uint32_t style;                 /* WIN_STYLE_* */
+    uint64_t shm_id;                /* the pixels: >= width * height * 4 bytes */
+    char title[WINDOW_TITLE_MAX];
+};
+
+struct win_create_reply {
+    int64_t status;                 /* 0, or a negative RAT_E* code */
+    uint32_t window;                /* the window's number, in all messages */
+    int32_t x, y;                   /* where the server placed the content, on screen */
+};
+
+/* WIN_SCREEN: ask the server for the usable desktop area (the screen minus
+   the top strip). A desktop window should be exactly this big. */
+#define WIN_SCREEN 3
+
+struct win_screen_request {
+    uint32_t op;                    /* WIN_SCREEN */
+};
+
+struct win_screen_reply {
+    int64_t status;                 /* 0, or a negative RAT_E* code */
+    int32_t width, height;          /* the area a desktop window should fill */
+};
+
+/*
+ * WIN_MODES: the screen modes the display can switch to, and the one it is
+ * in (the whole screen, strip included). A display without a driver for
+ * its card has one mode: the one GRUB set.
+ *
+ * WIN_SET_MODE: switch to one of them. Only the session's own user (the
+ * desktop window's owner) or root may. Then every window gets
+ * WIN_EVENT_SCREEN; the desktop window, maximised windows and plain windows
+ * that filled the old area get WIN_EVENT_RESIZE for their new size; other
+ * windows are moved back on screen if they fell off it.
+ */
+#define WIN_MODES     9
+#define WIN_SET_MODE 10
+#define WIN_MODES_MAX 32
+
+struct win_mode {
+    uint16_t width, height;
+};
+
+struct win_modes_request {
+    uint32_t op;                    /* WIN_MODES */
+};
+struct win_modes_reply {
+    int64_t status;                 /* 0, or a negative RAT_E* code */
+    int32_t width, height;          /* the mode it is in */
+    uint32_t count;                 /* mode[0..count) */
+    uint32_t reserved;
+    struct win_mode mode[WIN_MODES_MAX];    /* smallest first */
+};
+
+struct win_set_mode_request {
+    uint32_t op;                    /* WIN_SET_MODE */
+    int32_t width, height;
+};
+struct win_set_mode_reply {
+    int64_t status;                 /* 0; RAT_EPERM: not the session's user;
+                                       RAT_EINVAL: not a mode it can set (the
+                                       old one stays) */
+    int32_t width, height;          /* the mode it is in now */
+};
+
+/* WIN_POINTER: put the pointer at an absolute place, as a fraction of the
+   screen (0..WIN_POINTER_RANGE on each axis): VirtualBox's mouse
+   integration (vmmdevd), where the host says where its mouse is over the
+   VM's window. Buttons still come from the mouse. Root only. */
+#define WIN_POINTER 11
+#define WIN_POINTER_RANGE 0xFFFF
+
+struct win_pointer_request {
+    uint32_t op;                    /* WIN_POINTER */
+    uint32_t x, y;                  /* 0..WIN_POINTER_RANGE */
+};
+struct win_pointer_reply {
+    int64_t status;                 /* 0, or RAT_EPERM */
+};
+
+/* WIN_FOCUS: ask the server to give one of your windows the keyboard focus
+   (and raise it to the front). A window the server has just made is not
+   focused until it is clicked, so a dialog that must be typed into -- a Save
+   dialog, say -- asks for focus as soon as it opens. The server grants it
+   only for a window the caller owns. */
+#define WIN_FOCUS 4
+
+struct win_focus_request {
+    uint32_t op;                    /* WIN_FOCUS */
+    uint32_t window;                /* which of the caller's windows */
+};
+struct win_focus_reply {
+    int64_t status;                 /* 0, or a negative RAT_E* code */
+};
+
+/*
+ * WIN_GRAB: take (grab=1) or release (grab=0) exclusive input -- a screen lock.
+ * While a window holds the grab the server keeps it focused and on top, sends
+ * every key and mouse event to it alone, and ignores Alt-Tab and clicks aimed
+ * at other windows. Only root may grab (the login greeter, for the lock
+ * screen); the grab also ends if the window closes.
+ */
+#define WIN_GRAB 5
+
+struct win_grab_request {
+    uint32_t op;                    /* WIN_GRAB */
+    uint32_t window;                /* which of the caller's windows */
+    uint32_t grab;                  /* 1 = take the grab, 0 = release it */
+};
+struct win_grab_reply {
+    int64_t status;                 /* 0, or a negative RAT_E* code */
+};
+
+/*
+ * WIN_TRAY: put a short text item at the right end of the strip, or take it
+ * away (an empty text). The strip stays the server's: it draws the items
+ * itself, in its own font and colours, and hides them while the password
+ * prompt is up, so no item can dress the strip up as the prompt. Only the
+ * session's user may set items (the owner of the desktop window); a slot
+ * belongs to the process that set it until that process takes it away or
+ * ends. Slot 0 is the rightmost. A click on an item goes to its owner as
+ * WIN_EVENT_TRAY (a message to the process: it needs no window).
+ */
+/*
+ * The session's input settings: the keyboard layout and the mouse. The
+ * desktop sends them at login from ~/.config/input, and the Input settings
+ * dialog when the user saves. Only the session's own user (or root) may;
+ * when the session ends (the desktop window goes) the defaults come back.
+ */
+#define WIN_INPUT 8
+#define WIN_INPUT_LAYOUT_MAX 8      /* = KEYMAP_NAME_MAX: "hu", with the NUL */
+#define WIN_MOUSE_SPEED_MIN 1
+#define WIN_MOUSE_SPEED_MAX 10
+#define WIN_MOUSE_SPEED_DEFAULT 5   /* the pointer moves as the mouse reports */
+
+struct win_input_request {
+    uint32_t op;                    /* WIN_INPUT */
+    char layout[WIN_INPUT_LAYOUT_MAX]; /* a keymap name (lib/keymap.h) */
+    int32_t mouse_speed;            /* WIN_MOUSE_SPEED_MIN..MAX */
+    int32_t left_handed;            /* 1: the right button is the primary one */
+};
+struct win_input_reply {
+    int64_t status;                 /* 0, RAT_EPERM (not the session's user),
+                                       RAT_EINVAL (no such layout) */
+};
+
+#define WIN_TRAY 7
+#define WIN_TRAY_SLOTS 4
+#define WIN_TRAY_TEXT  24
+
+struct win_tray_request {
+    uint32_t op;                    /* WIN_TRAY */
+    uint32_t slot;                  /* 0 .. WIN_TRAY_SLOTS-1 */
+    char text[WIN_TRAY_TEXT];       /* "" = remove the item */
+};
+struct win_tray_reply {
+    int64_t status;                 /* 0, RAT_EPERM (not the session's user),
+                                       RAT_EEXIST (another process holds
+                                       that slot) */
+};
+
+/*
+ * The trusted password prompt. Only root may ask for it (the sudo service);
+ * the display server checks the caller's uid, which the kernel reports.
+ * The server draws the dialog itself, on top of everything, and while it
+ * is shown every key goes to it and to nothing else. The strip at the top
+ * of the screen, which no window may cover, turns red meanwhile: a program
+ * can draw something that looks like the dialog in its own window, but it
+ * cannot make the strip red. The answer comes when the user presses Enter
+ * (the typed text) or Escape (RAT_ENOENT).
+ */
+#define WIN_PROMPT 2
+#define WIN_PROMPT_LINES 3
+#define WIN_PROMPT_LINE  48
+#define WIN_PROMPT_INPUT 64
+
+struct win_prompt_request {
+    uint32_t op;                    /* WIN_PROMPT */
+    char title[WIN_PROMPT_LINE];    /* e.g. "Password for rat" */
+    char lines[WIN_PROMPT_LINES][WIN_PROMPT_LINE];  /* what it is for */
+};
+
+struct win_prompt_reply {
+    int64_t status;                 /* 0; RAT_ENOENT: cancelled; RAT_EPERM:
+                                       not root; RAT_EFULL: another prompt
+                                       is being shown */
+    char input[WIN_PROMPT_INPUT];   /* what was typed, 0-terminated */
+};
+
+/* --- messages: program -> display --------------------------------------- */
+
+#define WIN_MSG_DAMAGE  0x100       /* data: struct win_damage */
+#define WIN_MSG_DESTROY 0x101       /* data: uint32_t window */
+#define WIN_MSG_RESTORE 0x103       /* data: struct win_restore -- from the desktop:
+                                       bring a minimised window back */
+#define WIN_MSG_RESIZE  0x102       /* data: struct win_resize -- the answer to
+                                       WIN_EVENT_RESIZE: the window's new pixels */
+
+/* Only the desktop window's program may send it (its icon was clicked). */
+struct win_restore {
+    uint32_t window;                /* the minimised window */
+};
+
+/* The program has a new buffer of width * height * 4 bytes, granted to the
+   server like the first one, already holding a picture. The server shows it
+   in place of the old one at the place it chose for that size. */
+struct win_resize {
+    uint32_t window;
+    int32_t width, height;
+    uint32_t reserved;
+    uint64_t shm_id;
+};
+
+struct win_damage {
+    uint32_t window;
+    int16_t x, y, w, h;             /* in window coordinates */
+};
+
+/* --- messages: display -> program (sender: the display server) ---------- */
+
+#define WIN_EVENT_KEY    0x200      /* data: struct win_key_event */
+#define WIN_EVENT_MOUSE  0x201      /* data: struct win_mouse_event */
+#define WIN_EVENT_CLOSE  0x202      /* data: uint32_t window (the close box was clicked) */
+#define WIN_EVENT_FOCUS  0x203      /* data: struct win_focus_event */
+#define WIN_EVENT_HOTKEY 0x204      /* data: struct win_hotkey_event -- a global
+                                       desktop shortcut the server caught, sent to
+                                       the desktop window so it can act on it */
+
+#define WIN_EVENT_TRAY   0x205      /* data: struct win_tray_event -- sent to
+                                       the process that owns the clicked item */
+#define WIN_EVENT_MOVED  0x206      /* data: struct win_moved_event -- the user
+                                       dragged the window to a new place.
+                                       libgfx takes it in (updates the window's
+                                       x, y); programs do not see it */
+
+#define WIN_EVENT_LOOK   0x207      /* data: struct win_look_event -- the
+                                       session's look changed (the desktop
+                                       sent WIN_APPEARANCE): sent to every
+                                       window but the desktop, so a running
+                                       program can redraw in the new theme */
+
+#define WIN_LOOK_THEME_MAX 32       /* = APPEARANCE_THEME_NAME_MAX, with the NUL */
+
+#define WIN_EVENT_RESIZE 0x208      /* data: struct win_resize_event -- the user
+                                       maximised or restored the window: give it
+                                       pixels of this size (WIN_MSG_RESIZE) */
+struct win_resize_event {
+    uint32_t window;
+    int32_t width, height;
+};
+
+#define WIN_EVENT_MINIMISED 0x209   /* data: struct win_minimised_event -- to the
+                                       desktop window only: a window was minimised
+                                       (show an icon for it) or is back or gone
+                                       (take the icon away) */
+#define WIN_EVENT_SCREEN 0x20A      /* data: struct win_screen_event -- the
+                                       screen mode changed (WIN_SET_MODE): sent
+                                       to every window */
+struct win_screen_event {
+    uint32_t window;
+    int32_t width, height;          /* the new usable area, as WIN_SCREEN says */
+};
+
+struct win_minimised_event {
+    uint32_t window;                /* the desktop window it is sent to */
+    uint32_t target;                /* the minimised window: WIN_MSG_RESTORE it */
+    uint32_t minimised;             /* 1: show its icon; 0: remove it */
+    char title[WINDOW_TITLE_MAX];   /* the icon's label */
+};
+
+struct win_look_event {
+    uint32_t window;
+    char theme[WIN_LOOK_THEME_MAX]; /* the theme's codename */
+};
+
+/* Where a window's content now starts on the screen, after a drag. A program
+   needs it to open a popup (a menu) next to its own window. */
+struct win_moved_event {
+    uint32_t window;
+    int16_t x, y;
+};
+
+/* A click on a tray item. x and w give where the item is on screen now, so
+   its owner can open a popup right under it. */
+struct win_tray_event {
+    uint32_t slot;
+    int16_t x, w;                   /* the item's left edge and width, in pixels */
+    uint8_t buttons;                /* INPUT_BUTTON_* just pressed */
+};
+
+struct win_key_event {
+    uint32_t window;
+    struct input_key key;
+};
+
+enum win_mouse_kind { WIN_MOUSE_MOVE, WIN_MOUSE_PRESS, WIN_MOUSE_RELEASE };
+
+struct win_mouse_event {
+    uint32_t window;
+    int16_t x, y;                   /* in window coordinates */
+    uint8_t buttons;                /* INPUT_BUTTON_* held now */
+    uint8_t kind;                   /* enum win_mouse_kind */
+};
+
+struct win_focus_event {
+    uint32_t window;
+    uint8_t focused;
+};
+
+/* A global shortcut the server caught and forwarded to the desktop window. */
+#define WIN_HOTKEY_FILES 1          /* Super-E: open the file browser */
+
+struct win_hotkey_event {
+    uint32_t window;
+    uint32_t id;                    /* WIN_HOTKEY_* */
+};

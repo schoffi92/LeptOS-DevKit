@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lua on LeptOS: the modules</title>
+<style>
+body { font: 16px/1.5 system-ui, sans-serif; max-width: 52em; margin: 2em auto; padding: 0 1em;
+       color: #1d2330; background: #fbfbf8; }
+h1, h2, h3 { line-height: 1.2; margin-top: 1.6em; }
+h1 { border-bottom: 2px solid #d8a43a; padding-bottom: .2em; }
+code { font: 14px/1.4 ui-monospace, monospace; background: #eef0f3; padding: 0 .25em; border-radius: 3px; }
+pre { background: #1e2430; color: #e8eaee; padding: .8em 1em; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; color: inherit; padding: 0; }
+table { border-collapse: collapse; margin: 1em 0; }
+th, td { border: 1px solid #cfd4dc; padding: .3em .6em; text-align: left; vertical-align: top; }
+th { background: #eef0f3; }
+blockquote { border-left: 4px solid #cfd4dc; margin-left: 0; padding-left: 1em; color: #4a5160; }
+a { color: #2a5d9b; }
+nav { font-size: 14px; color: #6a7180; }
+</style>
+</head>
+<body>
+<nav><a href="../README.html">LeptOS devkit</a></nav>
+<h1 id="lua-on-leptos-the-modules">Lua on LeptOS: the modules</h1>
+<p><code>/bin/lua</code> is Lua 5.5 with all of its standard libraries, plus five modules of LeptOS's own:</p>
+<table><thead><tr><th>Module</th><th>Version</th><th>For</th></tr></thead><tbody><tr><td><code>term</code></td><td>1.0</td><td>full-screen terminal programs: raw keys, the terminal's size</td></tr><tr><td><code>gfx</code></td><td>1.4</td><td>windows, drawing, mouse and keyboard, fonts, images, system dialogs</td></tr><tr><td><code>zip</code></td><td>1.0</td><td>reading zip archives (and <code>.epub</code> files)</td></tr><tr><td><code>sys</code></td><td>1.1</td><td>a directory, the home directory, the user's language</td></tr><tr><td><code>audio</code></td><td>1.0</td><td>playing sound</td></tr></tbody></table>
+<p>A module is loaded with <code>require</code>; none is a global:</p>
+<pre><code>local gfx = require &quot;gfx&quot;
+local ok, audio = pcall(require, &quot;audio&quot;)      -- optional: carry on without it</code></pre>
+<p><code>require</code> also finds Lua files: in <code>/lib/lua</code>, then in the working directory (<code>?.lua</code>, <code>?/init.lua</code>). An app in a pack that splits itself into several files adds its own directory first:</p>
+<pre><code>package.path = arg[0]:match(&quot;^(.*/)&quot;) .. &quot;?.lua;&quot; .. package.path
+local ui = require &quot;ui&quot;         -- share/myapp/ui.lua, beside the script</code></pre>
+<p>Modules written in C (<code>.so</code>) cannot be loaded: Lua is built without <code>dlopen</code>, and the five above are compiled into <code>/bin/lua</code>.</p>
+<p>Run a script with <code>lua script.lua args</code>, a line with <code>lua -e &quot;...&quot;</code>, or start the interactive prompt with <code>lua</code>. An app made for others ships as a <code>lua-app</code> pack (<a href="../docs/manifest.html"><code>manifest.md</code></a>).</p>
+<h2 id="versions">Versions</h2>
+<p>Each module carries its version as <code>_VERSION</code> (<code>gfx._VERSION</code> is <code>&quot;1.4&quot;</code>). The minor number goes up when the module only grows: an app written for gfx 1.1 runs on 1.4. The major number goes up when something changes or goes away. A lua-app's manifest names the version it needs of each module (<code>&quot;lua&quot;: { &quot;modules&quot;: { &quot;gfx&quot;: &quot;1.1&quot; } }</code>); <code>/bin/lua</code> warns before running an app that asks for more than the system has.</p>
+<p>What each version added:</p>
+<ul><li>gfx 1.1: <code>gfx.form</code>. gfx 1.2: <code>w:wait(ms)</code>, <code>gfx.clock</code>, <code>w:trapezoid</code>, <code>w:ellipse</code>, <code>w:clip</code>. gfx 1.3: resizable windows and the <code>resize</code> event. gfx 1.4: <code>gfx.screen</code>, <code>gfx.modes</code>, <code>gfx.setmode</code> and the <code>screen</code> event.</li><li>sys 1.1: <code>sys.lang</code>.</li></ul>
+<p>Errors that can happen in normal use (a file that is not there, a cancelled dialog) come back as <code>nil, message</code>, as <code>io.open</code> does. Wrong arguments raise a Lua error.</p>
+<h2 id="term">term</h2>
+<p>For programs that run in a Terminal window and read every key (an editor, a game). Use <code>&quot;terminal&quot;: true</code> in the pack's manifest.</p>
+<table><thead><tr><th>Function</th><th>Returns</th></tr></thead><tbody><tr><td><code>term.raw()</code></td><td><code>true</code>, or <code>nil, err</code>. Raw mode: no echo, no line editing, each key as it is pressed. Output keeps <code>&quot;\n&quot;</code> → <code>&quot;\r\n&quot;</code>. The terminal is put back when Lua exits, even after an error.</td></tr><tr><td><code>term.restore()</code></td><td><code>true</code>, or <code>nil, err</code>. Back to line mode.</td></tr><tr><td><code>term.readkey()</code></td><td><code>name, bytes</code>; <code>nil</code> at the end of input.</td></tr><tr><td><code>term.size()</code></td><td><code>cols, rows</code></td></tr><tr><td><code>term.isatty()</code></td><td>whether standard input is a terminal</td></tr></tbody></table>
+<p>Key names: a character is itself (<code>&quot;a&quot;</code>, <code>&quot;A&quot;</code>, <code>&quot; &quot;</code>, or a UTF-8 one such as <code>&quot;ő&quot;</code>); the others are <code>&quot;enter&quot;</code>, <code>&quot;tab&quot;</code>, <code>&quot;backspace&quot;</code>, <code>&quot;escape&quot;</code>, <code>&quot;up&quot;</code>, <code>&quot;down&quot;</code>, <code>&quot;left&quot;</code>, <code>&quot;right&quot;</code>, <code>&quot;home&quot;</code>, <code>&quot;end&quot;</code>, <code>&quot;insert&quot;</code>, <code>&quot;delete&quot;</code>, <code>&quot;pageup&quot;</code>, <code>&quot;pagedown&quot;</code>, <code>&quot;ctrl-a&quot;</code> ... <code>&quot;ctrl-z&quot;</code>; anything else is <code>&quot;unknown&quot;</code>. The second result is always the raw bytes.</p>
+<p>Do not mix <code>term.readkey</code> with <code>io.read</code>: each keeps its own buffer, and one would miss keys the other took.</p>
+<pre><code>local term = require &quot;term&quot;
+term.raw()
+io.write(&quot;\27[2J\27[Hpress q to quit\n&quot;)
+while true do
+  local k = term.readkey()
+  if not k or k == &quot;q&quot; then break end
+  io.write(&quot;key: &quot;, k, &quot;\n&quot;)
+end
+term.restore()</code></pre>
+<h2 id="gfx">gfx</h2>
+<h3 id="windows">Windows</h3>
+<pre><code>local gfx = require &quot;gfx&quot;
+local w = assert(gfx.open(320, 200, &quot;Hello&quot;))
+w:fill(0, 0, 320, 200, 0x202830)
+w:text(16, 16, &quot;Hello, LeptOS&quot;, 0xFFFFFF, 2)
+w:show()
+w:focus()
+while true do
+  local e = w:wait()
+  if e.type == &quot;close&quot; then break end
+  if e.type == &quot;key&quot; and e.pressed and e.char == &quot;q&quot; then break end
+end
+w:close()</code></pre>
+<p>Nothing calls the app back: the app draws, calls <code>w:show()</code>, and loops on <code>w:wait()</code>. After a change, draw again and <code>show</code> again. Drawing goes to the window's own pixels; <code>show</code> sends what changed to the screen.</p>
+<table><thead><tr><th>Function</th><th>Returns</th></tr></thead><tbody><tr><td><code>gfx.open(width, height [, title] [, opts])</code></td><td>a window, or <code>nil, err</code>. <code>opts</code>: <code>{ resizable = true }</code> lets the user maximise it (1.3).</td></tr><tr><td><code>gfx.clock()</code></td><td>milliseconds since boot, a float (1.2)</td></tr><tr><td><code>gfx.screen()</code></td><td><code>width, height</code> of the usable screen, below the top strip (1.4)</td></tr><tr><td><code>gfx.modes()</code></td><td>the screen modes the display can switch to, <code>{ {width=, height=}, ... }</code> smallest first, then the mode it is in as <code>width, height</code>. A display with no driver for its card has one mode (1.4)</td></tr><tr><td><code>gfx.setmode(width, height)</code></td><td>switch the screen mode: <code>true</code>, or <code>nil, message</code>. Only the logged-in user may; every window then gets a <code>screen</code> event. Users choose theirs in the Display settings, so most apps never call this (1.4)</td></tr></tbody></table>
+<p>Methods of a window. Those that draw return the window, so calls chain: <code>w:fill(...):text(...):show()</code>.</p>
+<table><thead><tr><th>Method</th><th></th></tr></thead><tbody><tr><td><code>w:fill(x, y, width, height, color)</code></td><td>a filled rectangle</td></tr><tr><td><code>w:text(x, y, s, color [, scale])</code></td><td>UTF-8 text, top-left at <code>x, y</code>; <code>scale</code> (default 1) magnifies the built-in font</td></tr><tr><td><code>w:textwidth(s [, scale])</code></td><td>the width <code>text</code> would draw, in pixels</td></tr><tr><td><code>w:setfont(font)</code></td><td>draw text with a font from <code>gfx.loadfont</code>; <code>nil</code> for the built-in font</td></tr><tr><td><code>w:blit(image, x, y [, width, height])</code></td><td>draw an image from <code>gfx.loadimage</code>, scaled to the rectangle (default: its own size), blending its alpha</td></tr><tr><td><code>w:trapezoid(x1, y1, hw1, x2, y2, hw2, color)</code></td><td>a shape with horizontal top and bottom edges: row <code>y1</code> is centred on <code>x1</code>, <code>hw1</code> pixels each side, row <code>y2</code> on <code>x2</code>, <code>hw2</code>, rows between interpolated (1.2)</td></tr><tr><td><code>w:ellipse(cx, cy, rx, ry, color)</code></td><td>a filled ellipse (1.2)</td></tr><tr><td><code>w:clip(x, y, width, height)</code>, <code>w:clip()</code></td><td><code>fill</code>, <code>trapezoid</code> and <code>ellipse</code> draw only inside the rectangle, until lifted with <code>w:clip()</code> (1.2)</td></tr><tr><td><code>w:show()</code></td><td>put what was drawn on the screen</td></tr><tr><td><code>w:size()</code></td><td><code>width, height</code> (they change when a resizable window is maximised)</td></tr><tr><td><code>w:focus()</code></td><td>ask for the keyboard focus. A new window has none until it is clicked.</td></tr><tr><td><code>w:wait([ms])</code></td><td>the next event, as a table; with <code>ms</code>, at most that long, then <code>{ type = &quot;timeout&quot; }</code> (1.2)</td></tr><tr><td><code>w:close()</code></td><td>close it. A window is also closed when it is garbage-collected.</td></tr></tbody></table>
+<p>Colours are integers <code>0xRRGGBB</code>.</p>
+<h3 id="events">Events</h3>
+<p><code>w:wait()</code> returns a table with a <code>type</code>:</p>
+<table><thead><tr><th>Event</th><th>Fields</th></tr></thead><tbody><tr><td><code>key</code></td><td><code>scancode</code> (PC set 1: Esc <code>0x01</code>, Backspace <code>0x0e</code>, Enter <code>0x1c</code>; arrows come with <code>extended</code>), <code>char</code> (the UTF-8 character typed, in the user's keyboard layout, or <code>nil</code>), <code>pressed</code> (false on release), <code>shift</code>, <code>ctrl</code>, <code>alt</code>, <code>extended</code></td></tr><tr><td><code>mouse</code></td><td><code>x</code>, <code>y</code> (in the window), <code>kind</code> = <code>&quot;move&quot;</code>, <code>&quot;press&quot;</code> or <code>&quot;release&quot;</code>, <code>left</code>, <code>right</code> (buttons held)</td></tr><tr><td><code>close</code></td><td>the close box was clicked</td></tr><tr><td><code>focus</code></td><td><code>focused</code>: the window got or lost the keyboard focus</td></tr><tr><td><code>resize</code></td><td><code>width</code>, <code>height</code>: a resizable window was maximised or restored. The clip box is reset; draw everything again at the new size (1.3)</td></tr><tr><td><code>screen</code></td><td><code>width</code>, <code>height</code>: the screen mode changed; the new usable screen size. A window that should fill the screen opens again at the new size (1.4)</td></tr><tr><td><code>timeout</code></td><td><code>w:wait(ms)</code> ran out of time</td></tr><tr><td><code>other</code></td><td>anything else: ignore it</td></tr></tbody></table>
+<p>For a game, wait for at most the time left in the frame:</p>
+<pre><code>local next_frame = gfx.clock()
+while running do
+  local e = w:wait(math.max(1, math.floor(next_frame - gfx.clock())))
+  if e.type == &quot;close&quot; then break end
+  if gfx.clock() &gt;= next_frame then
+    update(); draw(); w:show()
+    next_frame = next_frame + 1000 / 30
+  end
+end</code></pre>
+<h3 id="fonts-and-images">Fonts and images</h3>
+<table><thead><tr><th>Function</th><th>Returns</th></tr></thead><tbody><tr><td><code>gfx.loadfont(path, px [, mono_w])</code></td><td><code>font, height, ascent</code>, or <code>nil, err</code>. A TrueType file drawn at <code>px</code> pixels; <code>mono_w &gt; 0</code> puts every character in a cell that wide. <code>height</code> is the line height, <code>ascent</code> the baseline from the top.</td></tr><tr><td><code>gfx.loadimage(bytes)</code></td><td><code>image, width, height, format</code>, or <code>nil, err</code>. Decodes PNG, JPEG, GIF, BMP, TGA, PNM or WebP from a string (read a file with <code>io.open(path, &quot;rb&quot;):read(&quot;a&quot;)</code>, or an archive entry with <code>zip</code>). Images over 8 million pixels are refused.</td></tr></tbody></table>
+<p>The system fonts are in <code>/usr/share/font</code>.</p>
+<h3 id="system-dialogs">System dialogs</h3>
+<p>Each blocks until the user closes it. Cancel gives <code>nil</code>; a dialog that could not start gives <code>nil, message</code>.</p>
+<table><thead><tr><th>Function</th><th>Returns</th></tr></thead><tbody><tr><td><code>gfx.openfile([filter [, startdir]])</code></td><td>a path. <code>filter</code>: <code>&quot;.png,.jpg&quot;</code> or <code>&quot;*&quot;</code>.</td></tr><tr><td><code>gfx.savefile([filter [, startdir]])</code></td><td>a path</td></tr><tr><td><code>gfx.pickfolder([startdir])</code></td><td>a path</td></tr><tr><td><code>gfx.input(prompt [, initial])</code></td><td>the text typed</td></tr><tr><td><code>gfx.message(text [, level [, buttons]])</code></td><td><code>true</code> for OK/Yes/Continue, <code>false</code> otherwise. <code>level</code>: <code>&quot;info&quot;</code>, <code>&quot;warning&quot;</code>, <code>&quot;error&quot;</code>; <code>buttons</code>: <code>&quot;ok&quot;</code>, <code>&quot;okcancel&quot;</code>, <code>&quot;yesno&quot;</code>, <code>&quot;continueabort&quot;</code>. <code>&quot;\n&quot;</code> starts a new line.</td></tr><tr><td><code>gfx.info(text)</code>, <code>gfx.warning(text)</code>, <code>gfx.error(text)</code></td><td>a message with an OK button</td></tr><tr><td><code>gfx.confirm(text)</code></td><td><code>true</code> for Yes, <code>false</code> for No</td></tr><tr><td><code>gfx.pickcolor([initial])</code></td><td><code>0xRRGGBB</code></td></tr><tr><td><code>gfx.pickfont([baked [, filter]])</code></td><td>a font's path: the <code>.ttf</code>, or with <code>baked</code> a bitmap font made from it. <code>filter</code> <code>&quot;.ttf&quot;</code> offers only TrueType fonts.</td></tr><tr><td><code>gfx.pickfontstyle([style])</code></td><td>a style: <code>{ family = path or &quot;&quot;, size = px, bold = b, italic = b, color = c or nil }</code>; <code>style.filter</code> limits the fonts offered</td></tr><tr><td><code>gfx.properties(path)</code></td><td>the file-properties window for an absolute path</td></tr><tr><td><code>gfx.form(ui [, valuesfile])</code></td><td><code>{ name = &quot;value&quot;, ... }</code>: a dialog laid out in Qt Designer (1.1). <code>ui</code> is a <code>.ui</code> file's path or its XML; <code>valuesfile</code> a <code>key=value</code> file that fills the form and gets the new values on OK. All values are strings: a checkbox <code>&quot;1&quot;</code> or <code>&quot;0&quot;</code>, a colour <code>&quot;rrggbb&quot;</code>. The supported <code>.ui</code> subset is in <a href="../docs/form_dialog.html"><code>form_dialog.md</code></a>.</td></tr></tbody></table>
+<h2 id="zip">zip</h2>
+<p>Reads zip archives. The whole file is read into memory, so it suits documents, not huge archives.</p>
+<table><thead><tr><th>Function</th><th>Returns</th></tr></thead><tbody><tr><td><code>zip.open(path)</code></td><td>an archive, or <code>nil, err</code></td></tr><tr><td><code>a:read(name)</code></td><td>the entry's bytes, or <code>nil, err</code></td></tr><tr><td><code>a:names()</code></td><td>a list of every entry's name</td></tr><tr><td><code>a:exists(name)</code></td><td><code>true</code> or <code>false</code></td></tr><tr><td><code>a:close()</code></td><td>closes it (also on garbage collection)</td></tr></tbody></table>
+<h2 id="sys">sys</h2>
+<p>What the standard <code>io</code> and <code>os</code> libraries cannot do on LeptOS.</p>
+<table><thead><tr><th>Function</th><th>Returns</th></tr></thead><tbody><tr><td><code>sys.mkdir(path)</code></td><td><code>true</code>, or <code>nil, err</code>. A directory that already exists counts as success. Parents are not made: make each level in turn.</td></tr><tr><td><code>sys.home()</code></td><td>the user's home directory, from <code>/etc/passwd</code>, or <code>nil</code>. Use it instead of <code>os.getenv(&quot;HOME&quot;)</code>: an app started from the desktop gets no environment.</td></tr><tr><td><code>sys.lang()</code></td><td>the user's language, such as <code>&quot;hu_HU&quot;</code> or <code>&quot;en_US&quot;</code> (1.1). See <code>language.md</code>.</td></tr></tbody></table>
+<p>Keep an app's settings in <code>sys.home() .. &quot;/.config/&lt;app&gt;&quot;</code>.</p>
+<h2 id="audio">audio</h2>
+<p>Sound through the system's playback service, mixed with other programs'.</p>
+<table><thead><tr><th>Function</th><th>Returns</th></tr></thead><tbody><tr><td><code>audio.open(rate [, channels [, name]])</code></td><td>a stream, or <code>nil, err</code>. <code>channels</code> 1 or 2 (default 1); <code>name</code> shows in the volume mixer (default <code>&quot;lua&quot;</code>).</td></tr><tr><td><code>s:write(samples)</code></td><td>frames written. <code>samples</code> is a table of integers -32768..32767, or a string of 16-bit little-endian samples; channels interleaved.</td></tr><tr><td><code>s:space()</code></td><td>frames that fit now; write that many and <code>write</code> never waits</td></tr><tr><td><code>s:drain([ms])</code></td><td><code>true</code> once everything is played (default limit 10000 ms)</td></tr><tr><td><code>s:volume(v)</code></td><td>the stream's volume, 0..256 (256 = as written)</td></tr><tr><td><code>s:close()</code></td><td>closes it (also on garbage collection)</td></tr><tr><td><code>audio.tone(freq, ms [, amplitude])</code></td><td>plays a sine wave and waits for it (beeps)</td></tr><tr><td><code>audio.info()</code></td><td><code>{ device, rate, streams, played, peak, master, xruns }</code></td></tr><tr><td><code>audio.master(v)</code></td><td>sets the master volume, 0..256</td></tr></tbody></table>
+<pre><code>local audio = require &quot;audio&quot;
+local s = assert(audio.open(22050, 1, &quot;beeper&quot;))
+local t = {}
+for i = 1, 22050 do t[i] = math.floor(8000 * math.sin(2 * math.pi * 440 * i / 22050)) end
+s:write(t)
+s:drain()
+s:close()</code></pre>
+<h2 id="examples-on-the-system">Examples on the system</h2>
+<ul><li><code>calc</code> (<code>src/packs/calc/calc.lua</code>, 212 lines): a window, buttons, mouse and keys.</li><li><code>edit</code> (<code>src/packs/edit/edit.lua</code>): a terminal editor on <code>term</code>, with <code>gfx</code> dialogs when they are there.</li><li><code>epubreader</code>: fonts, images, <code>zip</code>, <code>gfx.form</code> settings.</li><li><code>leptgp</code>: a racing game: <code>w:wait(ms)</code>, <code>trapezoid</code>, resizing, <code>audio</code>.</li></ul>
+</body>
+</html>

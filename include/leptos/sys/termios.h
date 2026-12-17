@@ -1,0 +1,66 @@
+#pragma once
+
+/*
+ * Terminal settings, LeptOS version. The structure and constants follow
+ * POSIX. A terminal is the slave end of a pseudo-terminal (the "pty"
+ * service, rat/pty.h); the boot console is not one, so tcgetattr on it
+ * fails with ENOTTY.
+ */
+
+typedef unsigned int tcflag_t;
+typedef unsigned char cc_t;
+typedef unsigned int speed_t;
+
+#define NCCS 32
+
+struct termios {
+    tcflag_t c_iflag;
+    tcflag_t c_oflag;
+    tcflag_t c_cflag;
+    tcflag_t c_lflag;
+    cc_t c_cc[NCCS];
+};
+
+/* The terminal's size, in characters (POSIX 2024: tcgetwinsize). */
+struct winsize {
+    unsigned short ws_row;
+    unsigned short ws_col;
+    unsigned short ws_xpixel;
+    unsigned short ws_ypixel;
+};
+
+/* c_lflag */
+#define ISIG    0x0001      /* Ctrl-C throws the line away (no signals yet) */
+#define ICANON  0x0002      /* line by line (the opposite of "raw mode") */
+#define ECHO    0x0008
+#define ECHOE   0x0010
+#define ECHONL  0x0040
+#define IEXTEN  0x8000
+
+/* c_iflag */
+#define ICRNL   0x0100
+#define IXON    0x0400
+
+/* c_oflag */
+#define OPOST   0x0001
+#define ONLCR   0x0004
+
+/* c_cc indexes */
+#define VINTR   0
+#define VERASE  2
+#define VEOF    4
+#define VTIME   5
+#define VMIN    6
+
+/* tcsetattr: when the change applies (all the same here: at once) */
+#define TCSANOW   0
+#define TCSADRAIN 1
+#define TCSAFLUSH 2
+
+int tcgetattr(int fd, struct termios *t);
+int tcsetattr(int fd, int when, const struct termios *t);
+int tcgetwinsize(int fd, struct winsize *w);
+int tcsetwinsize(int fd, const struct winsize *w);
+
+/* Raw mode in one call: no lines, no echo, no output processing. */
+void cfmakeraw(struct termios *t);
