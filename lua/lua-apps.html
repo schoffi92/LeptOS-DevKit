@@ -46,6 +46,7 @@ msginit -l de -i locale/myapp.pot -o locale/de.po
 make lapp                                    # compiles locale/*.po into the pack</code></pre>
 <p>Text without a translation shows in English.</p>
 <h2 id="trying-it-without-a-pack">Trying it without a pack</h2>
+<p>On this PC, <code>make run</code> makes the pack and runs it in the LeptOS simulator (<a href="../docs/simulator.html"><code>docs/simulator.md</code></a>). It is the pack, as LeptOS gets it, with its translations.</p>
 <p>On LeptOS, a script runs straight away: <code>lua main.lua</code>. Copy it there with <code>wget</code> (<a href="../docs/getting-started.html"><code>docs/getting-started.md</code></a>), or write it in LeptOS's editor (<code>edit main.lua</code>).</p>
 <h2 id="examples-on-leptos">Examples on LeptOS</h2>
 <p>The system's own Lua apps are readable on the running system: <code>/apps/calc/share/calc/calc.lua</code> (a calculator: a window, buttons, keys), <code>/apps/edit/share/edit/edit.lua</code> (a terminal editor), and the EPUB reader and LeptOS GP (fonts, images, zip, sound, a game loop) in <code>/apps/epubreader</code> and <code>/apps/leptgp</code>.</p>

@@ -45,6 +45,13 @@ anywhere.
 already trusts that key (the build made it). To make a key, or to use one
 of your own, see `docs/pack_keys.md`.
 
+A Lua app can be tried on this PC first, in the LeptOS simulator:
+
+    make run
+
+It shows a LeptOS screen in a window with your app on it
+(`docs/simulator.md`). Then take it to LeptOS.
+
 ## 4. Get it onto LeptOS
 
 LeptOS reaches the machine it runs on over the network, at `10.0.2.2`. On
@@ -80,7 +87,8 @@ To try a new version, remove the old one first: `sudo pkg remove <name>`.
 - Change the template: `main.lua` or `main.c`, and `manifest.json`
   (`docs/manifest.md` has every key: arguments, file types, a Terminal
   window).
-- Lua: `lua/lua-apps.md`, then `lua/lua_api.md`.
+- Lua: `lua/lua-apps.md`, then `lua/lua_api.md`; scripted tests in the
+  simulator: `docs/simulator.md`.
 - C: `docs/c-apps.md`, then `docs/gfx_api.md`.
 - Dialogs laid out in Qt Designer: `docs/form_dialog.md`.
 - Threads (`<pthread.h>`, `<semaphore.h>`): `docs/threads.md`.

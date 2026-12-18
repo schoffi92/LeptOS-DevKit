@@ -1,0 +1,101 @@
+#!/bin/sh
+# leptos-sim - run a LeptOS app on this PC, in the LeptOS simulator
+# (docs/simulator.md).
+#
+#   leptos-sim [options] myapp.lapp     the pack, as `make lapp` makes it
+#   leptos-sim [options] folder         an app's folder laid out as in its
+#                                       pack (manifest.json, share/...)
+#
+# Options (the simulator's own, passed on):
+#   --as UID          the user (default 1000, jack)
+#   --lang CODE       the language, e.g. hu (default: jack's choice)
+#   --screen WxH      the screen (default 1024x768); --scale N  its size
+#   --mount F         also mount another pack or folder at /apps/<name>
+#   --driver PROGRAM  run PROGRAM beside the app (simdriver: a script)
+# and leptos-sim's:
+#   --test SCRIPT     drive the app from SCRIPT, a file on this PC
+#                     (docs/simulator.md, "Scripted tests"); screenshots
+#                     go to $LEPTOS_SIM_SHOTS, by default this folder
+#   --fresh           start again from the devkit's root: forget what
+#                     earlier runs left in the simulated machine
+#
+# The simulated machine's disk is kept between runs, in
+# ${XDG_DATA_HOME:-~/.local/share}/leptos-sim (Linux), or under the PC's
+# %LOCALAPPDATA% with LEPTOS_SIM_HOST=windows (WSL: the Windows simulator,
+# a window on the Windows desktop); LEPTOS_SIM_STATE names another folder
+# (for Windows, one on a Windows drive).
+set -e
+
+DK=$(cd "$(dirname "$0")/.." && pwd)
+host=${LEPTOS_SIM_HOST:-linux}
+SIM=$DK/sim/$host
+[ -d "$SIM" ] || { echo "leptos-sim: this devkit has no simulator for $host ($SIM)" >&2; exit 1; }
+
+# A path as the simulator's programs see it.
+if [ "$host" = windows ]; then
+    winpath() { wslpath -m "$1"; }
+    local_app_data=$(cmd.exe /c 'echo %LOCALAPPDATA%' 2>/dev/null | tr -d '\r')
+    [ -n "$local_app_data" ] || { echo "leptos-sim: no %LOCALAPPDATA% (LEPTOS_SIM_HOST=windows needs WSL)" >&2; exit 1; }
+    STATE=${LEPTOS_SIM_STATE:-$(wslpath -u "$local_app_data")/leptos-sim}
+    KERNEL=$SIM/simkernel.exe
+    export WSLENV="${WSLENV:+$WSLENV:}LEPTOS_SIM_SHOTS:LEPTOS_SIM_SCRIPT:SDL_VIDEODRIVER:SDL_AUDIODRIVER"
+else
+    winpath() { printf '%s\n' "$1"; }
+    STATE=${LEPTOS_SIM_STATE:-${XDG_DATA_HOME:-$HOME/.local/share}/leptos-sim}
+    KERNEL=$SIM/simkernel
+fi
+abs() { (cd "$(dirname "$1")" && printf '%s/%s\n' "$(pwd)" "$(basename "$1")"); }
+
+# Options, and the app: a .lapp or a folder with a manifest.json.
+fresh=0
+set_app=0
+args=""
+add() { args="$args $(printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")")"; }
+while [ $# -gt 0 ]; do
+    case $1 in
+        --fresh) fresh=1 ;;
+        --test)
+            [ $# -ge 2 ] && [ -f "$2" ] || { echo "leptos-sim: --test needs a script file" >&2; exit 2; }
+            LEPTOS_SIM_SCRIPT=$(winpath "$(abs "$2")"); export LEPTOS_SIM_SCRIPT
+            : "${LEPTOS_SIM_SHOTS:=$(winpath "$(pwd)")}"; export LEPTOS_SIM_SHOTS
+            add --driver; add simdriver
+            shift ;;
+        --as|--lang|--screen|--scale|--driver)
+            [ $# -ge 2 ] || { echo "leptos-sim: $1 needs a value" >&2; exit 2; }
+            add "$1"; add "$2"; shift ;;
+        --mount)
+            [ $# -ge 2 ] && [ -e "$2" ] || { echo "leptos-sim: --mount needs a pack or folder" >&2; exit 2; }
+            add --mount; add "$(winpath "$(abs "$2")")"; shift ;;
+        -h|--help) sed -n '2,/^set -e/p' "$0" | sed -e '/^set -e/d' -e 's/^# \{0,1\}//'; exit 0 ;;
+        *.lapp)
+            [ -f "$1" ] || { echo "leptos-sim: no such pack: $1" >&2; exit 1; }
+            add --lapp; add "$(winpath "$(abs "$1")")"; set_app=1 ;;
+        *)
+            [ -f "$1/manifest.json" ] || { echo "leptos-sim: '$1' is neither a .lapp nor an app's folder" >&2; exit 2; }
+            add --app; add "$(winpath "$(cd "$1" && pwd)")"; set_app=1 ;;
+    esac
+    shift
+done
+[ $set_app = 1 ] || { echo "usage: leptos-sim [options] myapp.lapp | folder (leptos-sim --help)" >&2; exit 2; }
+
+# The disk: the devkit's root, copied on the first run, and again when the
+# devkit changes (or --fresh).
+if [ $fresh = 1 ] || ! cmp -s "$SIM/VERSION" "$STATE/VERSION"; then
+    [ -d "$STATE/root" ] && echo "leptos-sim: a fresh disk from the devkit's root (in $STATE)"
+    rm -rf "$STATE/root" "$STATE/root.owners" "$STATE/root.modes"
+    mkdir -p "$STATE"
+    cp -r "$SIM/root" "$STATE/root"
+    if [ "$host" = windows ]; then
+        cp "$SIM/root.modes" "$STATE/"          # simfs takes them from there
+    else
+        # The modes the root was built with (a devkit on a Windows drive
+        # keeps none): /tmp's 1777, the programs' 0755.
+        while read -r mode path; do
+            chmod "$mode" "$STATE/root$path"
+        done < "$SIM/root.modes"
+    fi
+    cp "$SIM/VERSION" "$STATE/VERSION"
+fi
+
+eval "set -- $args"
+exec "$KERNEL" "$(winpath "$SIM/bin/siminit")" --root "$(winpath "$STATE/root")" "$@"

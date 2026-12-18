@@ -61,6 +61,10 @@ Text without a translation shows in English.
 
 ## Trying it without a pack
 
+On this PC, `make run` makes the pack and runs it in the LeptOS
+simulator (`docs/simulator.md`). It is the pack, as LeptOS gets it, with
+its translations.
+
 On LeptOS, a script runs straight away: `lua main.lua`. Copy it there
 with `wget` (`docs/getting-started.md`), or write it in LeptOS's editor
 (`edit main.lua`).

@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The LeptOS simulator</title>
+<style>
+body { font: 16px/1.5 system-ui, sans-serif; max-width: 52em; margin: 2em auto; padding: 0 1em;
+       color: #1d2330; background: #fbfbf8; }
+h1, h2, h3 { line-height: 1.2; margin-top: 1.6em; }
+h1 { border-bottom: 2px solid #d8a43a; padding-bottom: .2em; }
+code { font: 14px/1.4 ui-monospace, monospace; background: #eef0f3; padding: 0 .25em; border-radius: 3px; }
+pre { background: #1e2430; color: #e8eaee; padding: .8em 1em; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; color: inherit; padding: 0; }
+table { border-collapse: collapse; margin: 1em 0; }
+th, td { border: 1px solid #cfd4dc; padding: .3em .6em; text-align: left; vertical-align: top; }
+th { background: #eef0f3; }
+blockquote { border-left: 4px solid #cfd4dc; margin-left: 0; padding-left: 1em; color: #4a5160; }
+a { color: #2a5d9b; }
+nav { font-size: 14px; color: #6a7180; }
+</style>
+</head>
+<body>
+<nav><a href="../README.html">LeptOS devkit</a></nav>
+<h1 id="the-leptos-simulator">The LeptOS simulator</h1>
+<p>The simulator runs a Lua app on your own PC, on a LeptOS screen in a window, before you take it to LeptOS. It is not an emulator: LeptOS's own programs (the display server, the file system's rules, the Terminal, the dialogs, <code>/bin/lua</code> and its modules, <code>sh</code> and its tools) are built for the PC and run on a small stand-in for the LeptOS kernel. Your app sees the same <code>/</code>, the same users, the same Lua modules, the same <code>io.popen(&quot;ls&quot;)</code> as on LeptOS.</p>
+<p>It runs on Linux and on Windows 10 (1803 or later) and 11. It runs Lua apps (<code>lua-window</code>, <code>lua-terminal</code>). A C program is built for LeptOS, not for the PC, so it does not run here.</p>
+<h2 id="running-an-app">Running an app</h2>
+<p>In a project made from a Lua template:</p>
+<pre><code>make run</code></pre>
+<p>This makes the pack, as <code>make lapp</code> does, and starts it in the simulator. The simulator's screen opens as a window. Closing the window, or the app ending, ends the simulator.</p>
+<p><code>make run</code> calls <code>bin/leptos-sim</code>. You can call it yourself:</p>
+<pre><code>leptos-sim counter.lapp
+leptos-sim --lang hu counter.lapp
+leptos-sim --screen 1280x800 --scale 2 counter.lapp</code></pre>
+<p>On Windows without WSL, in cmd or PowerShell, use <code>bin\leptos-sim.cmd</code> with the same options. On WSL, <code>LEPTOS_SIM_HOST=windows leptos-sim ...</code> (or <code>make run</code> with it set) runs the Windows simulator, as a window on the Windows desktop. Without it, WSL runs the Linux one, which needs WSLg.</p>
+<table><thead><tr><th>Option</th><th></th></tr></thead><tbody><tr><td><code>--as UID</code></td><td>the user the app runs as: 1000 (<code>jack</code>, the default) or 0 (<code>root</code>)</td></tr><tr><td><code>--lang CODE</code></td><td>the language, e.g. <code>hu</code>, <code>de</code>, <code>fr</code> (default: jack's choice in the simulated machine's settings, else English)</td></tr><tr><td><code>--screen WxH</code></td><td>the screen's size (default 1024x768)</td></tr><tr><td><code>--scale N</code></td><td>the window's size on the PC: each LeptOS pixel as N×N (1 to 4)</td></tr><tr><td><code>--mount F</code></td><td>also mount another pack or app folder at <code>/apps/&lt;name&gt;</code> (an app yours opens)</td></tr><tr><td><code>--test SCRIPT</code></td><td>drive the app from a script (see below)</td></tr><tr><td><code>--fresh</code></td><td>start again from a new disk (see below)</td></tr><tr><td><code>--driver PROGRAM</code></td><td>run the simulator's PROGRAM beside the app (<code>simdriver</code> is what <code>--test</code> uses)</td></tr></tbody></table>
+<p>An app's folder instead of a pack also runs (<code>leptos-sim myfolder</code>). The folder has to be laid out as the pack is: <code>manifest.json</code>, with every file at the path its <code>&quot;files&quot;</code> list gives (<code>share/&lt;name&gt;/main.lua</code>, ...). Then an edited script is used on the next run, with no <code>make lapp</code> between. The templates keep their scripts at the top, so <code>make run</code> uses the pack.</p>
+<h2 id="the-simulated-machine-s-disk">The simulated machine's disk</h2>
+<p>The simulator's <code>/</code> is a folder on your PC, made from this devkit's <code>sim/&lt;host&gt;/root</code> on the first run and kept between runs. What your app writes to jack's home (<code>~/.config/&lt;app&gt;</code>, documents it saves) is there on the next run, as on a real machine:</p>
+<ul><li>Linux: <code>~/.local/share/leptos-sim/root</code> (<code>$XDG_DATA_HOME/leptos-sim/root</code>)</li><li>Windows: <code>%LOCALAPPDATA%\leptos-sim\root</code></li></ul>
+<p><code>LEPTOS_SIM_STATE</code> names another folder (on Windows, one on a Windows drive). <code>--fresh</code> starts again from the devkit's root, and so does the first run with a new devkit. The files are the PC's own: you can look at what your app wrote, or put a file there for it to open.</p>
+<p>Owners and modes are kept as LeptOS keeps them. jack cannot write in <code>/usr</code> and <code>/tmp</code> is shared, as on LeptOS. On Windows the modes are kept in a hidden part (an NTFS stream) of each file.</p>
+<h2 id="scripted-tests">Scripted tests</h2>
+<p><code>--test SCRIPT</code> runs the app and, beside it, a script that types into it and checks what it wrote. The script is a text file on your PC. For an app that asks for a name and saves it:</p>
+<pre><code># a clean start, then type a name and check the saved file
+rm /home/jack/.config/greeter/name
+wait
+type Ada
+key enter
+sleep 500
+shot greeted
+file /home/jack/.config/greeter/name Ada</code></pre>
+<table><thead><tr><th>Line</th><th></th></tr></thead><tbody><tr><td><code>wait</code></td><td>until a window is active that was not before the last key (the app's, a dialog it opened), and has held still for 300 ms; 10 s at most</td></tr><tr><td><code>type TEXT</code></td><td>type it (US keys: letters, digits, space, <code>. , - / _ :</code>)</td></tr><tr><td><code>key NAME</code></td><td><code>enter</code>, <code>esc</code>, <code>tab</code>, <code>backspace</code>, <code>up</code>, <code>down</code></td></tr><tr><td><code>sleep MS</code></td><td>wait that long</td></tr><tr><td><code>shot NAME</code></td><td>the screen as <code>NAME.png</code>, in <code>$LEPTOS_SIM_SHOTS</code> (default: the current folder)</td></tr><tr><td><code>file PATH TEXT</code></td><td>PASS if the LeptOS file PATH holds TEXT (and a newline at most)</td></tr><tr><td><code>rm PATH</code></td><td>delete the LeptOS file PATH, if it is there (a clean start)</td></tr></tbody></table>
+<p>Blank lines and lines starting with <code>#</code> are skipped. Every check prints <code>PASS</code> or <code>FAIL</code>. The app is stopped when the script ends, and <code>leptos-sim</code> exits with the number of failures. A test needs no screen: with <code>SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy</code> set, it runs without a window or sound (on a build server too).</p>
+<h2 id="what-is-not-as-on-leptos">What is not as on LeptOS</h2>
+<ul><li>No network: <code>audio.radio</code> reaches no station.</li><li>A C program does not run (see above). A Lua app that starts one of the system's programs gets the simulator's set: <code>sh</code>, <code>ls</code>, <code>cat</code>, <code>grep</code>, <code>sed</code>, <code>find</code>, <code>sort</code>, <code>tar</code>, <code>zip</code>, <code>unzip</code>, <code>gzip</code> and the rest of the shell's tools, <code>lua</code>, the Terminal and the dialogs. Programs such as the desktop, the file manager or <code>pkg</code> are not there.</li><li>Only your app runs, and no desktop: no taskbar, no other apps' windows.</li><li>The speed is the PC's, not LeptOS's.</li><li>Windows: names are not case-sensitive (<code>Notes</code> and <code>notes</code> are one file), and an environment variable set to <code>&quot;&quot;</code> is removed.</li></ul>
+<p>Test on LeptOS before you publish an app: the simulator is for the many small runs while you write it.</p>
+</body>
+</html>
