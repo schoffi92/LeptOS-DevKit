@@ -193,6 +193,12 @@ struct rat_shm_grant {
     uint64_t read_only;     /* 1: that process gets a read-only mapping */
 };
 
+/* shm_map(id | RAT_SHM_WRITABLE, ...): map the object writable, or fail with
+   RAT_EPERM if this process was granted it read-only. A server that writes
+   into a buffer a client gave it maps it this way: a read-only mapping would
+   only show up as a page fault in the server. */
+#define RAT_SHM_WRITABLE ((uint64_t)1 << 63)
+
 #define RAT_SHM_MAX ((uint64_t)64 << 20)    /* 64 MiB per object */
 
 /* Where mmap(0, ...) puts memory, and the region set aside for sbrk (which

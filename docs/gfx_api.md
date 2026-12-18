@@ -82,6 +82,9 @@ Nothing is called back: the program loops on `gfx_wait`. Colours are
 | `int gfx_open_plain(w, x, y, width, height, title)` | a borderless overlay on top (a menu, a tooltip); close it when it loses the focus |
 | `int gfx_screen_size(&width, &height)` | the usable screen size, below the top strip |
 | `int gfx_screen_modes(&reply)` | the modes the display can switch to, and the one it is in (`struct win_modes_reply`, `rat/window.h`); `docs/display.md` |
+| `int gfx_screenshot_size(what, &w, &h)` | the size of a screenshot now: `what` is `WIN_SHOT_SCREEN` or `WIN_SHOT_ACTIVE` (the focused window with its frame) (2.3) |
+| `int gfx_idle_ms(&ms)` | milliseconds since the last key or mouse movement (`WIN_IDLE`); the session's user and root only (2.4); `docs/screen_lock.md` |
+| `int gfx_screenshot(what, pixels, max_pixels, &w, &h)` | copy it into `pixels` (XRGB, rows without padding), which holds `max_pixels`; `RAT_EINVAL` if too small, `RAT_EPERM` for anyone but the session's user and root, `RAT_EBUSY` while the password prompt is up (2.3); `docs/screenshots.md` |
 | `int gfx_set_screen_mode(width, height)` | switch the screen mode: the logged-in user and root only. Users choose theirs in the Display settings, so most apps never call this. |
 | `void gfx_close(w)` | close it |
 | `int gfx_request_focus(w)` | ask for the keyboard focus. A new window has none until clicked; dialogs ask on opening. |

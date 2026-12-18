@@ -11,10 +11,10 @@ are not supported.
 
 | Module | Version | For |
 |---|---|---|
-| `term` | 1.0 | full-screen terminal programs: raw keys, the terminal's size |
-| `gfx` | 1.6 | windows, drawing, mouse and keyboard, fonts, images, system dialogs |
+| `term` | 1.1 | full-screen terminal programs: raw keys (with their modifiers), the terminal's size |
+| `gfx` | 1.7 | windows, drawing, mouse and keyboard, fonts, images, screenshots, system dialogs |
 | `zip` | 1.0 | reading zip archives (and `.epub` files) |
-| `sys` | 1.3 | directories, the home directory, the user's language and translations |
+| `sys` | 1.4 | directories, the home directory, the user's language and translations, the clipboard |
 | `audio` | 1.2 | playing sound; decoding sound files; a level meter and spectrum; internet radio |
 
 A module is loaded with `require`; none is a global:
@@ -60,9 +60,12 @@ What each version added:
   `w:uifont` and the `look` event, to draw in the user's look. gfx 1.6:
   the mouse wheel (`kind = "wheel"`) and middle button; image methods
   `size`, `pixel`, `rotate`, `flip`, `scale`; `gfx.loadimage`'s pixel limit.
+  gfx 1.7: `gfx.screenshot` and `img:savepng`.
 - audio 1.1: `audio.load` (sound files) and `audio.levels`. audio 1.2:
   `audio.radio` and `audio.resolve` (internet radio).
-- sys 1.1: `sys.lang`. sys 1.2: `sys.gettext`. sys 1.3: `sys.dir`.
+- sys 1.1: `sys.lang`. sys 1.2: `sys.gettext`. sys 1.3: `sys.dir`. sys 1.4:
+  `sys.clipboard`, `sys.setclipboard`.
+- term 1.1: `term.keys`: keys with Shift, Ctrl and Alt, the F-keys.
 
 Errors that can happen in normal use (a file that is not there, a
 cancelled dialog) come back as `nil, message`, as `io.open` does. Wrong
@@ -80,13 +83,20 @@ a game). Use `"terminal": true` in the pack's manifest.
 | `term.readkey()` | `name, bytes`; `nil` at the end of input. |
 | `term.size()` | `cols, rows` |
 | `term.isatty()` | whether standard input is a terminal |
+| `term.keys(on)` | `true`. Asks the terminal for keys with their modifiers and the F-keys (1.1); `term.restore()` and the end of the program switch it off again. Without it a program gets the plain names only, as the shell and `less` do. |
 
 Key names: a character is itself (`"a"`, `"A"`, `" "`, or a UTF-8 one
 such as `"ő"`); the others are `"enter"`, `"tab"`, `"backspace"`,
 `"escape"`, `"up"`, `"down"`, `"left"`, `"right"`, `"home"`, `"end"`,
 `"insert"`, `"delete"`, `"pageup"`, `"pagedown"`, `"ctrl-a"` ...
 `"ctrl-z"`; anything else is `"unknown"`. The second result is always
-the raw bytes.
+the raw bytes. After `term.keys(true)` also `"f1"` ... `"f12"`,
+`"shift-tab"`, and the keys above with what was held in front, in the
+order `ctrl-`, `alt-`, `shift-`: `"shift-up"`, `"ctrl-right"`,
+`"ctrl-shift-end"`, `"shift-f3"`. (The Terminal sends them as xterm does,
+`ESC [ 1 ; 2 A` for Shift+Up, once a program writes `ESC [ ? 2027 h`.)
+Ctrl with a letter stays `"ctrl-a"` ... (Ctrl+H is `"backspace"`, Ctrl+I
+`"tab"`, Ctrl+M `"enter"`: the same bytes).
 
 Do not mix `term.readkey` with `io.read`: each keeps its own buffer, and
 one would miss keys the other took.
@@ -133,6 +143,7 @@ the window's own pixels; `show` sends what changed to the screen.
 | `gfx.screen()` | `width, height` of the usable screen, below the top strip (1.4) |
 | `gfx.modes()` | the screen modes the display can switch to, `{ {width=, height=}, ... }` smallest first, then the mode it is in as `width, height`. A display with no driver for its card has one mode (1.4) |
 | `gfx.setmode(width, height)` | switch the screen mode: `true`, or `nil, message`. Only the logged-in user may; every window then gets a `screen` event. Users choose theirs in the Display settings, so most apps never call this (1.4) |
+| `gfx.screenshot(["screen" or "window"])` | what is on the screen as an image, `image, width, height`; `"window"`: the active window with its frame. `nil, message` if refused: only the logged-in user (or root) may, and not while the password prompt is up. The pointer is not in it (1.7). See `screenshots.md` |
 
 Methods of a window. Those that draw return the window, so calls chain:
 `w:fill(...):text(...):show()`.
@@ -234,6 +245,7 @@ Methods of an image (1.6):
 | `img:rotate(quarters)` | turn it clockwise by that many quarter turns (negative: anticlockwise), in place; returns the image |
 | `img:flip("h" or "v")` | mirror it left-right or top-bottom, in place; returns the image |
 | `img:scale(width, height)` | a new image of that size, smoothly scaled: each pixel the average of what it covers when smaller, bilinear when larger, weighted by alpha so transparent pixels do not bleed. The original stays |
+| `img:savepng(path)` | write it as a PNG file: `true`, or `nil, message` (1.7) |
 
 The system fonts are in `/usr/share/font`.
 
@@ -277,6 +289,8 @@ What the standard `io` and `os` libraries cannot do on LeptOS.
 | Function | Returns |
 |---|---|
 | `sys.dir(path)` | the directory's entries sorted by name, `{ {name =, dir = true/false, size =}, ... }`, or `nil, err`; `.` and `..` are not among them (1.3) |
+| `sys.clipboard()` | the text on the system clipboard, or `nil` when it holds none (it is empty, or holds a file copied in Files) (1.4) |
+| `sys.setclipboard(text)` | `true`, or `nil, err`: puts text on the clipboard, for Ctrl+V in any program. At most 255 bytes (what the clipboard service holds); longer is refused, not cut, so keep your own copy too (1.4) |
 | `sys.mkdir(path)` | `true`, or `nil, err`. A directory that already exists counts as success. Parents are not made: make each level in turn. |
 | `sys.home()` | the user's home directory, from `/etc/passwd`, or `nil`. Use it instead of `os.getenv("HOME")`: an app started from the desktop gets no environment. |
 | `sys.lang()` | the user's language, such as `"hu_HU"` or `"en_US"` (1.1). See `language.md`. |
@@ -405,7 +419,7 @@ s:close()
 ## Examples on the system
 
 - `calc` (`src/packs/calc/calc.lua`, 212 lines): a window, buttons, mouse and keys.
-- `edit` (`src/packs/edit/edit.lua`): a terminal editor on `term`, with `gfx` dialogs when they are there.
+- `edit` (`src/packs/edit/edit.lua`): a terminal editor on `term` 1.1 (Shift+arrows), with `gfx` dialogs when they are there and the clipboard through `sys` 1.4 (`docs/edit.md`).
 - `epubreader`: fonts, images, `zip`, `gfx.form` settings.
 - `leptgp`: a racing game: `w:wait(ms)`, `trapezoid`, resizing, `audio`.
 - `jukebox` (`src/packs/jukebox/jukebox.lua`): a music player: `audio.load`,

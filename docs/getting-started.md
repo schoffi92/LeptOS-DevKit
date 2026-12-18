@@ -85,6 +85,9 @@ To try a new version, remove the old one first: `sudo pkg remove <name>`.
 - Dialogs laid out in Qt Designer: `docs/form_dialog.md`.
 - Threads (`<pthread.h>`, `<semaphore.h>`): `docs/threads.md`.
 - SDL 2 (`#include "SDL.h"`, `-lSDL2`): `docs/sdl2.md`.
+- The keys the desktop keeps for itself (Alt+Tab, Super+..., PrtSc), which
+  your app never receives: `docs/desktop.md`. Screenshots from a program:
+  `docs/screenshots.md`.
 - OpenGL 1.1 and GLU (`<GL/gl.h>`, `<GL/glu.h>`, `-lGL -lGLU`), in an SDL
   window (`SDL_WINDOW_OPENGL`) or a gfx window (`<GL/lept.h>`): the
   `c-opengl` template.

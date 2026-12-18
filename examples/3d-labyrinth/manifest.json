@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "name": "labyrinth",
+  "version": "1.0",
+  "type": "lua-app",
+  "entry": { "script": "share/labyrinth/main.lua", "args": [] },
+  "lua": { "version": "5.5", "modules": { "gfx": "1.2", "sys": "1.2" } },
+  "title": "Labyrinth",
+  "description": "A 3D labyrinth: walk the maze and find the green orb.",
+  "company": "",
+  "files": [
+    { "path": "share/labyrinth/main.lua", "mode": "0644", "uid": 0, "gid": 0 }
+  ],
+  "permissions": [],
+  "needs": []
+}

@@ -94,6 +94,22 @@ int gfx_open_desktop(struct gfx_window *w, const char *title);
 /* The usable screen size (below the top strip). 0, or a negative error. */
 int gfx_screen_size(int *width, int *height);
 
+/* Screenshots (libgfx 2.3): what is WIN_SHOT_SCREEN (the whole screen) or
+   WIN_SHOT_ACTIVE (the focused window with its frame); see WIN_SHOT in
+   rat/window.h. gfx_screenshot_size gives the picture's size now;
+   gfx_screenshot copies it into pixels (XRGB, 0x00RRGGBB, rows with no
+   padding), which holds max_pixels, and sets *width and *height to what it
+   copied. RAT_EINVAL: the buffer is too small (the screen may have changed
+   size since: ask again). Only the session's user or root may (RAT_EPERM);
+   RAT_EBUSY while the password prompt is up. 0, or a negative RAT_E* code. */
+int gfx_screenshot_size(int what, int *width, int *height);
+int gfx_screenshot(int what, uint32_t *pixels, size_t max_pixels, int *width, int *height);
+
+/* Milliseconds since the last key or mouse movement (WIN_IDLE, libgfx
+   2.4): 0 and *ms, or a negative RAT_E* (RAT_EPERM: not the session's
+   user or root). */
+int gfx_idle_ms(uint64_t *ms);
+
 /* The screen modes the display can switch to, and the one it is in
    (WIN_MODES): fills *out; 0, or a negative RAT_E* code. */
 int gfx_screen_modes(struct win_modes_reply *out);

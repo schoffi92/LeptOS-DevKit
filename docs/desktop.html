@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The desktop</title>
+<style>
+body { font: 16px/1.5 system-ui, sans-serif; max-width: 52em; margin: 2em auto; padding: 0 1em;
+       color: #1d2330; background: #fbfbf8; }
+h1, h2, h3 { line-height: 1.2; margin-top: 1.6em; }
+h1 { border-bottom: 2px solid #d8a43a; padding-bottom: .2em; }
+code { font: 14px/1.4 ui-monospace, monospace; background: #eef0f3; padding: 0 .25em; border-radius: 3px; }
+pre { background: #1e2430; color: #e8eaee; padding: .8em 1em; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; color: inherit; padding: 0; }
+table { border-collapse: collapse; margin: 1em 0; }
+th, td { border: 1px solid #cfd4dc; padding: .3em .6em; text-align: left; vertical-align: top; }
+th { background: #eef0f3; }
+blockquote { border-left: 4px solid #cfd4dc; margin-left: 0; padding-left: 1em; color: #4a5160; }
+a { color: #2a5d9b; }
+nav { font-size: 14px; color: #6a7180; }
+</style>
+</head>
+<body>
+<nav><a href="../README.html">LeptOS devkit</a></nav>
+<h1 id="the-desktop">The desktop</h1>
+<p>What a LeptOS user sees after logging in, and the keys that work everywhere. Each app's own keys are in its page (below).</p>
+<h2 id="the-screen">The screen</h2>
+<ul><li><strong>The strip</strong> along the top belongs to the display server; no window covers it. Its left end says "LeptOS". It turns red only while the system password prompt is up, so a program cannot fake that prompt. Its right end is the tray: the clock and the volume, where a click opens a slider (Up/Down 5%, M mutes, Esc closes). A screenshot's note shows there too.</li><li><strong>The icons</strong> below it come from two folders:</li><li><code>~/Desktop</code>, the user's own: launchers (<code>.desktop</code> files), files and folders;</li><li><code>/usr/share/Desktop</code>, every user's (only root adds to it: Archives, Files, Image Viewer, Terminal, ...).</li></ul>
+<p>A minimised window shows as an icon too: a little window with its title. Open it to bring the window back.</p>
+<ul><li><strong>Windows</strong> have a title bar with buttons at the right:</li><li>close, on every window;</li><li>maximise, on a window that can change size: Terminal, Links, NetSurf, the Image Viewer, ...;</li><li>minimise.</li></ul>
+<p>Drag a window by its title bar. A dialog has only the close button.</p>
+<h2 id="keys-that-work-everywhere">Keys that work everywhere</h2>
+<table><thead><tr><th>Keys</th><th></th></tr></thead><tbody><tr><td>Alt+Tab, Shift+Alt+Tab</td><td>the next / previous window to the front</td></tr><tr><td>Super+Up</td><td>maximise the active window, or bring it back to its size</td></tr><tr><td>Super+Down</td><td>minimise the active window</td></tr><tr><td>Super+D</td><td>show the desktop (all windows away); again: bring them back</td></tr><tr><td>Super+E</td><td>open Files</td></tr><tr><td>Super+L</td><td>lock the screen (<code>screen_lock.md</code>)</td></tr><tr><td>PrtSc</td><td>a screenshot of the screen to <code>~/Pictures</code> (<a href="screenshots.html"><code>screenshots.md</code></a>)</td></tr><tr><td>Alt+PrtSc</td><td>... of the active window</td></tr><tr><td>Shift+PrtSc</td><td>... asking where to save it</td></tr></tbody></table>
+<p>These keys go by their place on the keyboard, so they stay the same whatever the keyboard layout (<code>input.md</code>). While the lock screen or the password prompt is up, none of them works.</p>
+<h2 id="on-the-desktop-itself">On the desktop itself</h2>
+<table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td>a click</td><td>select an icon; a click on empty space re-reads the folders</td></tr><tr><td>a double click, or Enter</td><td>open it: start the app, open the folder in Files, open the file with its app (<a href="file_types.html"><code>file_types.md</code></a>)</td></tr><tr><td>arrows</td><td>move the selection</td></tr><tr><td>F1</td><td>re-read the folders</td></tr><tr><td>right click</td><td>the menu</td></tr></tbody></table>
+<p>The right-click menu:</p>
+<ul><li><strong>New desktop file</strong> — make a launcher (<code>deskedit</code>).</li><li><strong>Application Manager</strong> — the installed apps, install and remove packs.</li><li><strong>Display</strong> — the resolution and the idle lock (<code>display.md</code>).</li><li><strong>Appearance</strong> — colours, theme, fonts, language (<code>theme_format.md</code>, <code>language.md</code>).</li><li><strong>Lock</strong> — the lock screen.</li><li><strong>Logout</strong> — after asking. The login sound plays backwards.</li><li><strong>Restart</strong>, <strong>Shutdown</strong> — after asking.</li></ul>
+<h2 id="the-apps-and-their-pages">The apps and their pages</h2>
+<table><thead><tr><th>App</th><th>Page</th></tr></thead><tbody><tr><td>Files, Trash</td><td><a href="file_types.html"><code>file_types.md</code></a> (Open With), <code>commands.md</code> (the shell's file tools)</td></tr><tr><td>Terminal, the shell</td><td><code>shell.md</code>, <code>commands.md</code>. Shift+PgUp/PgDn scroll back</td></tr><tr><td>Text Editor (<code>edit</code>)</td><td><code>edit.md</code></td></tr><tr><td>Markdown Editor (<code>mdedit</code>)</td><td>its window: a C app on libgfx (<a href="gfx_api.html"><code>gfx_api.md</code></a>)</td></tr><tr><td>Image Viewer</td><td><code>imageview.md</code></td></tr><tr><td>Archives</td><td><code>archives.md</code></td></tr><tr><td>Jukebox, radio</td><td><code>jukebox.md</code></td></tr><tr><td>Video Player</td><td><a href="video.html"><code>video.md</code></a></td></tr><tr><td>EPUB Reader, Calculator, Clock</td><td>their windows; <a href="../lua/lua_api.html"><code>lua_api.md</code></a> for Lua apps</td></tr><tr><td>Links, NetSurf</td><td><code>links.md</code>, <code>netsurf.md</code></td></tr><tr><td>LeptOS GP</td><td><code>leptgp.md</code></td></tr><tr><td>Monitor</td><td><a href="../README.html"><code>README.md</code></a> (system monitor)</td></tr><tr><td>Display, Input, Appearance settings</td><td><code>display.md</code>, <code>input.md</code>, <code>language.md</code>, <code>theme_format.md</code></td></tr><tr><td>System Update</td><td><code>patching.md</code></td></tr><tr><td>Install LeptOS</td><td><code>install.md</code></td></tr></tbody></table>
+</body>
+</html>

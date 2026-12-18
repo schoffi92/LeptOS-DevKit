@@ -1,0 +1,86 @@
+# The desktop
+
+What a LeptOS user sees after logging in, and the keys that work
+everywhere. Each app's own keys are in its page (below).
+
+## The screen
+
+- **The strip** along the top belongs to the display server; no window
+  covers it. Its left end says "LeptOS". It turns red only while the
+  system password prompt is up, so a program cannot fake that prompt. Its
+  right end is the tray: the clock and the volume, where a click opens a
+  slider (Up/Down 5%, M mutes, Esc closes). A screenshot's note shows
+  there too.
+- **The icons** below it come from two folders:
+  - `~/Desktop`, the user's own: launchers (`.desktop` files), files and
+    folders;
+  - `/usr/share/Desktop`, every user's (only root adds to it: Archives,
+    Files, Image Viewer, Terminal, ...).
+
+  A minimised window shows as an icon too: a little window with its
+  title. Open it to bring the window back.
+- **Windows** have a title bar with buttons at the right:
+  - close, on every window;
+  - maximise, on a window that can change size: Terminal, Links,
+    NetSurf, the Image Viewer, ...;
+  - minimise.
+
+  Drag a window by its title bar. A dialog has only the close button.
+
+## Keys that work everywhere
+
+| Keys | |
+|---|---|
+| Alt+Tab, Shift+Alt+Tab | the next / previous window to the front |
+| Super+Up | maximise the active window, or bring it back to its size |
+| Super+Down | minimise the active window |
+| Super+D | show the desktop (all windows away); again: bring them back |
+| Super+E | open Files |
+| Super+L | lock the screen (`screen_lock.md`) |
+| PrtSc | a screenshot of the screen to `~/Pictures` (`screenshots.md`) |
+| Alt+PrtSc | ... of the active window |
+| Shift+PrtSc | ... asking where to save it |
+
+These keys go by their place on the keyboard, so they stay the same
+whatever the keyboard layout (`input.md`). While the lock screen or the
+password prompt is up, none of them works.
+
+## On the desktop itself
+
+| | |
+|---|---|
+| a click | select an icon; a click on empty space re-reads the folders |
+| a double click, or Enter | open it: start the app, open the folder in Files, open the file with its app (`file_types.md`) |
+| arrows | move the selection |
+| F1 | re-read the folders |
+| right click | the menu |
+
+The right-click menu:
+- **New desktop file** — make a launcher (`deskedit`).
+- **Application Manager** — the installed apps, install and remove packs.
+- **Display** — the resolution and the idle lock (`display.md`).
+- **Appearance** — colours, theme, fonts, language (`theme_format.md`,
+  `language.md`).
+- **Lock** — the lock screen.
+- **Logout** — after asking. The login sound plays backwards.
+- **Restart**, **Shutdown** — after asking.
+
+## The apps and their pages
+
+| App | Page |
+|---|---|
+| Files, Trash | `file_types.md` (Open With), `commands.md` (the shell's file tools) |
+| Terminal, the shell | `shell.md`, `commands.md`. Shift+PgUp/PgDn scroll back |
+| Text Editor (`edit`) | `edit.md` |
+| Markdown Editor (`mdedit`) | its window: a C app on libgfx (`gfx_api.md`) |
+| Image Viewer | `imageview.md` |
+| Archives | `archives.md` |
+| Jukebox, radio | `jukebox.md` |
+| Video Player | `video.md` |
+| EPUB Reader, Calculator, Clock | their windows; `lua_api.md` for Lua apps |
+| Links, NetSurf | `links.md`, `netsurf.md` |
+| LeptOS GP | `leptgp.md` |
+| Monitor | `README.md` (system monitor) |
+| Display, Input, Appearance settings | `display.md`, `input.md`, `language.md`, `theme_format.md` |
+| System Update | `patching.md` |
+| Install LeptOS | `install.md` |

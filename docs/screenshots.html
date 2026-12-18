@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Screenshots</title>
+<style>
+body { font: 16px/1.5 system-ui, sans-serif; max-width: 52em; margin: 2em auto; padding: 0 1em;
+       color: #1d2330; background: #fbfbf8; }
+h1, h2, h3 { line-height: 1.2; margin-top: 1.6em; }
+h1 { border-bottom: 2px solid #d8a43a; padding-bottom: .2em; }
+code { font: 14px/1.4 ui-monospace, monospace; background: #eef0f3; padding: 0 .25em; border-radius: 3px; }
+pre { background: #1e2430; color: #e8eaee; padding: .8em 1em; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; color: inherit; padding: 0; }
+table { border-collapse: collapse; margin: 1em 0; }
+th, td { border: 1px solid #cfd4dc; padding: .3em .6em; text-align: left; vertical-align: top; }
+th { background: #eef0f3; }
+blockquote { border-left: 4px solid #cfd4dc; margin-left: 0; padding-left: 1em; color: #4a5160; }
+a { color: #2a5d9b; }
+nav { font-size: 14px; color: #6a7180; }
+</style>
+</head>
+<body>
+<nav><a href="../README.html">LeptOS devkit</a></nav>
+<h1 id="screenshots">Screenshots</h1>
+<table><thead><tr><th>Keys</th><th>What is saved</th></tr></thead><tbody><tr><td>PrtSc</td><td>the whole screen</td></tr><tr><td>Alt+PrtSc</td><td>the active window, with its title bar and frame</td></tr><tr><td>Shift+PrtSc</td><td>the whole screen, asking where to save it (the Save dialog)</td></tr></tbody></table>
+<p>The picture goes to <code>~/Pictures/Screenshot-YYYY-MM-DD-HHMMSS.png</code>, and the folder is made if it is missing. A shutter click plays and "Screenshot saved" shows in the strip for three seconds. The pointer is never in the picture. While the password prompt is up, or the screen is locked, the keys do nothing.</p>
+<h2 id="the-command">The command</h2>
+<pre><code>screenshot [-w] [-a] [-d SECONDS] [-q] [FILE]</code></pre>
+<table><thead><tr><th>Option</th><th></th></tr></thead><tbody><tr><td><code>-w</code></td><td>the active window with its frame, not the whole screen</td></tr><tr><td><code>-a</code></td><td>ask where to save it (the Save dialog); <code>.png</code> is added if missing</td></tr><tr><td><code>-d SECONDS</code></td><td>wait first, to open a menu, say</td></tr><tr><td><code>-q</code></td><td>quietly: no sound and no note in the strip</td></tr><tr><td><code>FILE</code></td><td>where to save it, instead of <code>~/Pictures/...</code></td></tr></tbody></table>
+<p>It prints the name of the file it wrote. Only the desktop's user (and root) may take screenshots, so it works from that user's Terminal, not over <code>telnet</code> as someone else.</p>
+<h2 id="how-it-works">How it works</h2>
+<ol><li><strong>The keys.</strong> The display server sees PrtSc. A PS/2 keyboard sends Alt+PrtSc as a different key, SysRq (scancode 0x54), and the server takes that as Alt+PrtSc too. The server does not start programs itself: it passes the key on to the desktop window as <code>WIN_EVENT_HOTKEY</code> (<code>WIN_HOTKEY_SHOT_SCREEN</code>, <code>_WINDOW</code> or <code>_ASK</code>), the way Super+E reaches it. The desktop then runs <code>screenshot</code>, <code>screenshot -w</code> or <code>screenshot -a</code>.</li><li><strong>The pixels.</strong> <code>screenshot</code> calls <code>gfx_screenshot</code> (libgfx 2.3). That sends <code>WIN_SHOT</code> to the display server (<code>rat/window.h</code>):</li><li>First it asks for the size only.</li><li>Then it makes a shared memory object that big and grants it to the server writable, and asks again with the object's id.</li><li>The server copies from its back buffer, which holds exactly what is on the screen. For the active window it copies the window's outline. The pointer is drawn into that buffer (unless the graphics card draws it), so the server redraws the area under it without the pointer for the moment of the copy.</li><li><strong>The file.</strong> <code>image_save_png</code> (libimage 1.1) writes the PNG. It is LeptOS's own small encoder, with zlib doing the compression:</li><li>Each row gets whichever of PNG's five filters makes its bytes smallest.</li><li>The compressed data goes out in 64 KiB IDAT chunks.</li><li>A picture with no transparent pixel is written as RGB, a quarter smaller.</li></ol>
+<h3 id="safety">Safety</h3>
+<ul><li><strong>Who may.</strong> Only the session's user (the owner of the desktop window) and root may take a screenshot. Anyone else gets <code>RAT_EPERM</code>.</li><li><strong>The password prompt.</strong> While the prompt is up, every request gets <code>RAT_EBUSY</code>, so its contents are never copied.</li><li><strong>A read-only buffer.</strong> The client could grant the buffer read-only. The server would then fault writing into it and take the whole desktop down with it. So the server maps the buffer with <code>RAT_SHM_WRITABLE</code>, a flag on the object's id that is new in the kernel:</li><li>It means "map this writable, or refuse".</li><li>A read-only grant then gets <code>RAT_EPERM</code>, and nothing is written.</li><li>The flag is bit 63 of the id. Real ids are small numbers, so older programs never set it by accident.</li><li><strong>The size changing.</strong> The screen can change size between the two calls (a new mode, the window resized). Then the server finds the buffer too small and refuses it (<code>RAT_EINVAL</code>), and the client asks again.</li></ul>
+<h2 id="from-programs">From programs</h2>
+<table><thead><tr><th>Where</th><th></th></tr></thead><tbody><tr><td>C, libgfx</td><td><code>gfx_screenshot_size(what, &amp;w, &amp;h)</code>, <code>gfx_screenshot(what, pixels, max_pixels, &amp;w, &amp;h)</code>; <code>what</code> is <code>WIN_SHOT_SCREEN</code> or <code>WIN_SHOT_ACTIVE</code>; XRGB pixels (<a href="gfx_api.html"><code>gfx_api.md</code></a>)</td></tr><tr><td>C, libimage</td><td><code>image_save_png(path, width, height, rgba, stride)</code>: any RGBA picture as PNG (<code>lib/image.h</code>)</td></tr><tr><td>Lua, gfx 1.7</td><td><code>gfx.screenshot([&quot;screen&quot; or &quot;window&quot;])</code> gives an image, width and height; <code>img:savepng(path)</code> saves any image (<a href="../lua/lua_api.html"><code>lua_api.md</code></a>)</td></tr></tbody></table>
+<pre><code>local gfx = require &quot;gfx&quot;
+local shot = assert(gfx.screenshot())
+shot:scale(320, 240):savepng(&quot;/tmp/thumb.png&quot;)</code></pre>
+<h2 id="the-sound">The sound</h2>
+<p><code>/usr/share/sounds/screenshot.wav</code> is a camera shutter: two clicks 90 ms apart. It is synthesized by <code>tools/sounds/shutter.py</code>, so it is LeptOS's own and anyone can make it again.</p>
+<h2 id="tests">Tests</h2>
+<ul><li><code>screenshot --test</code>, at boot. It checks:</li><li>PNG files written and read back identical: RGB, RGBA, and a noisy picture big enough to need many IDAT chunks;</li><li>the PNG writer's errors;</li><li><code>WIN_SHOT</code>: the screen's size, a full copy with every pixel written, the active window;</li><li>the refusals: a buffer too small, an unknown kind, a read-only buffer (after which the display must still answer);</li><li>the whole command, <code>screenshot -q FILE</code>.</li><li><code>gfximagetest.lua</code>: <code>img:savepng</code> read back, and <code>gfx.screenshot</code>.</li></ul>
+</body>
+</html>

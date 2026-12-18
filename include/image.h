@@ -15,6 +15,8 @@
  *   if (!img) { printf("%s\n", image_strerror(err)); ... }
  *   gfx_blit(win, 10, 10, img->width, img->height, img->pixels, img->width, img->height);
  *   image_free(img);
+ *
+ * And one format written (image 1.1): PNG, with zlib (libz.so).
  */
 #ifndef IMAGE_H
 #define IMAGE_H
@@ -32,6 +34,8 @@
 #define IMAGE_EDAMAGED (-3)             /* the format is known, the data is not right */
 #define IMAGE_ETOOBIG  (-4)             /* more than IMAGE_MAX_PIXELS */
 #define IMAGE_ENOMEM   (-5)
+#define IMAGE_EWRITE   (-6)             /* the file cannot be written (image 1.1) */
+#define IMAGE_EINVAL   (-7)             /* a size of 0 or less, no pixels (image 1.1) */
 
 struct image {
     int width, height;
@@ -50,7 +54,14 @@ int image_info_memory(const void *data, size_t len, int *width, int *height, con
 
 void image_free(struct image *img);
 
+/* Write RGBA pixels (4 bytes each, rows `stride` bytes apart; 0 means
+   width * 4) as a PNG file (image 1.1). An image with no transparent pixel
+   is written as RGB, a quarter smaller. Each row gets the PNG filter that
+   suits it best, then zlib compresses. 0, or an error; a file that could
+   not be finished is removed. */
+int image_save_png(const char *path, int width, int height, const uint8_t *rgba, size_t stride);
+
 const char *image_strerror(int err);
-const char *image_version(void);        /* "image 1.0 (stb_image 2.34, libwebp 1.6.0)" */
+const char *image_version(void);        /* "image 1.1 (stb_image 2.34, libwebp 1.6.0, zlib 1.4)" */
 
 #endif

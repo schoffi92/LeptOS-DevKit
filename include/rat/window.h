@@ -135,6 +135,55 @@ struct win_pointer_reply {
     int64_t status;                 /* 0, or RAT_EPERM */
 };
 
+/*
+ * WIN_SHOT: a copy of what is on the screen, for screenshots. What: the
+ * whole screen (WIN_SHOT_SCREEN), or the focused window with its frame
+ * (WIN_SHOT_ACTIVE; the whole screen when no window has the focus). The
+ * pointer is left out.
+ *
+ * With shm_id 0 the server only replies with where and how big the picture
+ * is. Then the caller makes a shared memory object of at least
+ * width * height * 4 bytes, grants it to the server writable (the server
+ * maps it with RAT_SHM_WRITABLE, so a read-only grant gets RAT_EPERM), and
+ * asks again with its id: the server copies the pixels in, XRGB
+ * (0x00RRGGBB), rows top to bottom with no padding, and replies with the
+ * size it copied (it may have changed in between: RAT_EINVAL if the buffer
+ * is too small for it now). libgfx does all this: gfx_screenshot().
+ *
+ * Only the session's user (the owner of the desktop window) or root may,
+ * and nobody while the password prompt is up (RAT_EBUSY).
+ */
+#define WIN_SHOT 12
+#define WIN_SHOT_SCREEN 0
+#define WIN_SHOT_ACTIVE 1
+
+struct win_shot_request {
+    uint32_t op;                    /* WIN_SHOT */
+    uint32_t what;                  /* WIN_SHOT_SCREEN or WIN_SHOT_ACTIVE */
+    uint64_t shm_id;                /* where to copy the pixels, or 0: the size only */
+};
+struct win_shot_reply {
+    int64_t status;                 /* 0, or a negative RAT_E* code */
+    int32_t x, y;                   /* where the picture is on the screen */
+    int32_t width, height;
+};
+
+/*
+ * WIN_IDLE: how long since the last key or mouse movement, in milliseconds.
+ * The desktop asks every few seconds and locks the screen when the user has
+ * been away longer than they chose (the Display settings). The session's
+ * user and root only (RAT_EPERM).
+ */
+#define WIN_IDLE 13
+
+struct win_idle_request {
+    uint32_t op;                    /* WIN_IDLE */
+};
+struct win_idle_reply {
+    int64_t status;                 /* 0, or RAT_EPERM */
+    uint64_t idle_ms;
+};
+
 /* WIN_FOCUS: ask the server to give one of your windows the keyboard focus
    (and raise it to the front). A window the server has just made is not
    focused until it is clicked, so a dialog that must be typed into -- a Save
@@ -370,6 +419,10 @@ struct win_focus_event {
 
 /* A global shortcut the server caught and forwarded to the desktop window. */
 #define WIN_HOTKEY_FILES 1          /* Super-E: open the file browser */
+#define WIN_HOTKEY_SHOT_SCREEN 2    /* PrtSc: a screenshot of the whole screen */
+#define WIN_HOTKEY_SHOT_WINDOW 3    /* Alt+PrtSc: ... of the active window */
+#define WIN_HOTKEY_SHOT_ASK    4    /* Shift+PrtSc: ... of the screen, asking where to save it */
+#define WIN_HOTKEY_LOCK        5    /* Super+L: lock the screen */
 
 struct win_hotkey_event {
     uint32_t window;
