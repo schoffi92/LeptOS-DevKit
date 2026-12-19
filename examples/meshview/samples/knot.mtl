@@ -1,0 +1,9 @@
+# meshview sample materials
+newmtl knot
+Kd 0.95 0.45 0.18
+Ks 0.3 0.3 0.3
+d 1
+
+newmtl plinth
+Kd 1 1 1
+map_Kd checker.png

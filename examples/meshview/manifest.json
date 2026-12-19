@@ -1,0 +1,24 @@
+{
+  "format": 1,
+  "name": "meshview",
+  "version": "1.0",
+  "type": "native-app",
+  "entry": { "exec": "bin/meshview", "args": ["${pack}/share/meshview/main.lua"],
+             "default_args": ["${pack}/share/meshview/samples/flag.md2"] },
+  "title": "Mesh Viewer",
+  "description": "Look at MD2, OBJ and FBX models, drawn with OpenGL 1.1: textures, animations, wireframes. The viewer is a Lua script.",
+  "company": "",
+  "file_types": [".md2", ".obj", ".fbx"],
+  "files": [
+    { "path": "bin/meshview", "mode": "0755", "uid": 0, "gid": 0 },
+    { "path": "share/meshview/main.lua", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "share/meshview/samples/knot.obj", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "share/meshview/samples/knot.mtl", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "share/meshview/samples/checker.png", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "share/meshview/samples/flag.md2", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "share/meshview/samples/flag.pcx", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "share/meshview/samples/house.fbx", "mode": "0644", "uid": 0, "gid": 0 }
+  ],
+  "permissions": [],
+  "needs": []
+}
