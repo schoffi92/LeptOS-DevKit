@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "name": "skateboard",
+  "version": "1.0",
+  "type": "lua-app",
+  "entry": { "script": "share/skateboard/main.lua", "args": [] },
+  "lua": { "version": "5.5", "modules": { "gfx": "1.2", "sys": "1.2" } },
+  "title": "Skateboard",
+  "description": "A one-level skateboard game: ride the park, land tricks, reach the finish.",
+  "company": "",
+  "files": [
+    { "path": "share/skateboard/main.lua", "mode": "0644", "uid": 0, "gid": 0 }
+  ],
+  "permissions": [],
+  "needs": []
+}
