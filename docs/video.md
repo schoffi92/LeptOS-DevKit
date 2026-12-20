@@ -196,8 +196,8 @@ In a VirtualBox VM the 720p clip plays without dropping a frame, and the
   `wget` can fetch the file first.
 - Text subtitles (SubRip, ASS) are decoded, but ffplay draws only picture
   subtitles (DVD, PGS, DVB). Drawing text would need libass.
-- The mouse wheel does nothing, because the window protocol has no wheel
-  events.
+- The mouse wheel does nothing: ffplay itself does not use it. Seek with
+  the arrow keys, or click the right button across the window.
 
 ## Files
 
