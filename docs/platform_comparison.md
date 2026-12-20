@@ -77,12 +77,3 @@ dialogs for MFC.
 - **No LeptOS equivalent:** shaders, Vulkan, gamepads, audio capture, and
   a text box or widget toolkit. A program that can't work without one of
   these can't be ported as it stands.
-
-## Contradictions in these docs
-
-- [`docs/c-apps.md`](c-apps.md) says "Threads: not yet", but [`docs/threads.md`](threads.md) says
-  pthreads are complete, and SDL's thread support is built on them.
-- [`docs/sdl2.md`](sdl2.md) says there is no mouse wheel because the window protocol
-  lacks wheel events. But `gfx.h` has `WIN_MOUSE_WHEEL` and Lua `gfx` 1.6
-  has a `wheel` event, so either SDL's backend doesn't pass it on yet or
-  the SDL doc is out of date.

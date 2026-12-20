@@ -24,7 +24,7 @@ fullscreen, and Esc quits. Two more programs on SDL ship with LeptOS:
 | Rendering | the software renderer (`SDL_CreateRenderer` gives it): textures, scaling, blending, colour and alpha mods, lines, rectangles, geometry |
 | OpenGL | `SDL_WINDOW_OPENGL` and `SDL_GL_*`: OpenGL 1.1 compatibility contexts from `libGL.so.1`, which SDL loads when first asked; depth and stencil buffers; `SDL_GL_SetSwapInterval` paces to 60/n a second (`docs/opengl.md`) |
 | Keyboard | key events with SDL scancodes (PC keys, the E0 keys); text input (`SDL_TEXTINPUT`) in the user's keyboard layout, accented letters included |
-| Mouse | motion, left, right and middle buttons |
+| Mouse | motion, left, right and middle buttons, the wheel (`SDL_MOUSEWHEEL`, `y` positive away from the user, as on other systems) |
 | Window events | close, focus, moved, resized (maximise and restore by the user, Super+Up) |
 | Fullscreen | `SDL_WINDOW_FULLSCREEN` / `_DESKTOP`: a borderless window over the desktop area (the screen below the top strip) |
 | Audio | output: one audiod stream per device, any rate, mono or stereo, any sample format (SDL converts); listed in the volume mixer by the program's name |
@@ -40,7 +40,6 @@ Not there:
 - OpenGL 3.0 and later, core and ES profiles (`SDL_GL_CreateContext` fails with "OpenGL 1.1 only"), and Vulkan: LeptOS has no 3D driver, and its GL is 1.1 in software.
 - Joysticks, game controllers, haptics and sensors (SDL reports none), and battery information.
 - Audio capture.
-- The mouse wheel, because the window protocol has no wheel events.
 - Relative mouse mode (pointer capture).
 - Custom cursors.
 - `SDL_OpenURL`.

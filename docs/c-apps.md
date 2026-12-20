@@ -26,7 +26,7 @@ others.
 - LeptOS's libraries: windows and drawing (`gfx.h`), images (`image.h`),
   sound (`audio.h`, `audiodec.h`), translations (`libintl.h`), and zlib, cJSON, Lua, WebP, libffi,
   Monocypher (`docs/gfx_api.md`).
-- Threads: not yet.
+- Threads: pthreads and semaphores (`<pthread.h>`, `<semaphore.h>`) and `__thread` variables (`docs/threads.md`).
 
 ## Things to know
 
