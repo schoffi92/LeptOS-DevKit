@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LeptOS, Linux and Windows compared</title>
+<style>
+body { font: 16px/1.5 system-ui, sans-serif; max-width: 52em; margin: 2em auto; padding: 0 1em;
+       color: #1d2330; background: #fbfbf8; }
+h1, h2, h3 { line-height: 1.2; margin-top: 1.6em; }
+h1 { border-bottom: 2px solid #d8a43a; padding-bottom: .2em; }
+code { font: 14px/1.4 ui-monospace, monospace; background: #eef0f3; padding: 0 .25em; border-radius: 3px; }
+pre { background: #1e2430; color: #e8eaee; padding: .8em 1em; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; color: inherit; padding: 0; }
+table { border-collapse: collapse; margin: 1em 0; }
+th, td { border: 1px solid #cfd4dc; padding: .3em .6em; text-align: left; vertical-align: top; }
+th { background: #eef0f3; }
+blockquote { border-left: 4px solid #cfd4dc; margin-left: 0; padding-left: 1em; color: #4a5160; }
+a { color: #2a5d9b; }
+nav { font-size: 14px; color: #6a7180; }
+</style>
+</head>
+<body>
+<nav><a href="../README.html">LeptOS devkit</a></nav>
+<h1 id="leptos-linux-and-windows-compared">LeptOS, Linux and Windows compared</h1>
+<p>What a program can count on, on a freshly installed system: the layers
+each system is built from, and what LeptOS offers in place of the Windows
+APIs a program may be written for (MFC, XInput, XAudio2, DirectDraw,
+Direct3D, ...).</p>
+<p>The LeptOS column comes from this devkit (<code>include/</code>, <code>lib/</code>, <code>docs/</code>).
+The Windows and Linux columns describe a clean Windows 11 and a default
+Ubuntu 24.04 desktop, from general knowledge; other Linux distributions
+differ in details.</p>
+<p>In short: a fresh LeptOS covers the basics (windows, 2D drawing, keyboard
+and mouse, sound output, image, audio and video decoding, sockets). It has
+no GPU 3D, no gamepads, no audio capture and no in-window widget toolkit.
+The closest stand-ins are SDL 2 for DirectX-style programs, OpenGL 1.1 in
+software for Direct3D, and drawing your own controls plus the system
+dialogs for MFC.</p>
+<h2 id="the-layers">The layers</h2>
+<table><thead><tr><th>Layer</th><th>Windows 11</th><th>Linux desktop</th><th>LeptOS 2027.1</th></tr></thead><tbody><tr><td>Kernel</td><td>NT, many CPUs</td><td>Linux, many CPUs</td><td>Its own kernel; services such as mountd, inputd, audiod and the display server run as separate programs. <strong>One CPU</strong>: threads take turns</td></tr><tr><td>Programs</td><td>PE, DLLs</td><td>ELF, <code>.so</code></td><td>ELF, <code>.so</code> through <code>/lib/ld.so</code></td></tr><tr><td>C library</td><td>UCRT</td><td>glibc</td><td>newlib plus LeptOS's POSIX layer. No <code>fork</code>, only <code>posix_spawn</code></td></tr><tr><td>Windowing</td><td>win32k + DWM</td><td>X11 or Wayland</td><td>The display server: each window is a pixel buffer shared with it (<code>libgfx</code>)</td></tr><tr><td>GPU drivers</td><td>WDDM, D3D, Vulkan and GL from the vendor</td><td>Mesa (GL 4.6, Vulkan)</td><td><strong>None.</strong> OpenGL 1.1 drawn in software</td></tr><tr><td>Sound</td><td>Audio service (WASAPI)</td><td>PipeWire (+ ALSA)</td><td><code>audiod</code>, output only</td></tr><tr><td>Input</td><td>Raw Input, HID, gamepads</td><td>evdev / libinput, gamepads</td><td><code>inputd</code>: keyboard and mouse only</td></tr><tr><td>Filesystem</td><td>NTFS</td><td>ext4 / btrfs</td><td>RatFS (names up to 123 characters)</td></tr><tr><td>Installing apps</td><td>MSI / MSIX</td><td>deb / rpm / Flatpak</td><td>Signed <code>.lapp</code> packs (<code>pkg install</code>, <code>docs/manifest.md</code>)</td></tr><tr><td>Compiler on the system</td><td>none</td><td>usually none</td><td><strong>TinyCC</strong> (<code>/bin/tcc</code>, <code>docs/tinycc.md</code>) and Lua 5.5</td></tr></tbody>
+</table>
+<h2 id="what-replaces-each-windows-api">What replaces each Windows API</h2>
+<table><thead><tr><th>Windows (fresh install)</th><th>Linux equivalent</th><th>LeptOS equivalent</th></tr></thead><tbody><tr><td><strong>MFC</strong> (not in the OS: <code>mfc140.dll</code> comes with the VC++ runtime), Win32 controls, WinForms (.NET 4.8 is built in)</td><td>GTK 3/4 (Qt on KDE)</td><td><strong>No widget toolkit.</strong> Draw controls yourself with <code>gfx</code>, using the user's theme colours (<code>gfx.theme</code>, <code>rat/appearance.h</code>). The system dialogs cover file, folder, message, input, colour and font (<code>docs/gfx_api.md</code>). Forms come from Qt Designer <code>.ui</code> files through <code>gfx_form</code> (<code>docs/form_dialog.md</code>: text, number, checkbox, list, slider, colour and path fields; no tabs or multi-line text). Borderless pop-ups (<code>gfx_open_plain</code>) can serve as menus</td></tr><tr><td>GDI, GDI+, Direct2D</td><td>Cairo, Skia</td><td><code>gfx_fill</code>, <code>gfx_text</code>, <code>gfx_blit</code> (scaled, alpha-blended), and direct pixel access (<code>w.pixels</code> + <code>gfx_damage</code>). Lua adds <code>trapezoid</code>, <code>ellipse</code> and <code>clip</code>. No anti-aliased shapes or paths</td></tr><tr><td>DirectWrite</td><td>FreeType, HarfBuzz, Pango</td><td>Bitmap fonts (<code>.rfn</code>, <code>.rfn2</code>); TrueType fonts are converted to <code>.rfn2</code> with <code>gfx_bake_font</code>. <code>libfreetype.so</code> is present but has no header in the devkit</td></tr><tr><td><strong>DirectDraw</strong> (still built in, emulated)</td><td>X11/Wayland shared memory, SDL surfaces</td><td>Write the window's pixel buffer directly, or use SDL 2 surfaces and its software renderer (<code>docs/sdl2.md</code>). Screen modes via <code>gfx_set_screen_mode</code> (the logged-in user or root). Fullscreen is a borderless window over the desktop</td></tr><tr><td><strong>Direct3D 9/11/12</strong> (D3DX is not included)</td><td>OpenGL 4.6 / Vulkan on the GPU</td><td><strong>OpenGL 1.1 fixed-function in software</strong> (<code>docs/opengl.md</code>): all of 1.1 plus GLU, through SDL (<code>SDL_WINDOW_OPENGL</code>) or <code>&lt;GL/lept.h&gt;</code>. No shaders, no GL 2.0 or later, no GL ES, no Vulkan. A clean Windows with only the basic display driver also falls back to software OpenGL 1.1</td></tr><tr><td>DXGI (swap chain, vsync)</td><td>EGL / GLX</td><td><code>SDL_GL_SwapWindow</code> with <code>SDL_GL_SetSwapInterval</code> (paces to 60/n frames a second), or <code>lglCopyToXRGB</code> + <code>gfx_show</code></td></tr><tr><td><strong>XInput 1.4</strong> (built in), DirectInput 8, GameInput</td><td>evdev, SDL GameController</td><td><strong>None.</strong> No gamepad of any kind; SDL reports no joysticks or controllers. Keyboard (PC scancodes, typed characters in the user's layout) and a three-button mouse with a wheel. No pointer capture, no custom cursors</td></tr><tr><td><strong>XAudio2 2.9</strong> (built in), WASAPI, DirectSound</td><td>PipeWire / PulseAudio, ALSA, SDL audio</td><td><code>audio.h</code>: 16-bit sample streams at any rate, mono or stereo, mixed system-wide and listed in the volume mixer. Or SDL's audio callback, or Lua's <code>audio</code> module. <strong>No recording, no 3D sound (X3DAudio), no effects</strong>: mix and pan in your own code</td></tr><tr><td>Media Foundation, DirectShow</td><td>GStreamer, FFmpeg</td><td><strong>FFmpeg 9.1</strong> libraries, dav1d for AV1, and <code>ffplay</code> as the Video Player (<code>docs/video.md</code>). No hardware decoding, and no <code>https://</code> in FFmpeg</td></tr><tr><td>Decoding sound files</td><td>GStreamer, libsndfile</td><td><code>libaudiodec</code>: WAV, MP3, FLAC, Ogg Vorbis</td></tr><tr><td>WIC (images)</td><td>gdk-pixbuf, libpng, libjpeg</td><td><code>libimage</code>: reads PNG, JPEG, GIF, BMP, TGA, PNM, WebP; writes PNG. libpng, libjpeg and libwebp are present (only WebP has headers)</td></tr><tr><td>Winsock</td><td>BSD sockets</td><td>POSIX sockets (TCP, UDP), <code>getaddrinfo</code>, <code>poll</code></td></tr><tr><td>WinHTTP / WinINet + Schannel</td><td>libcurl + OpenSSL / GnuTLS</td><td><code>libcurl.so</code> and <code>libtls.so</code> are in <code>/lib</code>, <strong>but the devkit has no headers for them yet</strong></td></tr><tr><td>CNG / BCrypt</td><td>OpenSSL libcrypto</td><td>Monocypher (Ed25519, X25519, ChaCha20, BLAKE2b, ...)</td></tr><tr><td>Registry</td><td>dconf / GSettings, <code>~/.config</code></td><td>Plain files in <code>~/.config/&lt;app&gt;/</code>. <code>regd</code> only tracks installed packs</td></tr><tr><td>DLLs, <code>LoadLibrary</code>, COM</td><td><code>.so</code>, <code>dlopen</code></td><td><code>dlopen</code> / <code>dlsym</code> and libffi. No COM-style component model</td></tr><tr><td>Win32 threads</td><td>pthreads</td><td>pthreads and semaphores (at most 64 threads, one CPU; <code>docs/threads.md</code>)</td></tr><tr><td><code>CreateProcess</code></td><td><code>fork</code> / <code>exec</code></td><td><code>posix_spawn</code></td></tr><tr><td>Clipboard</td><td>X11 / Wayland selections</td><td><code>clipd</code>: text only, up to 255 bytes</td></tr><tr><td>Translations (MUI)</td><td>gettext</td><td>gettext (<code>libintl</code>, Lua <code>sys.gettext</code>)</td></tr><tr><td>Screenshots</td><td>GDI / Desktop Duplication</td><td><code>gfx_screenshot</code> (the logged-in user only; <code>docs/screenshots.md</code>)</td></tr><tr><td>JSON / zip</td><td>WinRT JSON</td><td>cJSON, zlib, Lua <code>zip</code></td></tr><tr><td>OpenCL, DirectCompute, CUDA</td><td>OpenCL via Mesa</td><td>None</td></tr><tr><td>Scripting (PowerShell)</td><td>Bash, Python</td><td>Lua 5.5 (<code>/bin/lua</code> with <code>gfx</code>, <code>sys</code>, <code>term</code>, <code>zip</code>, <code>audio</code>; <code>lua/lua_api.md</code>), also embeddable through <code>liblua</code></td></tr></tbody>
+</table>
+<h2 id="porting-a-directx-or-mfc-program">Porting a DirectX or MFC program</h2><ul><li><strong>Games:</strong> move to <strong>SDL 2</strong> plus <strong>OpenGL 1.1</strong> fixed-function at a
+  modest resolution, since everything is drawn on the CPU. That covers
+  DirectDraw and Direct3D.</li><li><strong>Sound:</strong> replace XAudio2 with SDL's audio callback or <code>audio.h</code>,
+    and do 3D panning yourself.</li><li><strong>Input:</strong> replace XInput with keyboard controls; there is nothing to
+    map a gamepad to.</li><li><strong>Tools and editors (MFC):</strong> draw the main window with <code>gfx</code> (or write
+  it in Lua). Use the system dialogs and Qt Designer forms for settings,
+  and theme colours so it matches the system. <code>examples/meshview</code> follows
+  this pattern.</li><li><strong>No LeptOS equivalent:</strong> shaders, Vulkan, gamepads, audio capture, and
+  a text box or widget toolkit. A program that can't work without one of
+  these can't be ported as it stands.</li></ul>
+<h2 id="contradictions-in-these-docs">Contradictions in these docs</h2><ul><li><code>docs/c-apps.md</code> says "Threads: not yet", but <code>docs/threads.md</code> says
+  pthreads are complete, and SDL's thread support is built on them.</li><li><code>docs/sdl2.md</code> says there is no mouse wheel because the window protocol
+  lacks wheel events. But <code>gfx.h</code> has <code>WIN_MOUSE_WHEEL</code> and Lua <code>gfx</code> 1.6
+  has a <code>wheel</code> event, so either SDL's backend doesn't pass it on yet or
+  the SDL doc is out of date.</li></ul>
+</body>
+</html>
