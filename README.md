@@ -12,7 +12,7 @@ from. Apps are written in Lua or in C.
 | `include/` | the C headers: the C library (newlib), POSIX (`leptos/`), LeptOS (`gfx.h`, `image.h`, `audio.h`, `audiodec.h`, `rat/`), and zlib, Lua, cJSON, WebP, libffi, Monocypher, SDL 2 (`SDL2/`), OpenGL (`GL/`, `KHR/`), FFmpeg (`libavcodec/`, `libavformat/`, ...), dav1d |
 | `lib/` | the shared libraries of `/lib` and the start code, to link against |
 | `lua/` | the Lua documentation, Markdown and HTML: the modules (`lua_api.md`) and writing a Lua app (`lua-apps.md`) |
-| `docs/` | the other documents, Markdown and HTML: getting started, the simulator, C apps, the C API, the pack manifest, pack keys, TinyCC on LeptOS, form dialogs, file types, threads, SDL 2, OpenGL, FFmpeg, screenshots, the desktop's keys |
+| `docs/` | the other documents, Markdown and HTML: getting started, the simulator, C apps, the C API, the pack manifest, pack keys, TinyCC on LeptOS, form dialogs, file types, threads, SDL 2, OpenGL, FFmpeg, screenshots, the desktop's keys, how LeptOS compares with Linux and Windows (`docs/platform_comparison.md`) |
 | `templates/` | small apps to start from: `c-console`, `c-window`, `c-opengl`, `lua-window`, `lua-terminal` |
 
 Start with `docs/getting-started.md` (or open `docs/getting-started.html`
