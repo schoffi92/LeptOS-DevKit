@@ -2,6 +2,9 @@
 # /bin/lua: nothing to compile, only to pack.
 #
 #   make lapp   the app pack labyrinth.lapp, for pkg install on LeptOS
+#   make run    the pack in the LeptOS simulator, on this PC: a LeptOS
+#               screen in a window (docs/simulator.md); SIM_FLAGS for its
+#               options, e.g. make run SIM_FLAGS="--lang hu"
 #   make pot    locale/labyrinth.pot from the marked strings, and every
 #               locale/<lang>.po brought up to date with it (GNU gettext)
 #   make clean
@@ -15,6 +18,7 @@
 # DATA, and in "files".
 DEVKIT ?= ../..
 MKPACK := $(DEVKIT)/bin/mkpack
+SIM_FLAGS ?=
 DATA   :=
 
 # The pack is signed with this key if it exists (devkit docs/pack_keys.md):
@@ -44,7 +48,10 @@ pot:
 	    --add-comments=TRANSLATORS: --package-name=labyrinth -o locale/labyrinth.pot $(wildcard *.lua)
 	@for po in $(PO); do msgmerge -q -U --backup=none $$po locale/labyrinth.pot; done
 
+run: labyrinth.lapp
+	$(DEVKIT)/bin/leptos-sim $(SIM_FLAGS) labyrinth.lapp
+
 clean:
 	rm -rf labyrinth.lapp locale/build
 
-.PHONY: all lapp pot clean
+.PHONY: all lapp run pot clean

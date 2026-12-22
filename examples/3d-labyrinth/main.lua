@@ -1,12 +1,18 @@
 -- labyrinth: a 3D maze for LeptOS in Lua. Walk the labyrinth and find
--- the green orb; finding it ends the game.
+-- the green orb; finding it ends the level, and Enter or Space starts a
+-- bigger labyrinth.
 --
 -- The gfx module draws in 2D only (devkit lua/lua_api.md), so the 3D
--- view is a raycaster: one ray per screen column through a grid maze,
--- each wall drawn as a vertical strip with w:fill, nearer walls taller.
+-- view is a raycaster: one ray per two screen columns through a grid
+-- maze, each wall drawn as a vertical strip with w:fill, nearer walls
+-- taller.
 --
 -- Keys: W/S or Up/Down walk, A/D strafe, Left/Right or Q/E turn,
 --       Shift run, M map, Esc quit. Dragging with the left button turns.
+--       The keypad's 8/2/4/6 work as the arrows.
+-- Pad:  left stick (D-pad up/down) walk and strafe, right stick (D-pad
+--       left/right) turn, RT, LT or the left stick pressed run, Back or Y
+--       map, A or Start the next labyrinth.
 
 local gfx = require "gfx"
 local sys = require "sys"
@@ -97,8 +103,9 @@ local function make_maze(n)
   return g, G
 end
 
--- The open tile farthest (by walking) from the start: the orb's place.
-local function farthest(g, G, sx, sy)
+-- How many tiles each open tile is from (sx, sy), walking: a breadth-first
+-- search. Returns { [y * G + x] = steps }, and the cell farthest away.
+local function distances(g, G, sx, sy)
   local dist = { [sy * G + sx] = 0 }
   local queue, head = { { sx, sy } }, 1
   local best, bx, by = 0, sx, sy
@@ -115,7 +122,7 @@ local function farthest(g, G, sx, sy)
       end
     end
   end
-  return bx, by
+  return dist, bx, by
 end
 
 -- Game state --------------------------------------------------------------
@@ -127,28 +134,39 @@ local dirx, diry              -- looking direction
 local planex, planey          -- the camera plane (field of view)
 local orbx, orby              -- the green orb
 local orb_seen
+local glow                    -- tile -> how strongly the orb lights it
 local level = 1
 local state                   -- "play" or "won"
 local start_time, end_time
-local steps
+local walked                  -- how far the player walked (tiles: metres)
 local show_map = true
 local zbuf = {}               -- each column's wall distance, to hide the orb
 
+-- Mazes grow by two cells a side each level up to this size (level 10):
+-- the map then still fits in its corner, and a new maze is made at once.
+local MAX_CELLS = 25
+
 local function new_game()
-  local n = 5 + 2 * level     -- level 1: 7 x 7 cells, then bigger
+  local n = min(5 + 2 * level, MAX_CELLS)   -- level 1: 7 x 7 cells
   grid, G = make_maze(n)
   seen = {}
   px, py = 1.5, 1.5
   -- Face the open corridor next to the start.
   if grid[1][2] == 0 then dirx, diry = 1, 0 else dirx, diry = 0, 1 end
   planex, planey = -diry * 0.66, dirx * 0.66
-  local ox, oy = farthest(grid, G, 1, 1)
+  local ox, oy = select(2, distances(grid, G, 1, 1))   -- not `local _, ...`: _ is gettext
   orbx, orby = ox + 0.5, oy + 0.5
+  -- The orb's light goes along the passages, not through walls: it
+  -- fades with the walk from the orb, so a green glow means it is near.
+  glow = {}
+  for k, d in pairs((distances(grid, G, ox, oy))) do
+    glow[k] = 1 / (1 + d * d * 0.12)
+  end
   orb_seen = false
   state = "play"
   start_time = gfx.clock()
   end_time = nil
-  steps = 0
+  walked = 0
 end
 
 local function blocked(x, y)
@@ -158,16 +176,30 @@ end
 
 local RADIUS = 0.22
 
+-- Move by (dx, dy), one axis at a time, so the player slides along a wall
+-- instead of sticking to it. A move into a wall stops RADIUS short of it.
 local function try_move(dx, dy)
-  local nx = px + dx
-  local sx = dx > 0 and RADIUS or -RADIUS
-  if dx ~= 0 and not blocked(nx + sx, py - RADIUS) and not blocked(nx + sx, py + RADIUS) then
-    px = nx
+  if dx ~= 0 then
+    local nx = px + dx
+    local ex = nx + (dx > 0 and RADIUS or -RADIUS)     -- the leading edge
+    if not blocked(ex, py - RADIUS) and not blocked(ex, py + RADIUS) then
+      px = nx
+    elseif dx > 0 then
+      px = max(px, floor(ex) - RADIUS - 1e-6)          -- up to the wall's west face
+    else
+      px = min(px, floor(ex) + 1 + RADIUS + 1e-6)      -- up to its east face
+    end
   end
-  local ny = py + dy
-  local sy = dy > 0 and RADIUS or -RADIUS
-  if dy ~= 0 and not blocked(px - RADIUS, ny + sy) and not blocked(px + RADIUS, ny + sy) then
-    py = ny
+  if dy ~= 0 then
+    local ny = py + dy
+    local ey = ny + (dy > 0 and RADIUS or -RADIUS)
+    if not blocked(px - RADIUS, ey) and not blocked(px + RADIUS, ey) then
+      py = ny
+    elseif dy > 0 then
+      py = max(py, floor(ey) - RADIUS - 1e-6)
+    else
+      py = min(py, floor(ey) + 1 + RADIUS + 1e-6)
+    end
   end
 end
 
@@ -179,11 +211,22 @@ end
 
 -- Input -------------------------------------------------------------------
 
-local held = {}               -- scancode -> true while the key is down
+-- Keys by scancode (PC set 1). The arrows come with `extended`, and share
+-- their scancodes with the keypad's 8/2/4/6, so a key is named by its
+-- scancode plus 0x100 when extended. That also keeps out the "fake Shift"
+-- (an extended 0x2A) some keyboards send around the arrows: it is not a
+-- real Shift, so it does not make the player run.
+local function keycode(e)
+  return e.extended and (e.scancode | 0x100) or e.scancode
+end
+
+local held = {}               -- keycode -> true while the key is down
 local SC = {
   esc = 0x01, w = 0x11, a = 0x1E, s = 0x1F, d = 0x20, q = 0x10, e = 0x12,
-  m = 0x32, enter = 0x1C, space = 0x39, lshift = 0x2A, rshift = 0x36,
-  up = 0x48, down = 0x50, left = 0x4B, right = 0x4D,
+  m = 0x32, enter = 0x1C, kpenter = 0x11C, space = 0x39,
+  lshift = 0x2A, rshift = 0x36,
+  up = 0x148, down = 0x150, left = 0x14B, right = 0x14D,
+  kp8 = 0x48, kp2 = 0x50, kp4 = 0x4B, kp6 = 0x4D,
 }
 
 local function down(...)
@@ -193,35 +236,86 @@ local function down(...)
   return false
 end
 
+-- Game pads (gfx 1.8, devkit docs/gamepads.md). Pads are asked, not sent
+-- as events: the game reads the first one once a frame. One can be
+-- plugged in or pulled out at any time, so it is looked for again every
+-- frame, and gfx.pad gives nil for one that has just gone.
+
+local DEAD = 0.15             -- a stick nearer the middle counts as let go
+local focused = true          -- the pad drives the game only while it has focus
+local pad_id, pad_rumble      -- the pad in use, and whether it can rumble
+local pad                     -- its state this frame, or nil: no pad
+local pad_was = {}            -- its buttons last frame, to act once a press
+
+-- A stick's axis without its dead zone, the rest stretched to -1 .. 1, so
+-- a slight push walks slowly and a full one at full speed.
+local function stick(v)
+  if not v or abs(v) < DEAD then return 0 end
+  return (v - (v > 0 and DEAD or -DEAD)) / (1 - DEAD)
+end
+
+local function read_pad()
+  local p = gfx.pads()[1]
+  pad = p and focused and gfx.pad(p.id) or nil
+  pad_id, pad_rumble = p and p.id, p and p.rumble
+  if pad and not p.standard then
+    -- A pad without the standard layout: its hat is the D-pad (gfx.pad
+    -- gives up/down/left/right for any pad), its first button A, its
+    -- first two axes the left stick.
+    pad.a, pad.lx, pad.ly = pad.buttons[1], pad.axes[1], pad.axes[2]
+  end
+end
+
+-- Whether a pad button went down this frame, not only is held.
+local function pad_pressed(name)
+  return pad and pad[name] and not pad_was[name]
+end
+
 local function update(dt)
   if state ~= "play" then return end
-  local speed = (down(SC.lshift, SC.rshift) and 4.2 or 2.5) * dt
-  local rot = 2.4 * dt
-  if down(SC.left, SC.q) then turn(-rot) end
-  if down(SC.right, SC.e) then turn(rot) end
-  local fx, fy = 0, 0
-  if down(SC.up, SC.w) then fx = fx + 1 end
-  if down(SC.down, SC.s) then fx = fx - 1 end
+  local run = down(SC.lshift, SC.rshift)
+  local spin, fx, fy = 0, 0, 0          -- turning, forward, to the right
+  if down(SC.left, SC.kp4, SC.q) then spin = spin - 1 end
+  if down(SC.right, SC.kp6, SC.e) then spin = spin + 1 end
+  if down(SC.up, SC.kp8, SC.w) then fx = fx + 1 end
+  if down(SC.down, SC.kp2, SC.s) then fx = fx - 1 end
   if down(SC.d) then fy = fy + 1 end
   if down(SC.a) then fy = fy - 1 end
-  if fx ~= 0 or fy ~= 0 then
-    if fx ~= 0 and fy ~= 0 then fx, fy = fx * 0.7071, fy * 0.7071 end
+  if pad then
+    if pad.up then fx = fx + 1 end
+    if pad.down then fx = fx - 1 end
+    if pad.left then spin = spin - 1 end
+    if pad.right then spin = spin + 1 end
+    fx = fx - stick(pad.ly)             -- stick up is -, forward
+    fy = fy + stick(pad.lx)
+    spin = spin + stick(pad.rx)
+    if (pad.rt or 0) > 0.5 or (pad.lt or 0) > 0.5 or pad.ls then run = true end
+  end
+  spin = max(-1, min(1, spin))
+  if spin ~= 0 then turn(spin * 2.4 * dt) end
+  local len = sqrt(fx * fx + fy * fy)
+  if len > 0 then
+    -- Never faster than full speed, keys and stick together or diagonally.
+    if len > 1 then fx, fy = fx / len, fy / len end
+    local speed = (run and 4.2 or 2.5) * dt
     -- Strafing goes along the camera plane (to the right of the view).
     local rx, ry = -diry, dirx
     local ox, oy = px, py
     try_move((dirx * fx + rx * fy) * speed, (diry * fx + ry * fy) * speed)
-    steps = steps + sqrt((px - ox) ^ 2 + (py - oy) ^ 2)
+    walked = walked + sqrt((px - ox) ^ 2 + (py - oy) ^ 2)
   end
   local dx, dy = orbx - px, orby - py
   if dx * dx + dy * dy < 0.45 * 0.45 then
     state = "won"
     end_time = gfx.clock()
+    if pad and pad_rumble then gfx.rumble(pad_id, 0.4, 0.8, 250) end
   end
 end
 
 -- Drawing -----------------------------------------------------------------
 
-local function wall_colour(side, mx, my, row, brick, perp, hx, hy)
+-- A wall's colour; `lit` is the orb's light on it, 0 to 1.
+local function wall_colour(side, mx, my, row, brick, perp, lit)
   -- Stone, a little different brick to brick.
   local h = (mx * 73 + my * 151 + row * 31 + brick * 17) % 7
   local tint = 0.88 + h * 0.03
@@ -229,16 +323,14 @@ local function wall_colour(side, mx, my, row, brick, perp, hx, hy)
   if side == 1 then r, g, b = r * 0.72, g * 0.72, b * 0.72 end
   local f = 1 / (1 + perp * perp * 0.045)
   if f < 0.1 then f = 0.1 end
-  -- The orb lights the walls around it.
-  local ox, oy = hx - orbx, hy - orby
-  local glow = 2.2 / (1 + (ox * ox + oy * oy) * 1.6)
-  return rgb(r * f, g * f + 90 * glow * f + 25 * glow, b * f)
+  -- The orb's light tints the stone green, so the bricks still show.
+  local k = 1 - 0.35 * lit
+  return rgb(r * f * k, g * f * (1 + 0.8 * lit) + 20 * lit, b * f * k)
 end
 
 local ROWS = 4                -- brick rows a wall is tall
 
-local function draw_walls(t)
-  local G2 = G
+local function draw_walls()
   for i = 0, NRAYS - 1 do
     local camx = 2 * (i + 0.5) / NRAYS - 1
     local rdx, rdy = dirx + planex * camx, diry + planey * camx
@@ -251,23 +343,26 @@ local function draw_walls(t)
     if rdy < 0 then stepy = -1; sidey = (py - mapy) * ddy
     else stepy = 1; sidey = (mapy + 1 - py) * ddy end
     local side = 0
-    seen[mapy * G2 + mapx] = true
+    seen[mapy * G + mapx] = true
     while true do
       if sidex < sidey then
         sidex = sidex + ddx; mapx = mapx + stepx; side = 0
       else
         sidey = sidey + ddy; mapy = mapy + stepy; side = 1
       end
-      seen[mapy * G2 + mapx] = true
+      seen[mapy * G + mapx] = true
       if grid[mapy][mapx] ~= 0 then break end
     end
     local perp = side == 0 and (sidex - ddx) or (sidey - ddy)
     if perp < 0.0001 then perp = 0.0001 end
     zbuf[i] = perp
 
-    local hx, hy = px + perp * rdx, py + perp * rdy
-    local wallx = side == 0 and hy or hx
-    wallx = wallx - floor(wallx)
+    local wallx = side == 0 and py + perp * rdy or px + perp * rdx
+    wallx = wallx - floor(wallx)      -- where along the wall the ray hit
+    -- The orb's light on this face: that of the open tile in front of it.
+    local fx, fy = mapx, mapy
+    if side == 0 then fx = fx - stepx else fy = fy - stepy end
+    local lit = glow[fy * G + fx] or 0
 
     local lineh = H / perp
     local top = HALF - lineh / 2
@@ -277,7 +372,7 @@ local function draw_walls(t)
     if y1 <= y0 then
       -- too far away to cover a pixel
     elseif lineh < 18 then
-      w:fill(x, y0, COL, y1 - y0, wall_colour(side, mapx, mapy, 0, 0, perp, hx, hy))
+      w:fill(x, y0, COL, y1 - y0, wall_colour(side, mapx, mapy, 0, 0, perp, lit))
     else
       -- Mortar behind, bricks in front of it.
       local f = 1 / (1 + perp * perp * 0.045)
@@ -293,7 +388,7 @@ local function draw_walls(t)
           local ya = max(0, floor(top + row * rowh + gap))
           local yb = min(H, floor(top + (row + 1) * rowh))
           if yb > ya then
-            w:fill(x, ya, COL, yb - ya, wall_colour(side, mapx, mapy, row, brick, perp, hx, hy))
+            w:fill(x, ya, COL, yb - ya, wall_colour(side, mapx, mapy, row, brick, perp, lit))
           end
         end
       end
@@ -386,7 +481,7 @@ local function draw()
     w:fill(0, ya, W, yb - ya, ceil_bands[i])
     w:fill(0, H - yb, W, yb - ya, floor_bands[i])
   end
-  draw_walls(t)
+  draw_walls()
   draw_orb(t)
   if show_map then draw_map() end
 
@@ -399,7 +494,11 @@ local function draw()
     if now < 6000 then
       centred(H - 64, _("Find the green orb!"), 0x60FF80, 2)
     end
-    centred(H - 18, _("W/S walk  A/D strafe  Q/E turn  Shift run  M map  Esc quit"), 0xB0B8C8, 1)
+    if pad then
+      centred(H - 18, _("Left stick walk  Right stick turn  RT run  Back map"), 0xB0B8C8, 1)
+    else
+      centred(H - 18, _("W/S walk  A/D strafe  Q/E turn  Shift run  M map  Esc quit"), 0xB0B8C8, 1)
+    end
   else
     local bw, bh2 = 440, 150
     local bx, by = (W - bw) // 2, (H - bh2) // 2
@@ -407,14 +506,19 @@ local function draw()
     w:fill(bx, by, bw, bh2, 0x0C1A10)
     centred(by + 16, _("You found the green orb!"), 0x60FF80, 2)
     centred(by + 50, string.format(_("Time: %s"), clock_text(now)), 0xFFFFFF, 2)
-    local metres = floor(steps + 0.5)
-    centred(by + 76, ngettext("Walked %d step", "Walked %d steps", metres):format(metres), 0xFFFFFF, 2)
-    centred(by + 116, _("Enter: next labyrinth   Esc: quit"), 0xB0D8B8, 1)
+    local metres = floor(walked + 0.5)
+    centred(by + 76, ngettext("Walked %d metre", "Walked %d metres", metres):format(metres), 0xFFFFFF, 2)
+    centred(by + 116, pad and _("A: next labyrinth") or _("Enter or Space: next labyrinth   Esc: quit"), 0xB0D8B8, 1)
   end
   w:show()
 end
 
 -- Main loop ---------------------------------------------------------------
+
+local function next_level()
+  level = level + 1
+  new_game()
+end
 
 new_game()
 local running = true
@@ -427,19 +531,20 @@ while running do
   if e.type == "close" then
     running = false
   elseif e.type == "key" then
-    held[e.scancode] = e.pressed or nil
+    local k = keycode(e)
+    held[k] = e.pressed or nil
     if e.pressed then
-      if e.scancode == SC.esc then
+      if k == SC.esc then
         running = false
-      elseif e.scancode == SC.m then
+      elseif k == SC.m then
         show_map = not show_map
-      elseif state == "won" and (e.scancode == SC.enter or e.scancode == SC.space) then
-        level = level + 1
-        new_game()
+      elseif state == "won" and (k == SC.enter or k == SC.kpenter or k == SC.space) then
+        next_level()
       end
     end
-  elseif e.type == "focus" and not e.focused then
-    held = {}                 -- keys let go elsewhere never come back up
+  elseif e.type == "focus" then
+    focused = e.focused
+    if not focused then held = {} end   -- keys let go elsewhere never come back up
   elseif e.type == "mouse" then
     if e.kind == "press" and e.left then
       w:focus()
@@ -456,6 +561,10 @@ while running do
   if running and now >= next_frame then
     local dt = min(0.1, (now - last) / 1000)
     last = now
+    read_pad()
+    if pad_pressed("back") or pad_pressed("y") then show_map = not show_map end
+    if state == "won" and (pad_pressed("a") or pad_pressed("start")) then next_level() end
+    pad_was = pad or {}
     update(dt)
     draw()
     next_frame = next_frame + FRAME
