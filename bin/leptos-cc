@@ -7,7 +7,11 @@
 #   leptos-cc -c util.c                        an object file only
 #
 # Arguments are gcc's: -c, -o, -O, -g, -W..., -D, -I, -std=..., .c/.o/.a
-# files, -l and -L. Every LeptOS library is linked "as needed", so the
+# files, -l and -L, and what build systems add: -MD/-MT/-MF (dependency
+# files), -Wl,... and -rdynamic (to the linker), a library's .so by path,
+# -E and -S (preprocess, assemble only). pkg-config's .pc files are in
+# lib/pkgconfig, and cmake/leptos.cmake is a CMake toolchain file
+# (docs/libraries.md). Every LeptOS library is linked "as needed", so the
 # program records only those it uses; -lgfx and the like are accepted but
 # not needed. -lm, -lpthread, -ldl and -lrt are ignored: libc.so has them;
 # so is -lSDL2main. SDL 2's headers are searched too ("SDL.h", as
@@ -21,6 +25,9 @@ set -e
 
 DK=${LEPTOS_DEVKIT:-$(cd "$(dirname "$0")/.." && pwd)}
 CC=${CC:-gcc}
+# Build systems may set CC to this script (CMake does, while it tries the
+# compiler): the compiler under it is then gcc.
+case ${CC##*/} in leptos-cc*) CC=gcc ;; esac
 LD=${LD:-ld}
 
 GCC_INC=$($CC -print-file-name=include)
@@ -34,7 +41,7 @@ CFLAGS="-std=gnu11 -m64 -fno-pic -fno-pie -fno-stack-protector -fno-asynchronous
  -isystem $DK/include/leptos -isystem $DK/include -isystem $GCC_INC -isystem $DK/include/SDL2"
 LDFLAGS="-nostdlib -z max-page-size=0x1000 -z separate-code -z now -z relro --hash-style=sysv \
  -Ttext-segment=0x400000 -dynamic-linker /lib/ld.so --gc-sections -u main"
-SYSLIBS="avdevice avfilter avformat avcodec swscale swresample avutil dav1d SDL2 GLU GL curl freetype png tcc ffi monocypher image webpdemux webpmux webp sharpyuv audiodec vorbisfile vorbisenc vorbis ogg tls jpeg z cjson lua gfx intl c"
+SYSLIBS="avdevice avfilter avformat avcodec swscale swresample avutil dav1d SDL2 GLU GL curl freetype png tcc ffi monocypher mgf game image webpdemux webpmux webp sharpyuv audiodec vorbisfile vorbisenc vorbis ogg tls jpeg z cjson lua gfx intl c"
 
 usage() {
     echo "usage: leptos-cc [gcc options] [-c] [-o out] file.c... [-lname...]" >&2
@@ -43,7 +50,9 @@ usage() {
 
 out=
 compile_only=0
+stop=-c
 cflags=
+ldflags=
 sources=
 objects=
 libs=
@@ -54,12 +63,25 @@ while [ $# -gt 0 ]; do
         -o) [ $# -ge 2 ] || usage; out=$2; shift ;;
         -o*) out=${1#-o} ;;
         -c) compile_only=1 ;;
+        -E|-S) compile_only=1 stop=$1 ;;
+        -MT|-MF|-MQ|-I|-D|-U|-include|-imacros|-isystem|-iquote|-idirafter|-x)
+            [ $# -ge 2 ] || usage; cflags="$cflags $1 $2"; shift ;;
+        -L) [ $# -ge 2 ] || usage; libs="$libs -L$2"; shift ;;
+        -l) [ $# -ge 2 ] || usage; libs="$libs -l$2"; shift ;;
+        -Wl,*) ldflags="$ldflags $(echo "${1#-Wl,}" | tr , ' ')" ;;
+        -Xlinker) [ $# -ge 2 ] || usage; ldflags="$ldflags $2"; shift ;;
+        -rdynamic) ldflags="$ldflags --export-dynamic" ;;
+        -pthread) ;;                    # threads are in libc.so
+        -shared) echo "leptos-cc: no shared libraries of your own yet: link the objects into the program" >&2; exit 2 ;;
         -lm|-lpthread|-ldl|-lrt) ;;     # all in libc.so: nothing to add
         -lSDL2main) ;;                  # SDL 2 needs no main of its own here
         -l*|-L*) libs="$libs $1" ;;
         *.c) sources="$sources $1" ;;
-        *.o|*.a) objects="$objects $1" ;;
+        *.o|*.a|*.obj) objects="$objects $1" ;;
+        *.so|*.so.*) libs="$libs $1" ;;
         -h|--help) usage ;;
+        --version|-dumpversion|-dumpfullversion) exec $CC "$1" ;;   # the compiler's own
+        -dumpmachine) echo x86_64-leptos; exit 0 ;;
         -*) cflags="$cflags $1" ;;
         *) echo "leptos-cc: what is '$1'? (a .c, .o or .a file, or an option)" >&2; exit 2 ;;
     esac
@@ -71,10 +93,13 @@ if [ $compile_only = 1 ]; then
     if [ -n "$out" ]; then
         set -- $sources
         [ $# -eq 1 ] || { echo "leptos-cc: -c -o takes one source file" >&2; exit 2; }
-        $CC $CFLAGS $cflags -c "$1" -o "$out"
+        $CC $CFLAGS $cflags $stop "$1" -o "$out"
+    elif [ "$stop" = -E ]; then
+        for s in $sources; do $CC $CFLAGS $cflags -E "$s"; done
     else
+        [ "$stop" = -S ] && ext=s || ext=o
         for s in $sources; do
-            $CC $CFLAGS $cflags -c "$s" -o "$(basename "${s%.c}").o"
+            $CC $CFLAGS $cflags $stop "$s" -o "$(basename "${s%.c}").$ext"
         done
     fi
     exit 0
@@ -94,5 +119,5 @@ done
 lflags=
 for l in $SYSLIBS; do lflags="$lflags -l$l"; done
 # shellcheck disable=SC2086
-$LD $LDFLAGS -o "$out" "$DK/lib/crt1.o" $objects -L"$DK/lib" $libs \
+$LD $LDFLAGS $ldflags -o "$out" "$DK/lib/crt1.o" $objects -L"$DK/lib" $libs \
     --as-needed $lflags --no-as-needed "$LIBGCC"

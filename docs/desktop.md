@@ -26,6 +26,13 @@ everywhere. Each app's own keys are in its page (below).
   - minimise.
 
   Drag a window by its title bar. A dialog has only the close button.
+- **Notifications** pop up in the bottom-right corner, above every
+  window, for a few seconds: an achievement, a program's news. A click
+  puts one away; the pointer resting on it holds it. They never take the
+  keyboard from what you are typing in, and none shows while the screen
+  is locked. Programs send them with `gfx_notify` (`gfx_api.md`), scripts
+  with the `notify` command; `notifyd`, started with the session, shows
+  them.
 
 ## Keys that work everywhere
 
@@ -36,6 +43,8 @@ everywhere. Each app's own keys are in its page (below).
 | Super+Down | minimise the active window |
 | Super+D | show the desktop (all windows away); again: bring them back |
 | Super+E | open Files |
+| Super+I | open Settings (`settings.md`) |
+| Super+G | the game being played: a panel over it (time this session, achievements); with no game, the couch view (`games.md`) |
 | Super+L | lock the screen (`screen_lock.md`) |
 | PrtSc | a screenshot of the screen to `~/Pictures` (`screenshots.md`) |
 | Alt+PrtSc | ... of the active window |
@@ -57,13 +66,23 @@ password prompt is up, none of them works.
 
 The right-click menu:
 - **New desktop file** — make a launcher (`deskedit`).
-- **Application Manager** — the installed apps, install and remove packs.
-- **Display** — the resolution and the idle lock (`display.md`).
-- **Appearance** — colours, theme, fonts, language (`theme_format.md`,
-  `language.md`).
+- **Settings** — every settings panel in one window: Appearance,
+  Display, Keyboard and Mouse, Game Controllers, Sound, Apps (the App Manager), System
+  Update, and Network, Date and Time, Users and Disks as they come
+  (`settings.md`).
 - **Lock** — the lock screen.
 - **Logout** — after asking. The login sound plays backwards.
 - **Restart**, **Shutdown** — after asking.
+
+## Sticks and discs
+
+A USB stick, memory card or disc is mounted when it comes, at
+`/mnt/<label>`, and the desktop asks whether to open it in Files. To take
+it out safely, right-click its folder in `/mnt` (or the empty space
+inside it) in Files and choose **Eject**, or use the Disks panel's
+**Eject**. No password is asked: the user at the screen may eject. A
+disc's tray opens. Files still open on it keep it in: close them first.
+See `usb.md`, `fat.md` and `cdrom.md`.
 
 ## The apps and their pages
 
@@ -72,7 +91,7 @@ The right-click menu:
 | Files, Trash | `file_types.md` (Open With), `commands.md` (the shell's file tools) |
 | Terminal, the shell | `shell.md`, `commands.md`. Shift+PgUp/PgDn scroll back |
 | Text Editor (`edit`) | `edit.md` |
-| Markdown Editor (`mdedit`) | its window: a C app on libgfx (`gfx_api.md`) |
+| Markdown Editor (`mdedit`) | its window: a C app on MGF (`mgf.md`) |
 | Image Viewer | `imageview.md` |
 | Archives | `archives.md` |
 | Jukebox, radio | `jukebox.md` |
@@ -81,6 +100,7 @@ The right-click menu:
 | Links, NetSurf | `links.md`, `netsurf.md` |
 | LeptOS GP | `leptgp.md` |
 | Monitor | `README.md` (system monitor) |
-| Display, Input, Appearance settings | `display.md`, `input.md`, `language.md`, `theme_format.md` |
+| Settings: Display, Input, Appearance | `settings.md`, `display.md`, `input.md`, `language.md`, `theme_format.md` |
 | System Update | `patching.md` |
 | Install LeptOS | `install.md` |
+| Settings: Disks; sticks and discs | `settings.md`, `usb.md`, `fat.md`, `cdrom.md` |

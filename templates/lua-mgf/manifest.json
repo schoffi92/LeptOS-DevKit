@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "name": "myapp",
+  "version": "1.0",
+  "type": "lua-app",
+  "entry": { "script": "share/myapp/main.lua", "args": [] },
+  "lua": { "version": "5.5", "modules": { "mgf": "1.0", "sys": "1.2" } },
+  "title": "My App",
+  "description": "A notepad in Lua on MGF, LeptOS's widgets: made from the devkit's lua-mgf template.",
+  "company": "",
+  "files": [
+    { "path": "share/myapp/main.lua", "mode": "0644", "uid": 0, "gid": 0 }
+  ],
+  "permissions": [],
+  "needs": []
+}

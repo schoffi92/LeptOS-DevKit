@@ -49,7 +49,11 @@ at all is shown as one column, top to bottom.
 | `QComboBox` | a drop-down list | the chosen item's text | its items, `currentIndex` |
 | `QComboBox` + `leptos=themes` | the installed themes (`/usr/share/theme`), by name, sorted | the chosen theme's codename (`retro`); the values file may give a codename or a name | — (no items needed: formdlg fills them; with no theme readable, the one item is Light) |
 | `QFontComboBox` | a font button; opens the font dialog | the font file's path | dynamic `filter`: the fonts the dialog offers (`.ttf` = TrueType only, no `.rfn`/`.rfn2` bitmap fonts) |
-| `QSlider` (horizontal) | a track with its number | the number | `minimum`, `maximum`, `singleStep`, `value`, dynamic `color` (the track's `rrggbb`) |
+| `QSlider` | a track with its number | the number | `minimum`, `maximum`, `singleStep`, `value`, `orientation`, dynamic `color` (the track's `rrggbb`) |
+| `QRadioButton` | a radio button: of those in one layout, one is on | `1` / `0` | `text`, `checked` |
+| `QPlainTextEdit`, `QTextEdit` | text of many lines | the text (in a values file, newlines as `\n`, a backslash as `\\`) | `plainText`, `minimumSize` (height = lines shown) |
+| `QProgressBar` | a bar with its percentage | the number (not saved) | `minimum`, `maximum`, `value` |
+| `QTabWidget` | tabs, each page with its own layout | — | each page's `title`, `currentIndex` |
 | `QListWidget` | a list box (scrolls) | the chosen item's text | its items, `currentRow`, `minimumSize` (height = rows shown) |
 | `QListWidget` + dynamic `dir` | the files of that folder | the file's full path | `dir`, dynamic `filter` (`.rfn,.ttf`), `currentRow` |
 | `QFrame` + `leptos=palette` | colour swatches; a click (or the arrows) sets the target | — (not saved or returned) | dynamic `target`, `colors`, `columns` |
@@ -65,9 +69,9 @@ Layouts: `QFormLayout`, `QGridLayout` (with row/column spans), `QVBoxLayout`,
 `QHBoxLayout`; spacers are allowed. `<tabstops>` (Designer: **Edit ▸ Edit Tab
 Order**) sets the focus order; otherwise it is the order in the file.
 
-Anything else — `QTextEdit`, `QTabWidget`, a vertical `QSlider`, custom
-widgets — is an error that names the class and the line, rather than a
-silently missing field.
+Anything else — a `QTreeWidget`, a `QCalendarWidget`, custom widgets — is
+an error that names the class and the line, rather than a silently
+missing field.
 
 ### Forms with several actions
 
@@ -198,39 +202,50 @@ if (gfx_form("/apps/myapp/share/myapp/settings.ui", values_path, out, sizeof out
 **From a shell**: `formdlg <form.ui> <resultfile> [valuesfile]` (exit code 0 OK,
 1 Cancel, 2 bad form).
 
+**Live, in a program's own window** (MGF, `mgf.h`): the same form built as
+MGF widgets, with the program's handlers connected by name, Qt's way:
+
+```c
+static void on_save_clicked(MgfWidget *w, void *data) { ... }
+static const MgfUiHandler handlers[] = { { "on_save_clicked", on_save_clicked }, { NULL, NULL } };
+
+MgfUi *ui = mgf_ui_load(window, "/apps/myapp/share/myapp/main.ui");
+mgf_ui_connect(ui, handlers, NULL);         /* on_<objectName>_<signal> */
+mgf_ui_load_values(ui, settings_path);
+char size[16];
+mgf_ui_get(ui, "size", size, sizeof size);  /* the same text as formdlg's result */
+```
+
+`mgf_ui_dialog(owner, ui, flags, &form)` makes a dialog of it (OK and
+Cancel from the button box; `mgf_dialog_run` returns 1 or 0), which is what
+`formdlg` itself is. Each widget is named after its `objectName`
+(`mgf_ui_widget`). A slot connected in Designer's signal/slot editor to the
+form calls the handler of the slot's name; `accept()` and `reject()` end
+the dialog.
+
 ## Looks
 
 The dialog follows the user's theme (Appearance → Theme, saved as `theme=`
-in `~/.config/appearance`): `load_theme()` opens that theme's file from
-`/usr/share/theme` (see [theme_format.md](theme_format.md)) and takes every
-colour from it. A theme whose `outline` metric is 2 or more is drawn
-*outlined*, with thick outlines, hard shadows (the `shadow` metric), coloured
-caps on choice and font fields, and upper-case button labels if `uppercase`
-says so. Light and Dark draw it flat, in grey and blue. **Retro** is outlined,
-like the design in `docs/design/retro_computer_pop_up_window`:
-- cream paper with 2-pixel black outlines;
-- buttons in flat teal (OK and default buttons) or yellow (Cancel and the
-  others), with upper-case labels and a hard black shadow;
-- the selected list row in yellow, a teal scroll track and an orange slider
-  knob;
-- group titles on yellow tabs.
-
-The focused field gets a teal ring inside its outline. The other system
-dialogs -- message box, input box, file dialog, properties, run-as -- share
-the look through `src/user/lib/uitheme.c` (`ui_theme_load`, `ui_button`,
-`ui_field`, ...). The window's title bar is drawn by the
-display server; see [retro_theme.md](retro_theme.md).
+in `~/.config/appearance`; see [theme_format.md](theme_format.md)): its
+widgets are MGF's, which take every colour and metric from the theme
+through `src/user/lib/uitheme.c`, as the other system dialogs (message box,
+input box, file dialog, properties, run-as) do. A theme whose `outline`
+metric is 2 or more is drawn *outlined*: thick outlines, hard shadows, and
+upper-case button labels if `uppercase` says so. Light and Dark draw it
+flat. It follows a theme change while it is open. The window's title bar
+is drawn by the display server; see [retro_theme.md](retro_theme.md).
 
 ## Keys
 
-Tab / Shift-Tab and Up / Down move between fields and buttons. Text fields
-edit with the usual keys. Left / Right (or − / +) change a number or a choice;
-digits type a number (Backspace removes one), kept in range when you move on.
-Backspace or Delete on a font field resets it to the default font (value "").
-Space toggles a checkbox, opens a choice's list, or opens a colour or font
-field's dialog. Enter opens the dialog of a colour, font or file field, presses
-a focused button, and otherwise presses the default button (a `QPushButton`
-with `default`), or OK. Esc is Cancel.
+Tab / Shift-Tab move between fields and buttons, in the form's order;
+Alt and a label's underlined letter (`&Name` in Designer) go to its field.
+Text fields edit with the usual keys. Up / Down step a number; digits type
+one, kept in range when you move on. Backspace or Delete on a font field
+resets it to the default font (value ""). Space toggles a checkbox or opens
+a choice's list. Enter or Space opens the dialog of a colour or font field
+(a file field has its "..." button); Enter elsewhere presses a focused
+button, and otherwise the default button (a `QPushButton` with `default`),
+or OK, also from a text field or a list. Esc is Cancel.
 
 In a list, Up / Down, Page Up / Page Down, Home / End move the selection (Tab
 leaves it). In a palette the four arrows move between swatches, each one
@@ -290,7 +305,8 @@ field, so it goes only one level deep.
 |---|---|
 | `src/user/lib/xml.c` | the XML parser (no C library; also built into mkpack) |
 | `src/user/lib/uiform.c` | `.ui` → form model: fields + layout tree, with the checks above |
-| `src/user/apps/formdlg/formdlg.c` | the dialog: layout, drawing, keys, values file (a POSIX app, for TrueType previews) |
+| `src/user/lib/mgf/mgf_ui.c` | the form as MGF widgets: layout, LeptOS's own fields (colour, font, palette, preview, image, live labels, search), values and values files, handlers by name, the dialog |
+| `src/user/apps/formdlg/formdlg.c` | the dialog program: `mgf_ui_dialog`, the result file |
 | `src/forms/*.ui` | the system forms: colour, font, font style, appearance |
 | `src/user/apps/fontbake/fontbake.c` | TrueType → RFN2, for `gfx_pick_font` |
 | `src/user/lib/gfx.c` | `gfx_form`, `gfx_form_get`, and the colour / font / font-style helpers |

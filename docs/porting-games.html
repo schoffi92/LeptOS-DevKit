@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Making and porting games</title>
+<style>
+body { font: 16px/1.5 system-ui, sans-serif; max-width: 52em; margin: 2em auto; padding: 0 1em;
+       color: #1d2330; background: #fbfbf8; }
+h1, h2, h3 { line-height: 1.2; margin-top: 1.6em; }
+h1 { border-bottom: 2px solid #d8a43a; padding-bottom: .2em; }
+code { font: 14px/1.4 ui-monospace, monospace; background: #eef0f3; padding: 0 .25em; border-radius: 3px; }
+pre { background: #1e2430; color: #e8eaee; padding: .8em 1em; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; color: inherit; padding: 0; }
+table { border-collapse: collapse; margin: 1em 0; }
+th, td { border: 1px solid #cfd4dc; padding: .3em .6em; text-align: left; vertical-align: top; }
+th { background: #eef0f3; }
+blockquote { border-left: 4px solid #cfd4dc; margin-left: 0; padding-left: 1em; color: #4a5160; }
+a { color: #2a5d9b; }
+nav { font-size: 14px; color: #6a7180; }
+</style>
+</head>
+<body>
+<nav><a href="../README.html">LeptOS devkit</a></nav>
+<h1 id="making-and-porting-games">Making and porting games</h1>
+<p>What LeptOS gives a game, and how to use it from C or Lua: a window, the keyboard and game pads, sound, then the gaming layer: the time played, achievements, stats and saves. The player's side (the Games app, the couch view) is in <a href="games.html">games.md</a>.</p>
+<table><thead><tr><th>For</th><th>In C</th><th>In Lua</th></tr></thead><tbody><tr><td>a window, drawing, keys</td><td>SDL 2 (<a href="sdl2.html">sdl2.md</a>) or libgfx (<a href="gfx_api.html">gfx_api.md</a>)</td><td><code>gfx</code> (<a href="lua_api.html">lua_api.md</a>)</td></tr><tr><td>3D</td><td>OpenGL 1.1 in an SDL window (<a href="opengl.html">opengl.md</a>)</td><td>none</td></tr><tr><td>game pads</td><td>SDL's game controllers, or libgfx's pads (<a href="gamepads.html">gamepads.md</a>)</td><td><code>gfx.pads</code>, <code>gfx.pad</code>, <code>gfx.rumble</code></td></tr><tr><td>sound</td><td>SDL audio, or libgfx's (<a href="gfx_api.html">sound</a>)</td><td><code>audio</code></td></tr><tr><td>achievements, stats, saves</td><td>libgame, <code>&lt;lgame.h&gt;</code> (below)</td><td><code>require &quot;game&quot;</code></td></tr><tr><td>a message on the screen</td><td><code>gfx_notify</code> (<a href="gfx_api.html">gfx_api.md</a>)</td><td><code>gfx.notify</code></td></tr></tbody></table>
+<h2 id="start-from-a-template">Start from a template</h2>
+<p>The devkit has a game to start from in each language: catch the falling stars, with keys or a pad, with three achievements, a best score and a save file.</p>
+<pre><code>bin/lapp-new c-game stars &quot;Star Catcher&quot;      # C: SDL 2 and libgame
+bin/lapp-new lua-game stars2 &quot;Star Catcher&quot;   # Lua: gfx and require &quot;game&quot;</code></pre>
+<p><code>make lapp</code> makes the pack; on LeptOS, <code>pkg install stars.lapp</code>, then play it from the desktop or the Games app.</p>
+<h2 id="a-game-in-its-pack">A game in its pack</h2>
+<p>A pack becomes a game with one line in its manifest (<a href="manifest.html">manifest.md</a>):</p>
+<pre><code>&quot;game&quot;: true,
+&quot;achievements&quot;: &quot;share/stars/achievements.json&quot;,</code></pre>
+<ul><li><code>game</code>: the Games app lists it, and <code>applaunch</code> records each time it is played and for how long, by itself: the game does nothing for it.</li><li><code>achievements</code>: where in the pack its achievements are declared (below).</li></ul>
+<p>When <code>applaunch</code> starts an app, it tells it which one it is in its environment: <code>LEPT_APP</code> (the pack's name) and <code>LEPT_APP_DIR</code> (where the pack is mounted, as <code>/apps/stars</code>). A game finds its data files under <code>LEPT_APP_DIR</code>, and libgame finds the game from <code>LEPT_APP</code>.</p>
+<h2 id="achievements">Achievements</h2>
+<p>Declared in a JSON file in the pack:</p>
+<pre><code>{
+  &quot;achievements&quot;: [
+    { &quot;id&quot;: &quot;first_win&quot;, &quot;icon&quot;: &quot;share/stars/badges/first_win.png&quot;,
+      &quot;title&quot;: &quot;First win&quot;, &quot;title[de]&quot;: &quot;Erster Sieg&quot;,
+      &quot;description&quot;: &quot;Win a game.&quot;, &quot;description[de]&quot;: &quot;Gewinne ein Spiel.&quot; },
+    { &quot;id&quot;: &quot;hundred&quot;, &quot;title&quot;: &quot;Stargazer&quot;, &quot;description&quot;: &quot;Catch a hundred stars.&quot;,
+      &quot;goal&quot;: 100 },
+    { &quot;id&quot;: &quot;secret&quot;, &quot;title&quot;: &quot;Found it&quot;, &quot;description&quot;: &quot;Look behind the waterfall.&quot;,
+      &quot;hidden&quot;: true }
+  ]
+}</code></pre>
+<table><thead><tr><th>Field</th><th></th></tr></thead><tbody><tr><td><code>id</code></td><td>what the game calls it by: letters, digits, <code>_</code>, <code>.</code>, <code>-</code>, at most 63. Never change one once it is out: players' records keep it</td></tr><tr><td><code>title</code>, <code>description</code></td><td>what the player sees; <code>title[xx]</code>, <code>description[xx]</code> in the language <code>xx</code> (<code>hu</code>, <code>de</code>, <code>fr</code>, ...), else the plain ones</td></tr><tr><td><code>icon</code></td><td>a picture in the pack (PNG; 64 x 64 looks best): on the toast and in the Games app. Optional</td></tr><tr><td><code>goal</code></td><td>an achievement with progress: the game reports how far it is (<code>lgame_progress</code>), it unlocks at the goal, and the Games app shows the bar</td></tr><tr><td><code>hidden</code></td><td>the Games app keeps its description secret until it is unlocked</td></tr></tbody></table>
+<p>When one is unlocked, the player sees a toast at the bottom right of the screen (the notification service, <code>notifyd</code>): the game's title, "Achievement unlocked", the achievement and its icon. It happens once: a second unlock of the same one does nothing.</p>
+<h2 id="libgame-c">libgame (C)</h2>
+<p><code>#include &lt;lgame.h&gt;</code>; <code>leptos-cc</code> links libgame by itself (<code>-lgame</code> is accepted; pkg-config: <code>leptos-game</code>).</p>
+<pre><code>#include &lt;lgame.h&gt;
+
+int achievements = lgame_init(NULL) == 0;   /* which game: LEPT_APP */
+...
+if (achievements) {
+    lgame_unlock(&quot;first_win&quot;);
+    lgame_progress(&quot;hundred&quot;, (int)lgame_stat_add(&quot;stars&quot;, 1));
+    if (lgame_stat_max(&quot;best&quot;, score))
+        show_new_best();
+}</code></pre>
+<table><thead><tr><th>Function</th><th></th></tr></thead><tbody><tr><td><code>lgame_init(name)</code></td><td>which game, by the pack's name; <code>NULL</code>: <code>LEPT_APP</code>. 0, or -1 when there is no such pack (the game was run by hand): then play on without achievements</td></tr><tr><td><code>lgame_unlock(id)</code></td><td>1 if unlocked now (the toast shows), 0 if it already was, -1 if there is no such id</td></tr><tr><td><code>lgame_progress(id, n)</code></td><td>how far towards the goal (kept if more than before); unlocks at the goal. Same results</td></tr><tr><td><code>lgame_unlocked(id)</code></td><td>1, 0, or -1</td></tr><tr><td><code>lgame_reset(id)</code></td><td>back to locked (all of them for <code>NULL</code>): for testing, or a "reset" button</td></tr><tr><td><code>lgame_stat(name)</code></td><td>a stat: a named number kept between runs (64 bits; never set: 0)</td></tr><tr><td><code>lgame_stat_set</code>, <code>lgame_stat_add</code></td><td>set one; add to one (returns the new value)</td></tr><tr><td><code>lgame_stat_max</code>, <code>lgame_stat_min</code></td><td>keep the larger (a score) or the smaller (a time): 1 if it is a new best</td></tr><tr><td><code>lgame_save_dir()</code>, <code>lgame_save_path(file)</code></td><td>the player's folder for this game's saves, made if missing, and a file in it</td></tr></tbody></table>
+<p>The rest of <code>&lt;lgame.h&gt;</code> reads any game's record (<code>lgame_open</code>, <code>lgame_get</code>, <code>lgame_time_played</code>, ...): it is what the Games app uses.</p>
+<p>Every change is written at once (to a new file renamed over the old): a game that crashes keeps what it got. A stat that changes every frame is better added up and written at the end of a level.</p>
+<h2 id="lua">Lua</h2>
+<p><code>require &quot;game&quot;</code>, the same calls: <code>game.init</code>, <code>game.unlock</code>, <code>game.progress</code>, <code>game.add_stat</code>, <code>game.max_stat</code>, <code>game.save_path</code>, ... (<a href="lua_api.html">lua_api.md</a>). Ask for it in the manifest's <code>lua</code> block (<code>&quot;game&quot;: &quot;1.0&quot;</code>), and load it with <code>pcall</code> to run without it too:</p>
+<pre><code>local game
+do
+  local ok, g = pcall(require, &quot;game&quot;)
+  if ok and g.init() then game = g end
+end
+...
+if game then game.unlock(&quot;first_win&quot;) end</code></pre>
+<h2 id="where-it-is-kept">Where it is kept</h2>
+<p>The player's own record, in their home:</p>
+<table><thead><tr><th>Path</th><th></th></tr></thead><tbody><tr><td><code>~/.local/share/games/&lt;name&gt;/achievements</code></td><td><code>id unlocked progress</code> lines: the time unlocked (Unix time) or 0</td></tr><tr><td><code>~/.local/share/games/&lt;name&gt;/stats</code></td><td><code>name value</code> lines</td></tr><tr><td><code>~/.local/share/games/&lt;name&gt;/sessions</code></td><td><code>start end</code> lines, one each time it was played (<code>applaunch</code>)</td></tr><tr><td><code>~/.local/share/games/&lt;name&gt;/running</code></td><td><code>start pid</code> while it runs</td></tr><tr><td><code>~/.local/share/games/&lt;name&gt;/save/</code></td><td>the game's own files (<code>lgame_save_dir</code>)</td></tr></tbody></table>
+<h2 id="porting-a-game">Porting a game</h2>
+<p>A game written for SDL 2 usually builds as it is:</p>
+<ol><li>Build it with <code>leptos-cc</code>, or CMake with the devkit's toolchain file (<a href="libraries.html">libraries.md</a>). Its libraries: SDL 2, zlib, libpng, FreeType, OpenGL 1.1 and the rest of <code>/lib</code> are there.</li><li>Put its data in the pack (<code>share/&lt;name&gt;/...</code>) and point the game at <code>$LEPT_APP_DIR/share/&lt;name&gt;</code>: an argument in the manifest's <code>entry</code> (<code>&quot;args&quot;: [&quot;-data&quot;, &quot;${pack}/share/&lt;name&gt;&quot;]</code>) or <code>getenv</code>.</li><li>The pack is read-only: saves and settings go in the player's home, in <code>lgame_save_dir()</code> (or <code>~/.config/&lt;name&gt;</code> for settings).</li><li>Mark it a game (<code>&quot;game&quot;: true</code>) and add achievements: where the game already has the moment (a level won, a boss killed), call <code>lgame_unlock</code>.</li></ol>
+<h3 id="achievements-without-changing-the-game">Achievements without changing the game</h3>
+<p>A game whose sources should stay as they are can still have achievements: the glue that runs it watches its state. LeptOS's Doom does this: the engine (doomgeneric) is not changed; <code>src/user/apps/doom/achieve.c</code> looks at the engine's globals once a frame, from the platform code the engine calls (<code>DG_DrawFrame</code>), and reports what changed:</p>
+<pre><code>void achieve_tick(void)                 /* once a frame */
+{
+    if (last_state == GS_LEVEL &amp;&amp; gamestate == GS_INTERMISSION)
+        level_finished();               /* lgame_unlock(...) */
+    if (players[consoleplayer].killcount &gt; last_kills)
+        lgame_stat_add(&quot;kills&quot;, ...);
+    last_state = gamestate;
+    ...
+}</code></pre>
+<p>Count only real play: not the attract mode's demos (Doom's <code>demoplayback</code>), and not with cheats on.</p>
+<h2 id="testing">Testing</h2>
+<ul><li>Run outside its pack (by hand, from a build folder), <code>lgame_init</code> fails and the game plays without achievements. To test them by hand, name the pack: <code>env LEPT_APP=stars LEPT_APP_DIR=/apps/stars ./stars</code>.</li><li><code>lgame_reset(NULL)</code> (or deleting <code>~/.local/share/games/&lt;name&gt;</code>) starts over.</li><li>A Lua game runs in the simulator (<code>make run</code>), toasts and all.</li><li><code>notify &quot;title&quot; &quot;text&quot;</code> shows a toast from a shell, to see one.</li></ul>
+</body>
+</html>

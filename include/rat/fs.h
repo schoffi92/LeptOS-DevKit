@@ -63,9 +63,12 @@ enum fs_op {
                          shorter size that is not 0); ext2 does both. */
     FS_STATFS   = 8,  /* -> file = total blocks, size = free blocks, avail =
                          free blocks a non-root user may take, block_size,
-                         files / files_free = inodes; the client sends it to
-                         the server that owns a path or a handle, which the
-                         server does not look at */
+                         files / files_free = inodes, name = "<kind>
+                         <device>" when the volume is on a block device
+                         ("ext2 part2", "ratfs disk1"; empty for /dev,
+                         /proc, a pack); the client sends it to the server
+                         that owns a path or a handle, which the server does
+                         not look at */
     FS_CHECK    = 9,  /* consistency check -> file = blocks marked used,
                          size = blocks something points to; status RAT_EIO if
                          they differ, or if an inode is not in exactly one
@@ -78,7 +81,9 @@ enum fs_op {
     FS_CHOWN    = 15, /* path, uid, gid (FS_KEEP: unchanged): root; the owner
                          may only change the group, to its own */
     FS_GRANT    = 16, /* handle, offset = pid: give that process a copy of
-                         the handle, with the same number and rights */
+                         the handle, with the same number and rights. Only
+                         to the caller's own child (sys_parent): RAT_EPERM
+                         otherwise */
     FS_RENAME   = 17, /* data = <from><to> (from is `length` bytes, to is the
                          rest), no terminators: move/rename from to to,
                          replacing any file (or empty directory) already
@@ -99,6 +104,12 @@ enum fs_op {
                          `file`): set the times, in seconds since 1970, or
                          FS_TIME_NOW / FS_TIME_OMIT. The owner or root;
                          anyone with write access may set both to now. */
+    FS_SHUTDOWN = 23, /* root only: stop serving. The server refuses with
+                         RAT_EBUSY while another process has a file open on
+                         it, or if it is the root filesystem; otherwise it
+                         writes out everything, marks the volume clean,
+                         removes its mount, answers 0, gives up its claim on
+                         the device and ends (disks unmount). */
 };
 
 #define FS_TIME_NOW  0xFFFFFFFFFFFFFFFFull     /* FS_UTIMES: the current time */

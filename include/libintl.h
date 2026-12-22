@@ -120,6 +120,10 @@ char *intl_date(char *buf, size_t size, const struct intl_time *t);
 char *intl_date_long(char *buf, size_t size, const struct intl_time *t);
 char *intl_time_str(char *buf, size_t size, const struct intl_time *t, int seconds);
 
+/* The clock's hours, over the language's way and the user's choice (the
+   locale file's HOURS): 12, 24, or 0 to go back to those. */
+void intl_set_hours(int hours);
+
 /* The day weeks start on: 0 Sunday, 1 Monday. */
 int intl_first_weekday(void);
 /* The weekday of a date: 0 Sunday ... 6 Saturday. */

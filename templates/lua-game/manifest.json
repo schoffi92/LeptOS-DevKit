@@ -1,0 +1,19 @@
+{
+  "format": 1,
+  "name": "myapp",
+  "version": "1.0",
+  "type": "lua-app",
+  "entry": { "script": "share/myapp/main.lua", "args": [] },
+  "lua": { "version": "5.5", "modules": { "gfx": "1.8", "sys": "1.2", "game": "1.0" } },
+  "title": "My App",
+  "description": "Catch the falling stars: a game in Lua with achievements, made from the devkit's lua-game template.",
+  "company": "",
+  "game": true,
+  "achievements": "share/myapp/achievements.json",
+  "files": [
+    { "path": "share/myapp/main.lua", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "share/myapp/achievements.json", "mode": "0644", "uid": 0, "gid": 0 }
+  ],
+  "permissions": [],
+  "needs": []
+}

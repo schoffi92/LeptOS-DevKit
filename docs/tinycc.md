@@ -29,16 +29,17 @@ the paths; `mk/drive.mk` gathers the files into the drive:
 |---|---|
 | `/usr/lib/tcc/include` | TinyCC's own headers (`stdarg.h`, `stddef.h`, `float.h`, ...) |
 | `/usr/include/leptos` | our POSIX headers (`src/user/posix/include`): searched before newlib's, which some wrap with `#include_next` |
-| `/usr/include` | newlib's C library headers; LeptOS's `gfx.h`, `image.h`, `audiodec.h`, `audio.h` and `rat/`; the headers of zlib, Lua, cJSON, WebP and libffi (`ffi.h`, `ffitarget.h`) |
+| `/usr/include` | newlib's C library headers; LeptOS's `gfx.h`, `image.h`, `audiodec.h`, `audio.h`, `libintl.h`, `rat/` and `lept/`; the OpenSSL subset (`openssl/`); and every other library's: zlib, libpng, libjpeg, WebP, FreeType (`freetype2/`: `tcc -I/usr/include/freetype2`), curl, Ogg and Vorbis, Lua, cJSON, libffi, Monocypher, libtcc, SDL 2, OpenGL, FFmpeg, dav1d |
 | `/usr/lib/crt1.o` | a program's start code: `crt0_dyn`, the one our own apps start with |
 | `/usr/lib/crti.o`, `crtn.o` | empty: TinyCC links them around every program, as on Linux |
 | `/usr/lib/tcc/libtcc1.a` | TinyCC's helpers, linked into every program (long double and 64-bit conversions, `alloca`, atomics) |
 | `/usr/lib/tcc/runmain.o` | `tcc -run`'s start code |
 | `/lib/lib*.so` | the libraries to link against: `-lc` always, `-lgfx`, `-lz`, `-limage`, `-llua`, `-lffi`, ... |
 
-The other libraries' headers (libpng, libjpeg, FreeType, curl, Ogg
-Vorbis, Mbed TLS) are not on the drive yet: they are large, and some are
-generated at build time.
+They are the devkit's headers, the same set (the devkit's
+`docs/libraries.md` lists which header goes with which library). Mbed
+TLS's own API is not among them: `libtls.so` offers LeptOS's TLS client
+and the OpenSSL subset instead.
 
 ## Four things that had to be right
 

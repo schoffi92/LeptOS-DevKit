@@ -8,8 +8,12 @@
  * user may.
  *
  *   NET_INFO     -> the interface: MAC, IPv4 address, netmask, router, DNS
- *                server, link, and the DHCP lease. The address is 0 until
- *                DHCP has got one (a second or so after boot).
+ *                server, link, the DHCP lease, and the mode (NET_MODE_*:
+ *                DHCP or a fixed address, from /etc/network). The address
+ *                is 0 until DHCP has got one (a second or so after boot).
+ *   NET_RELOAD   root only: read /etc/network again and use it now (a new
+ *                fixed address, or DHCP asked anew). RAT_EINVAL: the file
+ *                is not right, and nothing changed (netd's log says why).
  *   NET_PING     send one ICMP echo request to `ip` and wait for the echo
  *                reply, at most timeout_ms -> how long it took. The call
  *                returns when the answer comes (netd serves others meanwhile).
@@ -93,7 +97,11 @@ enum net_op {
     NET_POLL,
     NET_STAT,
     NET_ARP,
+    NET_RELOAD,
 };
+
+#define NET_MODE_DHCP   0       /* net_reply.mode: the address is lent by DHCP */
+#define NET_MODE_STATIC 1       /* ... set by hand, in /etc/network */
 
 #define NET_DATA_MAX 8192       /* bytes in one NET_TCP_SEND or NET_TCP_RECV */
 #define NET_UDP_MAX  1472       /* data in one datagram: what fits one frame */
@@ -142,7 +150,7 @@ struct net_reply {
                                    (too many pings waiting), RAT_EINVAL ... */
     uint8_t  mac[6];            /* NET_INFO */
     uint8_t  link_up;
-    uint8_t  pad;
+    uint8_t  mode;              /* NET_INFO: NET_MODE_DHCP or NET_MODE_STATIC */
     uint32_t ip, netmask, router;   /* NET_INFO (NET_RESOLVE: ip = the answer;
                                        _ACCEPT, NET_UDP_RECV: who) */
     uint32_t dns;               /* NET_INFO: the DNS server */

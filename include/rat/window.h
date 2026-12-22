@@ -22,6 +22,7 @@
 #define WINDOW_TITLE_MAX 32
 #define WINDOW_MIN_SIZE  16
 #define WINDOW_ANYWHERE  (-1)
+#define WIN_STRIP_HEIGHT 16     /* the strip across the top: no window covers it */
 
 /* --- call: program -> display ------------------------------------------- */
 
@@ -43,6 +44,11 @@
    bar carries only a close box (no minimise or maximise). For message boxes,
    pickers and other transient fixed dialogs. */
 #define WIN_STYLE_DIALOG  3
+/* TOAST: a borderless window like PLAIN, for a notification. It floats
+   above every other window, never takes the keyboard focus (a click still
+   reaches it), is not switched to by Alt-Tab nor hidden by Super-D, and is
+   not drawn while the screen is locked. */
+#define WIN_STYLE_TOAST   4
 /* An option ORed into a NORMAL window's style: the window can change size.
    Its title bar then has a maximise button, and the program must answer
    WIN_EVENT_RESIZE with WIN_MSG_RESIZE (libgfx does: gfx_open_resizable).
@@ -182,6 +188,23 @@ struct win_idle_request {
 struct win_idle_reply {
     int64_t status;                 /* 0, or RAT_EPERM */
     uint64_t idle_ms;
+};
+
+/*
+ * WIN_SESSION: who is at the screen -- the user and group of the session
+ * whose desktop is up, or WIN_NO_SESSION for both at the login screen.
+ * Anyone may ask. USB sticks are theirs (fatfs: owner "session"), and
+ * they may eject them (usbstor).
+ */
+#define WIN_SESSION 14
+#define WIN_NO_SESSION 0xFFFFFFFFu
+
+struct win_session_request {
+    uint32_t op;                    /* WIN_SESSION */
+};
+struct win_session_reply {
+    int64_t status;                 /* 0 */
+    uint32_t uid, gid;              /* WIN_NO_SESSION: nobody is logged in */
 };
 
 /* WIN_FOCUS: ask the server to give one of your windows the keyboard focus
@@ -423,6 +446,8 @@ struct win_focus_event {
 #define WIN_HOTKEY_SHOT_WINDOW 3    /* Alt+PrtSc: ... of the active window */
 #define WIN_HOTKEY_SHOT_ASK    4    /* Shift+PrtSc: ... of the screen, asking where to save it */
 #define WIN_HOTKEY_LOCK        5    /* Super+L: lock the screen */
+#define WIN_HOTKEY_SETTINGS    6    /* Super+I: open Settings */
+#define WIN_HOTKEY_GAMES       7    /* Super+G: the game being played, or the couch view */
 
 struct win_hotkey_event {
     uint32_t window;

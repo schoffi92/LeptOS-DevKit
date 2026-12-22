@@ -24,9 +24,18 @@ others.
   (TCP and UDP, `getaddrinfo`), `poll`, `posix_spawn`, terminals, `mmap`,
   `dlopen`. There is no `fork`: start programs with `posix_spawn`.
 - LeptOS's libraries: windows and drawing (`gfx.h`), images (`image.h`),
-  sound (`audio.h`, `audiodec.h`), translations (`libintl.h`), and zlib, cJSON, Lua, WebP, libffi,
-  Monocypher (`docs/gfx_api.md`).
-- Threads: pthreads and semaphores (`<pthread.h>`, `<semaphore.h>`) and `__thread` variables (`docs/threads.md`).
+  sound (`audio.h`, `audiodec.h`), translations (`libintl.h`), and the
+  rest of their API in `<lept/...>`: UTF-8 (`lept/utf8.h`), the user's
+  theme and font (`lept/uitheme.h`, `lept/uifont.h`), a text field
+  (`lept/textfield.h`), XML and Qt Designer forms, game pad settings,
+  TLS and HTTP (`lept/tls.h`, `lept/httpc.h`; or the OpenSSL subset in
+  `<openssl/ssl.h>`) (`docs/gfx_api.md`, `docs/libraries.md`).
+- The other libraries in `/lib`, each with its headers: SDL 2, OpenGL 1.1,
+  libcurl, zlib, libpng, libjpeg, libwebp, FreeType, Ogg and Vorbis,
+  FFmpeg and dav1d, cJSON, Lua, libffi, Monocypher, libtcc
+  (`docs/libraries.md`).
+- Threads: pthreads, semaphores, C11 atomics (`docs/threads.md`). Not
+  C11's `<threads.h>`.
 
 ## Things to know
 

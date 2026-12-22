@@ -87,6 +87,22 @@ int gfx_open_dialog(struct gfx_window *w, int width, int height, const char *tit
    Dismiss it (gfx_close) when it loses focus (WIN_EVENT_FOCUS, focused == 0). */
 int gfx_open_plain(struct gfx_window *w, int x, int y, int width, int height, const char *title);
 
+/* A notification's window (libgfx 2.5), for the notification service: a
+   borderless window above every other, which never takes the keyboard
+   (clicks still reach it), and is hidden while the screen is locked. */
+int gfx_open_toast(struct gfx_window *w, int x, int y, int width, int height, const char *title);
+
+/* Notifications (libgfx 2.5): a toast in the corner of the screen for a few
+   seconds, shown by the session's notification service (notifyd). title:
+   one line; body: up to a few lines, or NULL; icon: the path of an image
+   (PNG, JPEG...; drawn 40x40), or NULL. 0 when it is shown, or a negative
+   error: RAT_ENOENT if this session has no notification service. The
+   _full form also names the app (shown small, above the title) and the
+   time it stays, in ms (0: the default, 5 s). */
+int gfx_notify(const char *title, const char *body, const char *icon);
+int gfx_notify_full(const char *app, const char *title, const char *body, const char *icon,
+                    int ms);
+
 /* A borderless, back-pinned window filling the desktop area (below the top
    strip). The server chooses its size; w->width and w->height hold it. */
 int gfx_open_desktop(struct gfx_window *w, const char *title);

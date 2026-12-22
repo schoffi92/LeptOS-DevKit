@@ -6,7 +6,8 @@
 #   lapp-new c-window paint2 "Paint Two"     ./paint2/, a C program with a window
 #   lapp-new lua-window counter              ./counter/, a Lua script with a window
 #
-# Templates: c-console, c-window, c-opengl, lua-window, lua-terminal. <name> is the
+# Templates: c-console, c-window, c-mgf, c-opengl, c-game, lua-window, lua-mgf, lua-terminal,
+# lua-game. <name> is the
 # pack's name: 1-10 lowercase letters, digits, '-' or '_'. The new folder
 # builds with `make` (C) and becomes an app pack with `make lapp`.
 set -e

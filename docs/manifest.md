@@ -72,6 +72,8 @@ A Lua script, which runs on the system's `/bin/lua`:
 | `entry.default_args` | no | Arguments used only when the app is started with none, such as a sample document that a file the user opens replaces. |
 | `entry.pick_var`, `entry.pick_paths` | no | `${<pick_var>}` in an argument becomes the first of `pick_paths` that exists. Doom uses it to prefer the user's WAD over the bundled one. |
 | `terminal` | no | `true`: a text-mode app, run in a new Terminal window. |
+| `game` | no | `true`: a game. The Games app lists it, and `applaunch` records each time it is played, how long (`games.md`). |
+| `achievements` | no | a game's achievements: the path in the pack of a JSON file that declares them (`porting-games.md`). libgame reads it; the Games app shows them |
 | `lua.version` | lua-app | The Lua it was written for: `"5.5"`. |
 | `lua.modules` | lua-app | Each module it `require`s, with the version it needs: `{ "gfx": "1.1", "sys": "1.0" }`. See "Lua apps" below. |
 | `file_types` | no | Extensions the app opens, with their dot (`[".epub"]`). `open` offers the app for those files (`file_types.md`). |
@@ -99,6 +101,10 @@ The app runs as the user who started it. Its working directory is
 whatever its starter's was (the desktop's, from a launcher), so open your
 own files through `${pack}` passed in `args` (in C, from `argv`; in Lua,
 from `arg`), not by relative paths.
+
+Its environment has `LEPT_APP` (the pack's name) and `LEPT_APP_DIR`
+(where the pack is mounted, `/apps/<name>`), for libraries that need to
+know which app they serve (libgame).
 
 ## Lua apps
 

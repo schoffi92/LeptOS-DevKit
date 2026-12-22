@@ -12,7 +12,10 @@ and events.
 Balls bounce around a resizable window, drawn with an `SDL_Renderer`, and
 each bounce beeps through the audio callback. Click to add a ball. Space
 adds one and Backspace removes one, M turns the sound off, F or F11 goes
-fullscreen, and Esc quits. Two more programs on SDL ship with LeptOS:
+fullscreen, and Esc quits. With a game controller, a white ball follows the left
+stick, A adds a ball (with a short rumble), B takes one away and Back
+quits; a panel in the corner shows the sticks, the triggers and the
+buttons held. Two more programs on SDL ship with LeptOS:
 `gears.lapp`, the OpenGL demo, and the Video Player, which is FFmpeg's
 `ffplay` (`docs/video.md`).
 
@@ -24,7 +27,8 @@ fullscreen, and Esc quits. Two more programs on SDL ship with LeptOS:
 | Rendering | the software renderer (`SDL_CreateRenderer` gives it): textures, scaling, blending, colour and alpha mods, lines, rectangles, geometry |
 | OpenGL | `SDL_WINDOW_OPENGL` and `SDL_GL_*`: OpenGL 1.1 compatibility contexts from `libGL.so.1`, which SDL loads when first asked; depth and stencil buffers; `SDL_GL_SetSwapInterval` paces to 60/n a second (`docs/opengl.md`) |
 | Keyboard | key events with SDL scancodes (PC keys, the E0 keys); text input (`SDL_TEXTINPUT`) in the user's keyboard layout, accented letters included |
-| Mouse | motion, left, right and middle buttons, the wheel (`SDL_MOUSEWHEEL`, `y` positive away from the user, as on other systems) |
+| Mouse | motion, left, right and middle buttons, the wheel (`SDL_MOUSEWHEEL`) |
+| Game controllers | `inputd`'s pads (`docs/gamepads.md`) as joysticks; the standard ones (Xbox, PlayStation, mapped) are game controllers with no mapping to add; pads coming and going (`SDL_CONTROLLERDEVICEADDED`/`REMOVED`); `SDL_GameControllerRumble` / `SDL_JoystickRumble` |
 | Window events | close, focus, moved, resized (maximise and restore by the user, Super+Up) |
 | Fullscreen | `SDL_WINDOW_FULLSCREEN` / `_DESKTOP`: a borderless window over the desktop area (the screen below the top strip) |
 | Audio | output: one audiod stream per device, any rate, mono or stereo, any sample format (SDL converts); listed in the volume mixer by the program's name |
@@ -38,7 +42,7 @@ fullscreen, and Esc quits. Two more programs on SDL ship with LeptOS:
 
 Not there:
 - OpenGL 3.0 and later, core and ES profiles (`SDL_GL_CreateContext` fails with "OpenGL 1.1 only"), and Vulkan: LeptOS has no 3D driver, and its GL is 1.1 in software.
-- Joysticks, game controllers, haptics and sensors (SDL reports none), and battery information.
+- Haptics (the `SDL_Haptic` force-feedback API; rumble itself works), sensors, a pad's lights, and battery information.
 - Audio capture.
 - Relative mouse mode (pointer capture).
 - Custom cursors.
@@ -101,8 +105,8 @@ int main(int argc, char **argv)
 
 SDL's own sources are in `third_party/SDL2`, unmodified. Only the parts
 LeptOS builds are kept: the core, the pthread, Unix timer and Unix locale
-backends, dlopen, the software renderer, and the dummy joystick, haptic,
-sensor and misc backends. `third_party/README.md` gives the release and
+backends, dlopen, the software renderer, and the dummy haptic, sensor and
+misc backends. `third_party/README.md` gives the release and
 its checksum. LeptOS's own parts are in `src/user/lib/sdl2/`:
 
 | File | What |
@@ -111,6 +115,7 @@ its checksum. LeptOS's own parts are in `src/user/lib/sdl2/`:
 | `SDL_leptosvideo.c` | the video driver: windows, the framebuffer, events, clipboard, message boxes, OpenGL contexts |
 | `SDL_leptosaudio.c` | the audio driver: an audiod stream |
 | `SDL_leptosfilesystem.c` | `SDL_GetBasePath`, `SDL_GetPrefPath` |
+| `SDL_leptosjoystick.c` | joysticks and game controllers: `inputd`'s pads, read at each update (`PAD_STATE`), the list twice a second; in SDL's dummy joystick slot, whose own driver is not built |
 
 SDL picks its drivers from fixed lists in its own sources. Every platform
 may have the "dummy" video and audio drivers, so LeptOS's drivers fill

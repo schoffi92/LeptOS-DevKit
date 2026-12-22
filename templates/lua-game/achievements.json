@@ -1,0 +1,7 @@
+{
+  "achievements": [
+    { "id": "first_catch", "title": "Got one", "description": "Catch a star." },
+    { "id": "steady", "title": "Steady hands", "description": "Catch ten stars in a row." },
+    { "id": "hundred", "title": "Stargazer", "description": "Catch a hundred stars in all.", "goal": 100 }
+  ]
+}

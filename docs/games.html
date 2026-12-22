@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Games</title>
+<style>
+body { font: 16px/1.5 system-ui, sans-serif; max-width: 52em; margin: 2em auto; padding: 0 1em;
+       color: #1d2330; background: #fbfbf8; }
+h1, h2, h3 { line-height: 1.2; margin-top: 1.6em; }
+h1 { border-bottom: 2px solid #d8a43a; padding-bottom: .2em; }
+code { font: 14px/1.4 ui-monospace, monospace; background: #eef0f3; padding: 0 .25em; border-radius: 3px; }
+pre { background: #1e2430; color: #e8eaee; padding: .8em 1em; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; color: inherit; padding: 0; }
+table { border-collapse: collapse; margin: 1em 0; }
+th, td { border: 1px solid #cfd4dc; padding: .3em .6em; text-align: left; vertical-align: top; }
+th { background: #eef0f3; }
+blockquote { border-left: 4px solid #cfd4dc; margin-left: 0; padding-left: 1em; color: #4a5160; }
+a { color: #2a5d9b; }
+nav { font-size: 14px; color: #6a7180; }
+</style>
+</head>
+<body>
+<nav><a href="../README.html">LeptOS devkit</a></nav>
+<h1 id="games">Games</h1>
+<p>What LeptOS keeps for the player: how long each game was played, its achievements, and where they are shown: the Games app, the couch view for a game pad, a panel over the game on Super+G, and a toast when an achievement unlocks. All of it is local. There are no accounts, leaderboards or cloud saves.</p>
+<p>Making a game, or porting one: <a href="porting-games.html">porting-games.md</a>.</p>
+<h2 id="what-a-game-is">What a game is</h2>
+<p>A pack whose manifest says <code>&quot;game&quot;: true</code> (<a href="manifest.html">manifest.md</a>). LeptOS GP and Doom are games, and so are the devkit's game templates. Install one as any pack (<code>pkg install</code>, or the App Manager), and it shows up in the Games app.</p>
+<p><code>applaunch</code>, which the desktop, the Games app and the couch view start games with, notes every time a game is played and for how long. The game does nothing for this. A game started by hand from a terminal (<code>/apps/doom/bin/doom</code>) is not counted.</p>
+<h2 id="achievements">Achievements</h2>
+<p>A game can declare achievements (<a href="porting-games.html">porting-games.md</a>): "finish a race", "100 laps". When one unlocks, a toast appears in the bottom-right corner of the screen, over the game, with its badge. It stays for a few seconds and never takes the keyboard. Some achievements are hidden: until they unlock, the Games app shows them only as "Hidden achievement".</p>
+<table><thead><tr><th>Game</th><th>Achievements</th></tr></thead><tbody><tr><td>LeptOS GP</td><td>9: laps, races, a clean race, beating the ghost, every track, 100 laps... (<a href="leptgp.html">leptgp.md</a>)</td></tr><tr><td>Doom</td><td>11: the first kill, levels, an episode, secrets, every kill, par times, the chainsaw... (<a href="../third_party/doom/README.html">third_party/doom/README.md</a>)</td></tr></tbody></table>
+<p>Cheating unlocks nothing. In Doom, god mode, no clipping, any <code>id</code> cheat typed in a level, a demo or a network game turns achievements off until the next level.</p>
+<h3 id="notifications">Notifications</h3>
+<p>The toasts come from the session's notification service, <code>notifyd</code>, which any program can use (<code>gfx_notify</code>, <a href="gfx_api.html">gfx_api.md</a>) and so can scripts (<code>notify &quot;Title&quot; &quot;Text&quot;</code>). While the screen is locked, toasts are hidden.</p>
+<h2 id="the-games-app">The Games app</h2>
+<p><strong>Games</strong> on the desktop (<code>/bin/games</code>):</p>
+<ul><li>the list on the left: each installed game, and when it was last played;</li><li>on the right, the game chosen: time played, how many times, when last, achievements unlocked (of how many), and the list of them with when each unlocked. Click one to see its badge and description;</li><li><strong>Play</strong> starts it (greyed out while it runs). <strong>Full screen</strong> opens the couch view.</li></ul>
+<p>The record updates while the window is open: quit a game and its new time shows within a couple of seconds.</p>
+<p><code>games leptgp</code> opens the app with that game chosen.</p>
+<h2 id="the-couch-view">The couch view</h2>
+<p>A full-screen view for playing from across the room with a pad: <code>games --couch</code>, <strong>Full screen</strong> in the Games app, or Super+G when no game is running.</p>
+<table><thead><tr><th>Pad</th><th>Keys</th><th></th></tr></thead><tbody><tr><td>D-pad, left stick</td><td>Left, Right</td><td>choose a game</td></tr><tr><td>A</td><td>Enter, Space</td><td>play it</td></tr><tr><td>B, Back</td><td>Esc</td><td>leave</td></tr></tbody></table>
+<p>Under the tiles: the chosen game's time played and its achievements, as badges (grey: still locked; an empty square: hidden). The mouse works too: click a tile to choose it, click it again to play.</p>
+<p>While the game runs, the pad belongs to it: the couch view reads the pad only when it has the focus. When the game ends, the view is back with the new record. Pads: <a href="gamepads.html">gamepads.md</a>.</p>
+<h2 id="super-g">Super+G</h2>
+<p>During a game, <strong>Super+G</strong> shows a panel at the top of the screen, over the game: the game, how long it has been played this time, its achievements and the last one unlocked. The panel never takes the keyboard from the game. It goes after six seconds, on a click, or on Super+G again.</p>
+<p>With no game running, Super+G opens the couch view, and a second Super+G closes it.</p>
+<p>How it works: the display server passes Super+G to the desktop (<code>WIN_HOTKEY_GAMES</code>), and the desktop runs <code>games --overlay</code>. That program finds the running game, the one with a <code>running</code> file (below), and shows the panel, or else the couch view.</p>
+<h2 id="the-record">The record</h2>
+<p>Everything is kept in the player's home, one folder per game:</p>
+<table><thead><tr><th>Path</th><th></th></tr></thead><tbody><tr><td><code>~/.local/share/games/&lt;name&gt;/sessions</code></td><td><code>start end</code> lines (Unix time), one for each time it was played</td></tr><tr><td><code>~/.local/share/games/&lt;name&gt;/running</code></td><td><code>start pid</code> while it runs</td></tr><tr><td><code>~/.local/share/games/&lt;name&gt;/achievements</code></td><td><code>id unlocked progress</code> lines: when it unlocked (0: not yet), and how far towards it</td></tr><tr><td><code>~/.local/share/games/&lt;name&gt;/stats</code></td><td>the game's own counters: <code>name value</code> lines</td></tr><tr><td><code>~/.local/share/games/&lt;name&gt;/save/</code></td><td>the game's saves</td></tr></tbody></table>
+<p>To start a game's record again, delete its folder. Each user has their own record. Copying the folder to another LeptOS machine moves it.</p>
+<h2 id="files">Files</h2>
+<table><thead><tr><th>File</th><th></th></tr></thead><tbody><tr><td><code>/bin/games</code></td><td>the Games app, the couch view (<code>--couch</code>) and the Super+G panel (<code>--overlay</code>): <code>src/user/apps/games/</code></td></tr><tr><td><code>/bin/applaunch</code></td><td>starts games and writes <code>sessions</code> and <code>running</code></td></tr><tr><td><code>/lib/libgame.so.1</code></td><td>achievements, stats and saves for games (<code>&lt;lgame.h&gt;</code>), and Lua's <code>require &quot;game&quot;</code></td></tr><tr><td><code>/bin/notifyd</code>, <code>/bin/notify</code></td><td>the notification service and its command</td></tr><tr><td><code>/usr/share/locale/*/LC_MESSAGES/games.mo</code></td><td>the app's translations (hu, de, fr)</td></tr></tbody></table>
+</body>
+</html>

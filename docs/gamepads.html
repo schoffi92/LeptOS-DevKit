@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Game pads and joysticks</title>
+<style>
+body { font: 16px/1.5 system-ui, sans-serif; max-width: 52em; margin: 2em auto; padding: 0 1em;
+       color: #1d2330; background: #fbfbf8; }
+h1, h2, h3 { line-height: 1.2; margin-top: 1.6em; }
+h1 { border-bottom: 2px solid #d8a43a; padding-bottom: .2em; }
+code { font: 14px/1.4 ui-monospace, monospace; background: #eef0f3; padding: 0 .25em; border-radius: 3px; }
+pre { background: #1e2430; color: #e8eaee; padding: .8em 1em; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; color: inherit; padding: 0; }
+table { border-collapse: collapse; margin: 1em 0; }
+th, td { border: 1px solid #cfd4dc; padding: .3em .6em; text-align: left; vertical-align: top; }
+th { background: #eef0f3; }
+blockquote { border-left: 4px solid #cfd4dc; margin-left: 0; padding-left: 1em; color: #4a5160; }
+a { color: #2a5d9b; }
+nav { font-size: 14px; color: #6a7180; }
+</style>
+</head>
+<body>
+<nav><a href="../README.html">LeptOS devkit</a></nav>
+<h1 id="game-pads-and-joysticks">Game pads and joysticks</h1>
+<p>LeptOS reads game pads and joysticks plugged into USB: Xbox controllers, PlayStation controllers, and any pad or joystick that is a USB HID device. Programs get them through one service, <code>inputd</code>, in the same shape whatever the pad: SDL 2 games (as joysticks and game controllers), Lua games (<code>gfx.pads</code>), Doom and LeptOS GP. <strong>Settings &gt; Game Controllers</strong> shows a pad live and sets its dead zones, calibration and button layout, for each user.</p>
+<h2 id="which-pads">Which pads</h2>
+<table><thead><tr><th>Pad</th><th>How it is read</th><th>Tried</th></tr></thead><tbody><tr><td>Xbox One and Series (Microsoft's and other makers' pads that speak GIP)</td><td><code>xbox.c</code>: Microsoft's Gaming Input Protocol on a vendor interface (class ff/47/d0): powered on, light lit, acknowledged; the Xbox button; Share on Series pads; rumble</td><td>yes: an Xbox Series pad (045e:0b12) in VirtualBox. Share's place is unconfirmed</td></tr><tr><td>Xbox 360, wired (and other XInput pads)</td><td><code>xbox.c</code>: the XInput reports (class ff/5d/01); the ring of lights set to "player 1"; rumble</td><td>no</td></tr><tr><td>DualShock 4, DualSense (and Edge)</td><td>HID, with a built-in mapping (<code>lib/padmap.c</code>); rumble through an output report (the DualShock's light bar blue)</td><td>no</td></tr><tr><td>Logitech F310, F510, F710 in D mode</td><td>HID, with a built-in mapping</td><td>no</td></tr><tr><td>Any other HID pad or joystick</td><td>HID: its report descriptor read (<code>lib/hidparse.c</code>), every button, axis and hat; as it comes, or made standard with a mapping (below)</td><td>a recorded descriptor, at boot</td></tr></tbody></table>
+<p>Not read: wireless receivers that are not HID (the Xbox Wireless Adapter, the Xbox 360 Wireless Receiver), Bluetooth (LeptOS has none), the Switch Pro Controller (it needs a handshake of its own first), and the PlayStation pads' touchpad, motion sensors and battery level. At most 4 pads at a time from the USB driver, 8 in the pad service.</p>
+<p>The Xbox and PlayStation pads, and the mapped ones, are in the <strong>standard layout</strong>: the same buttons and axes in the same order, whoever made them (below). Any other pad is <strong>raw</strong>: buttons 1, 2, 3..., axes in its descriptor's order, and its hat.</p>
+<h2 id="the-standard-layout">The standard layout</h2>
+<table><thead><tr><th>Buttons (bit, <code>rat/pad.h</code>)</th><th></th><th>Axes</th><th></th></tr></thead><tbody><tr><td>0 <code>PAD_A</code></td><td>A, Cross</td><td>0</td><td>left stick X</td></tr><tr><td>1 <code>PAD_B</code></td><td>B, Circle</td><td>1</td><td>left stick Y (down is +)</td></tr><tr><td>2 <code>PAD_X</code></td><td>X, Square</td><td>2</td><td>right stick X</td></tr><tr><td>3 <code>PAD_Y</code></td><td>Y, Triangle</td><td>3</td><td>right stick Y (down is +)</td></tr><tr><td>4 <code>PAD_LB</code></td><td>left shoulder</td><td>4</td><td>left trigger</td></tr><tr><td>5 <code>PAD_RB</code></td><td>right shoulder</td><td>5</td><td>right trigger</td></tr><tr><td>6 <code>PAD_BACK</code></td><td>Back, View, Share (PS4), Create (PS5)</td><td></td><td></td></tr><tr><td>7 <code>PAD_START</code></td><td>Start, Menu, Options</td><td></td><td></td></tr><tr><td>8 <code>PAD_LSTICK</code></td><td>left stick pressed</td><td></td><td></td></tr><tr><td>9 <code>PAD_RSTICK</code></td><td>right stick pressed</td><td></td><td></td></tr><tr><td>10 <code>PAD_GUIDE</code></td><td>the Xbox button, the PS button</td><td></td><td></td></tr><tr><td>11 <code>PAD_MISC</code></td><td>Share (Xbox Series), the touchpad pressed (PS)</td><td></td><td></td></tr></tbody></table>
+<p>Axes run from -32768 to 32767. A stick rests near 0; a trigger runs from -32768 (let go) to 32767 (pressed fully). The D-pad is the hat: up 1, right 2, down 4, left 8, diagonals as two bits together.</p>
+<h2 id="using-pads-in-a-program">Using pads in a program</h2>
+<p><strong>SDL 2</strong> (<a href="sdl2.html"><code>docs/sdl2.md</code></a>): pads are joysticks, and the standard ones are game controllers at once (<code>SDL_IsGameController</code>), with <code>SDL_CONTROLLERDEVICEADDED</code> and <code>REMOVED</code> as they come and go, and <code>SDL_GameControllerRumble</code>. A raw pad becomes a controller with <code>SDL_GameControllerAddMapping</code>, as on other systems. The SDL demo shows a controller and moves a ball with it.</p>
+<p><strong>Lua</strong> (gfx 1.8, <a href="../lua/lua_api.html"><code>lua_api.md</code></a>): <code>gfx.pads()</code> lists them, <code>gfx.pad(id)</code> reads one (<code>st.a</code>, <code>st.lx</code>, <code>st.rt</code>...), <code>gfx.rumble(id, strong, weak, ms)</code> shakes it. A game reads its pad once a frame:</p>
+<pre><code>local p = gfx.pads()[1]
+if p and p.standard then
+  local st = gfx.pad(p.id)
+  if st then
+    steer = st.lx              -- -1 .. 1
+    gas = st.rt                -- 0 .. 1
+    if st.a then jump() end
+  end
+end</code></pre>
+<p><strong>C, directly</strong> (<code>rat/pad.h</code>): every request is a call to <code>inputd</code>, which registers as <code>input</code>:</p>
+<table><thead><tr><th>Request</th><th>What</th></tr></thead><tbody><tr><td><code>PAD_LIST</code></td><td>the pads: id, type, flags (standard, rumble, hat), buttons, axes, USB ids, name, a serial that changes with each plug-in</td></tr><tr><td><code>PAD_STATE</code></td><td>one pad's state now (<code>struct pad_raw</code>), with the user's settings applied</td></tr><tr><td><code>PAD_RAWSTATE</code></td><td>the same, as its driver fed it (the settings panel reads this)</td></tr><tr><td><code>PAD_WATCH</code>, <code>PAD_UNWATCH</code></td><td>a <code>PAD_EVENT</code> message on each change, and when a pad comes or goes. A full mailbox drops events: read <code>PAD_STATE</code> when a state must not be missed</td></tr><tr><td><code>PAD_RUMBLE</code></td><td>the big and the small motor (0..65535) for up to 10 seconds; 0 stops</td></tr><tr><td><code>PAD_CONFIG</code>, <code>PAD_CONFIG_CLEAR</code></td><td>the user's settings for a model of pad (below)</td></tr></tbody></table>
+<p>Only root and the user at the screen may read the pads, or set them: a pad, like the keyboard, belongs to whoever sits there. <code>PAD_ATTACH</code>, <code>PAD_FEED</code> and <code>PAD_DETACH</code> are for drivers (root).</p>
+<p><strong>Doom</strong> plays with the first pad: the left stick moves and strafes, the right stick turns, A or RT fires, X opens doors, LT or the left stick pressed runs, B held strafes, LB and RB change weapons, Start is the menu, Back or Y the map. <strong>LeptOS GP</strong> steers with the left stick, and takes the right trigger as the throttle and the left as the brake, each by how far it is pressed (<code>leptgp.md</code>).</p>
+<h2 id="settings-game-controllers">Settings: Game Controllers</h2>
+<p><strong>Settings &gt; Game Controllers</strong> (<code>padset</code>) shows the pad plugged in: a drawing of a standard pad with every button lit while it is held and both sticks where they are, or a raw pad's numbered buttons, axes and hat. Page Up and Page Down choose another pad when there are several. Below are the settings of that <strong>model</strong> (every pad with the same USB ids):</p>
+<ul><li><strong>Dead zone</strong>, for each stick, 0 to 50%: how far it must move before it counts. The rest of the way is stretched, so the edge still reads full. A stick that drifts at rest wants about 10%.</li><li><strong>Calibrate</strong>: let go of everything and press Enter, then move both sticks all the way round and press both triggers fully, and press Enter. Each axis that moved is stretched from where it rested to its two ends. For a pad that rests off centre, or never reaches the edge.</li><li><strong>Remap buttons</strong>: press each button the panel names in turn (Esc skips one, Backspace goes back a step). On a standard pad this swaps buttons; on a raw pad it makes it standard, so every game can use it.</li><li><strong>Test rumble</strong>: the big motor, then the small one.</li><li><strong>Reset this controller</strong>: its own ways again.</li></ul>
+<p>A change applies at once, in every program, and is saved at once; there is no OK button. The settings are kept in <code>~/.config/gamepads</code> (or <code>$LOCALAPPDATA/gamepads</code>), one block per model:</p>
+<pre><code>pad=045e:0b12
+deadzone=10,8
+cal=0,-32100,250,32300
+map=a:b1,b:b0,x:b2,y:b3,...</code></pre>
+<p><code>deadzone</code> is the left and right stick's, <code>cal</code> an axis with its low end, its rest and its high end, <code>map</code> a mapping. The desktop hands the file to <code>inputd</code> at login, and the last user's settings go then.</p>
+<h2 id="mappings">Mappings</h2>
+<p>A mapping is written as SDL's game controller database writes one: a list of <code>target:source</code>. The targets are SDL's (<code>a b x y leftshoulder rightshoulder back start leftstick rightstick guide misc1 dpup dpright dpdown dpleft leftx lefty rightx righty lefttrigger righttrigger</code>); the sources are the pad's raw buttons and axes, counted from 0 as LeptOS reads them: <code>b3</code> a button, <code>a2</code> an axis, <code>+a1</code> and <code>-a1</code> half of one, <code>a2~</code> an axis turned round, <code>h0.4</code> the hat's down. Lines copied from SDL's <code>gamecontrollerdb.txt</code> may need their numbers changed, since another system can count a pad's buttons differently; Remap buttons makes a correct one.</p>
+<h2 id="the-command">The command</h2>
+<p><code>pads</code> lists the pads; <code>pads watch [N]</code> prints each change (until Ctrl-C, or N changes); <code>pads state ID</code> prints a pad's state now; <code>pads rumble ID [MS]</code> makes it rumble (a second, both motors at half). See <code>commands.md</code>.</p>
+<h2 id="how-it-is-made">How it is made</h2>
+<pre><code>USB pad -&gt; xhcid (pad.c: HID, xbox.c: Xbox) -- PAD_ATTACH / PAD_FEED --&gt; inputd (pads.c)
+                                                                   |   settings applied
+           programs: SDL, gfx.pads, Doom, padset  &lt;-- PAD_STATE ----+
+           rumble: program -- PAD_RUMBLE --&gt; inputd -- message --&gt; xhcid --&gt; the pad</code></pre>
+<ul><li><code>xhcid</code> finds a pad by its interface: HID (class 3) with a report descriptor that <code>hidparse</code> finds buttons or axes in, or an Xbox interface. <code>padfeed.c</code> attaches it to <code>inputd</code> as soon as it is found, and feeds its state on every change.</li><li>A pad that fails right after it is plugged in (VirtualBox sometimes hands one over half-ready) is reset on its port and set up again, twice at most.</li><li>Rumble goes back from <code>inputd</code> to the driver as a message, never a call: the driver calls <code>inputd</code> to feed it, and two services calling each other could wait for each other forever. <code>inputd</code> stops the motors when the time asked for is up, even if the program has ended.</li><li>The SDL driver (<code>src/user/lib/sdl2/SDL_leptosjoystick.c</code>) asks for the state at each update rather than watching, because the program's mailbox also carries its window events.</li></ul>
+<h2 id="testing">Testing</h2>
+<p>At boot, <code>padtest</code> checks the pad service with a pad of its own (attach, feed, watch, state, rumble and its stop, the settings, another user refused), <code>sdltest</code> the SDL controller, and <code>gfxpadtest.lua</code> the Lua functions; with a real pad plugged in, the last two read it and rumble it. On the build machine, <code>make hid-check</code> runs the HID parser and the mappings over recorded descriptors, and <code>make xbox-check</code> the Xbox decoding over recorded packets.</p>
+<p>To try a real pad in VirtualBox, give the VM a USB filter for the pad's maker (045e Microsoft, 054c Sony, 046d Logitech, ...) on its xHCI controller, and plug the pad in after the VM has started; its name appears in the kernel log (<code>logview</code>) and in <code>pads</code>.</p>
+<h2 id="limits">Limits</h2>
+<ul><li>The pads in the table above marked "no" have not met real hardware. Their protocols follow Linux's drivers and SDL's; reports from real pads are welcome (the driver logs the first packet of each unknown kind).</li><li>No force feedback beyond the two motors (no trigger motors, no effects), no lights other than the Xbox 360 ring and the DualShock bar, no battery levels, no audio jacks on pads.</li><li>A pad's raw numbering is LeptOS's own (the HID usage order), not Windows' or Linux's.</li><li>Settings are per model, not per pad: two identical pads share them.</li></ul>
+</body>
+</html>

@@ -1,6 +1,6 @@
 # Lua on LeptOS: the modules
 
-`/bin/lua` is Lua 5.5 with all of its standard libraries, plus five
+`/bin/lua` is Lua 5.5 with all of its standard libraries, plus six
 modules of LeptOS's own. Of the standard ones, `io.popen` and `os.execute`
 run a command line with `/bin/sh -c` (`docs/shell.md`): `io.popen(cmd)`
 reads its output, `io.popen(cmd, "w")` writes its input, and closing the
@@ -12,10 +12,12 @@ are not supported.
 | Module | Version | For |
 |---|---|---|
 | `term` | 1.1 | full-screen terminal programs: raw keys (with their modifiers), the terminal's size |
-| `gfx` | 1.7 | windows, drawing, mouse and keyboard, fonts, images, screenshots, system dialogs |
+| `gfx` | 1.9 | windows, drawing, mouse and keyboard, game pads, fonts, images, screenshots, system dialogs, notifications |
 | `zip` | 1.0 | reading zip archives (and `.epub` files) |
 | `sys` | 1.4 | directories, the home directory, the user's language and translations, the clipboard |
 | `audio` | 1.2 | playing sound; decoding sound files; a level meter and spectrum; internet radio |
+| `mgf` | 1.0 | widgets (MGF, LeptOS's toolkit): buttons, fields, lists, trees, menus, dialogs, Qt Designer forms |
+| `game` | 1.0 | for games: achievements, stats, saves, time played (libgame) |
 
 A module is loaded with `require`; none is a global:
 
@@ -34,7 +36,7 @@ local ui = require "ui"         -- share/myapp/ui.lua, beside the script
 ```
 
 Modules written in C (`.so`) cannot be
-loaded: Lua is built without `dlopen`, and the five above are compiled
+loaded: Lua is built without `dlopen`, and the six above are compiled
 into `/bin/lua`.
 
 Run a script with `lua script.lua args`, a line with `lua -e "..."`, or
@@ -60,7 +62,8 @@ What each version added:
   `w:uifont` and the `look` event, to draw in the user's look. gfx 1.6:
   the mouse wheel (`kind = "wheel"`) and middle button; image methods
   `size`, `pixel`, `rotate`, `flip`, `scale`; `gfx.loadimage`'s pixel limit.
-  gfx 1.7: `gfx.screenshot` and `img:savepng`.
+  gfx 1.7: `gfx.screenshot` and `img:savepng`. gfx 1.8: game pads
+  (`gfx.pads`, `gfx.pad`, `gfx.rumble`). gfx 1.9: `gfx.notify`.
 - audio 1.1: `audio.load` (sound files) and `audio.levels`. audio 1.2:
   `audio.radio` and `audio.resolve` (internet radio).
 - sys 1.1: `sys.lang`. sys 1.2: `sys.gettext`. sys 1.3: `sys.dir`. sys 1.4:
@@ -267,7 +270,21 @@ could not start gives `nil, message`.
 | `gfx.pickfont([baked [, filter]])` | a font's path: the `.ttf`, or with `baked` a bitmap font made from it. `filter` `".ttf"` offers only TrueType fonts. |
 | `gfx.pickfontstyle([style])` | a style: `{ family = path or "", size = px, bold = b, italic = b, color = c or nil }`; `style.filter` limits the fonts offered |
 | `gfx.properties(path)` | the file-properties window for an absolute path |
+| `gfx.notify(title [, body [, icon [, app [, ms]]]])` | a notification: a toast in the screen's corner for `ms` (default 5000), from the session's notification service (1.9). `icon` is an image's path. `true`, or `nil` and why (`"no notification service"`) |
 | `gfx.form(ui [, valuesfile])` | `{ name = "value", ... }`: a dialog laid out in Qt Designer (1.1). `ui` is a `.ui` file's path or its XML; `valuesfile` a `key=value` file that fills the form and gets the new values on OK. All values are strings: a checkbox `"1"` or `"0"`, a colour `"rrggbb"`. The supported `.ui` subset is in `form_dialog.md`. |
+
+### Game pads (1.8)
+
+Pads are asked, not sent as events: a game reads its pad once a frame.
+Only the user at the screen (and root) may read them; for anyone else
+`gfx.pads()` is empty. See `gamepads.md` for the pads LeptOS reads and
+their settings.
+
+| Function | Returns |
+|---|---|
+| `gfx.pads()` | a list of `{ id, name, type, standard, rumble, buttons, axes, vendor, product }`. `type`: `"xboxone"`, `"xbox360"`, `"ps4"`, `"ps5"`, `"mapped"`, `"hid"`; `standard`: it is in the standard layout |
+| `gfx.pad(id)` | its state, or `nil` when it is gone. A standard pad: `a b x y lb rb back start ls rs guide misc` and `up down left right` (`true` while held), `lx ly rx ry` (the sticks, -1 to 1, down is +), `lt rt` (the triggers, 0 to 1). Any pad also has `buttons` (`[1]`, `[2]`, ... `true` while held), `axes` (-1 to 1) and `up down left right` from its hat |
+| `gfx.rumble(id, strong, weak [, ms])` | `true`, or `nil, message`. The big and the small motor, 0 to 1, for `ms` (300 if not given, at most 10000); `0, 0` stops |
 
 ## zip
 
@@ -415,6 +432,140 @@ s:write(t)
 s:drain()
 s:close()
 ```
+
+## mgf
+
+Widgets: the Lua side of MGF, LeptOS's own toolkit (`libmgf.so`; the
+guide to it, with the C side, is [mgf.md](mgf.md)). Where `gfx` draws pixels, `mgf` puts
+buttons, fields, lists and menus in a window, in the user's theme, with
+the keys and focus people expect.
+
+```lua
+local mgf = require "mgf"
+local win = mgf.window("Hello", 320, 160)
+local col = win:vbox()
+local name = col:lineedit("")
+name:set_placeholder("Your name")
+col:button("&Greet"):on("clicked", function()
+  mgf.message(win, "info", "ok", "Hello, " .. name:text())
+end)
+mgf.run()                       -- until the last window closes, or mgf.quit
+```
+
+**Widgets are values.** A widget is a userdata with methods
+(`w:text()`); it holds fields of the program's own too (`w.count = 3`).
+The same widget always comes back as the same value (`w:parent()`, a
+handler's argument). When a widget is destroyed (`w:destroy()`,
+`w:close()` of its window) the value stays but is dead: `w:alive()` is
+false and its methods raise an error.
+
+**Making them.** A window: `mgf.window(title, w, h [, "resizable" |
+"dialog"])`, or `mgf.offscreen(w, h)` (nothing shown; for tests). Then
+each widget is made by its parent's method: `vbox`, `hbox`, `grid`,
+`form`, `panel`, `groupbox(title)`, `label(text)`, `button(text)`,
+`checkbox(text, checked)`, `radio(text)`, `lineedit(text)`,
+`textedit(text)`, `spinbox(min, max, value)`, `slider(min, max, value
+[, vertical])`, `progress(max)`, `image(path)`, `separator`, `spacer`,
+`listbox`, `listview`, `combobox`, `tree`, `tabs`, `scrollarea`,
+`splitter([vertical])`, `menubar`, `toolbar`, `statusbar`. An `&` in a
+label marks its Alt letter.
+
+**Layout.** `set_stretch(n)`, `set_spacing(px)`, `set_margins(px)`,
+`set_align("fill" | "start" | "center" | "end")`, `set_size_hint(w, h)`;
+in a grid `child:place(row, col [, rows, cols])`, `grid:col_stretch(c,
+n)`; in a form `form:row("&Label", field)`. These return the widget, so
+they chain: `col:button("OK"):set_align("end")`.
+
+**Every widget:** `text`, `set_text`, `name`, `set_name`, `class`,
+`parent`, `window`, `find(name)`, `enabled`/`set_enabled`,
+`visible`/`set_visible`, `focus`, `focused`, `checked`/`set_checked`,
+`value`/`set_value` (a number, or a list's, combo box's or tab's current
+one, from 1; nil for none), `set_range(min, max)`, `geometry`, `destroy`.
+
+**Handlers:** `w:on(signal, fn)` calls `fn(w)`. Signals: `"clicked"`,
+`"changed"`, `"activated"` (Enter, a double click), `"close"` (a
+window's close box; `w:cancel()` keeps it open), `"resized"`,
+`"focus_in"`, `"focus_out"`, `"sorted"`, `"expanding"` (a tree item
+opening), `"context"` (a right click, the Menu key, Shift+F10: where, `local x, y
+= w:context_pos()`; over which row, `list:row_at(x, y)`) — or Qt's names: `"toggled"`, `"valueChanged"`,
+`"textChanged"`, `"returnPressed"`... `win:shortcut("Ctrl+S", fn)` works
+anywhere in the window. A handler's error stops `mgf.run` and comes out
+of it, with the handler's traceback.
+
+**Lists and the rest:** `list:add(text)` (its row), `add_column(title,
+width)`, `cell(row [, col])`, `set_cell(row, col, text)`, `remove(row)`,
+`clear`, `count`, `sort([col, descending])`, `set_multi`,
+`selected(row)`, `select(row, on)`, `row_at(x, y)`; `combo:add(text)`; `tabs:add(title)`
+(the page: a column to fill); `toolbar:add(text)`; `status:message(text)`;
+`area:set_widget(w)`. Trees: `tree:add_item(parent, text)` (parent nil:
+at the top) gives an item; `item_text`, `set_item_text`, `children(item)`,
+`item_parent`, `expand(item, open)`, `set_expandable`, `current_item`,
+`set_current_item`, `event_item` (in `"expanding"`), `remove_item`.
+
+**Menus:** `local m = mgf.menu()`; `m:add("&Save", "Ctrl+S", fn
+[, { checkable = true, checked = false, enabled = true }])` calls
+`fn(text, checked)`; `m:add_submenu(text, other)`, `m:add_separator()`.
+Give it to a menu bar, `win:menubar():add("&File", m)`, or show it as a
+context menu, `w:popup(m, x, y)`. A menu goes to one place only.
+
+**Dialogs:** `local d = mgf.dialog(owner, title, w, h)`, fill it, add
+`d:buttons(column)` (OK and Cancel), then `d:run()`: true for OK, false
+for Cancel (`d:done(result)` ends it). Close it after with `d:close()`.
+The system's: `mgf.message(win, "info" | "warning" | "error", "ok" |
+"okcancel" | "yesno", text)` (true for OK/Yes), `mgf.input(win, prompt,
+initial)`, `mgf.open_file(win, filter, dir)`, `mgf.save_file`,
+`mgf.pick_folder`, `mgf.pick_color(win, 0xRRGGBB)`, `mgf.pick_font`: each
+gives nil when cancelled.
+
+**Qt Designer forms** ([form_dialog.md](form_dialog.md): the widgets a
+`.ui` may hold):
+
+```lua
+local ui = assert(mgf.ui(win, "/apps/myapp/share/myapp/main.ui"))
+ui:connect{
+  on_save_clicked = function(w) ... end,           -- on_<objectName>_<signal>
+  on_size_valueChanged = function(w) ... end,
+}
+ui:load_values(home .. "/.config/myapp/settings")
+print(ui:get("size"), ui:widget("save"):text())
+local d, form = mgf.ui_dialog(win, "/apps/myapp/share/myapp/prefs.ui")
+if d:run() then form:save_values(path) end
+d:close()
+```
+
+`ui:values()` is a table of every field's text; `ui:set(name, value)`.
+
+**Loops of your own:** `mgf.process([ms])` handles what came in (waiting
+up to `ms`), and returns true once the program is quitting.
+`mgf.timer(ms, fn [, repeat])` calls `fn(id)`; `mgf.timer_stop(id)`.
+
+## game
+
+Achievements, stats and saves for a game in a pack (libgame; the whole
+story, with the achievements file a pack declares, is in
+[games.md](games.md)). LeptOS GP uses it.
+
+```lua
+local ok, game = pcall(require, "game")         -- optional: plays the same without
+if ok and game.init() then
+    game.unlock("first_win")                    -- true when newly: a toast says so
+    game.progress("hundred_laps", game.add_stat("laps"))
+end
+```
+
+| Call | |
+|---|---|
+| `game.init([name])` | which game: the pack's name, or from `LEPT_APP` (applaunch sets it). `true`, or `nil` and why |
+| `game.name()` | its name |
+| `game.unlock(id)` | `true` if unlocked now, `false` if it already was; `nil`, `"no such achievement"` |
+| `game.progress(id, n)` | towards the achievement's `goal`; unlocks at it (same results) |
+| `game.unlocked(id)` | `true` or `false` (`nil` if no such) |
+| `game.reset([id])` | back to locked; all of them without an id |
+| `game.stat(name)`, `game.set_stat(name, n)`, `game.add_stat(name [, n])` | named integers kept for the player (never set: 0); `add_stat` returns the new value, by 1 without `n` |
+| `game.max_stat(name, n)`, `game.min_stat(name, n)` | keep the larger (a score) or the smaller (a time): `true` if `n` is a new best |
+| `game.save_dir()`, `game.save_path(file)` | the player's save folder for this game, and a file in it |
+| `game.achievements([name])` | `{ {id=, title=, description=, icon=, hidden=, goal=, progress=, unlocked=<time or false>}, ... }`, in the user's language |
+| `game.info([name])` | `{ title=, achievements=, unlocked=, played=<seconds>, times=, last=<time or false>, running=<since or false> }` |
 
 ## Examples on the system
 

@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MGF: LeptOS&#x27;s widget toolkit</title>
+<style>
+body { font: 16px/1.5 system-ui, sans-serif; max-width: 52em; margin: 2em auto; padding: 0 1em;
+       color: #1d2330; background: #fbfbf8; }
+h1, h2, h3 { line-height: 1.2; margin-top: 1.6em; }
+h1 { border-bottom: 2px solid #d8a43a; padding-bottom: .2em; }
+code { font: 14px/1.4 ui-monospace, monospace; background: #eef0f3; padding: 0 .25em; border-radius: 3px; }
+pre { background: #1e2430; color: #e8eaee; padding: .8em 1em; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; color: inherit; padding: 0; }
+table { border-collapse: collapse; margin: 1em 0; }
+th, td { border: 1px solid #cfd4dc; padding: .3em .6em; text-align: left; vertical-align: top; }
+th { background: #eef0f3; }
+blockquote { border-left: 4px solid #cfd4dc; margin-left: 0; padding-left: 1em; color: #4a5160; }
+a { color: #2a5d9b; }
+nav { font-size: 14px; color: #6a7180; }
+</style>
+</head>
+<body>
+<nav><a href="../README.html">LeptOS devkit</a></nav>
+<h1 id="mgf-leptos-s-widget-toolkit">MGF: LeptOS's widget toolkit</h1>
+<p>MGF, the Micro Graphical Framework, is LeptOS's own GUI toolkit: windows full of widgets (buttons, fields, lists, trees, menus, tabs, dialogs) laid out for you, drawn in the user's theme and font, with the keyboard handling people expect. It is <code>/lib/libmgf.so</code>, on top of libgfx (the window, drawing, the theme), with its header <code>mgf.h</code>. Lua programs use the same widgets through <code>require &quot;mgf&quot;</code> (<a href="lua_api.html">lua_api.md</a>).</p>
+<p>Programs on it: Files (<code>src/user/apps/filer</code>), the Markdown editor (<code>src/user/apps/mdedit</code>), the form dialog <code>formdlg</code> (every <code>.ui</code> form, <a href="form_dialog.html">form_dialog.md</a>), and the devkit's <code>c-mgf</code> and <code>lua-mgf</code> templates.</p>
+<ul><li><a href="#a-first-program">A first program</a></li><li><a href="#building">Building</a></li><li><a href="#how-it-works">How it works</a></li><li><a href="#reference">Reference</a></li><li><a href="#qt-designer-forms">Qt Designer forms</a></li><li><a href="#a-widget-of-your-own">A widget of your own</a></li><li><a href="#testing">Testing</a></li><li><a href="#porting-a-gfx-program">Porting a gfx program</a></li><li><a href="#limits">Limits</a></li><li><a href="#files">Files</a></li></ul>
+<h2 id="a-first-program">A first program</h2>
+<pre><code>#include &lt;mgf.h&gt;
+
+static MgfWidget *name;
+
+static void on_greet(MgfWidget *w, void *data)
+{
+    char line[200];
+    snprintf(line, sizeof line, &quot;Hello, %s!&quot;, mgf_text(name));
+    mgf_message(mgf_window_of(w), &quot;info&quot;, &quot;ok&quot;, line);
+}
+
+int main(int argc, char **argv)
+{
+    mgf_init(argc, argv);
+    MgfWidget *win = mgf_window(&quot;Hello&quot;, 320, 140, MGF_RESIZABLE);
+    MgfWidget *form = mgf_form(win);                 /* labels left, fields right */
+    name = mgf_lineedit(form, &quot;&quot;);
+    mgf_form_row(form, &quot;&amp;Name:&quot;, name);
+    MgfWidget *greet = mgf_button(form, &quot;&amp;Greet&quot;);
+    mgf_button_set_default(greet, 1);                /* Enter presses it */
+    mgf_on(greet, MGF_CLICKED, on_greet, NULL);
+    return mgf_run();                                /* until the window closes */
+}</code></pre>
+<p>Every MGF program has this shape: <code>mgf_init</code>, a window, widgets made inside their parents, handlers connected to signals, then <code>mgf_run</code>. The <code>&amp;</code> in <code>&amp;Name:</code> underlines the N: Alt+N goes to the field.</p>
+<h2 id="building">Building</h2>
+<p><strong>In the LeptOS tree</strong>, an app in <code>src/user/apps/&lt;name&gt;/</code> gets MGF's header with an <code>app.mk</code> of one line (the library is linked by itself: dynamic apps link every LeptOS library "as needed"):</p>
+<pre><code>$(BUILD_DIR)/app/apps/&lt;name&gt;/%.o: APP_CFLAGS += $(MGF_CFLAGS)</code></pre>
+<p><strong>With the devkit</strong>, <code>leptos-cc</code> finds <code>mgf.h</code> and links <code>libmgf.so</code> when the program uses it; <code>pkg-config leptos-mgf</code> gives the flags to other build systems. Start from a template:</p>
+<pre><code>bin/lapp-new c-mgf notes &quot;Notes&quot;        # a notepad in C
+bin/lapp-new lua-mgf notes &quot;Notes&quot;      # the same in Lua</code></pre>
+<p><strong>In the simulator</strong> (devkit <a href="simulator.html"><code>docs/simulator.md</code></a>), Lua apps on MGF run as on LeptOS: its <code>/bin/lua</code> carries MGF.</p>
+<h2 id="how-it-works">How it works</h2>
+<p><strong>Handles.</strong> A widget is an <code>MgfWidget *</code>, made by a function that takes its parent: <code>mgf_button(parent, &quot;OK&quot;)</code>. The parent owns it: <code>mgf_destroy(w)</code> destroys it and its children, and closing a window (<code>mgf_close</code>, or its close box) destroys everything in it. Just before a widget goes it emits <code>MGF_DESTROYED</code>, the place to free what you hung on it (<code>mgf_set_user</code>).</p>
+<p><strong>Signals.</strong> <code>mgf_on(w, MGF_CLICKED, fn, data)</code> calls <code>fn(w, data)</code> each time. Several handlers may listen to one signal; they run in the order they were connected. The signals:</p>
+<table><thead><tr><th>Signal</th><th>When</th></tr></thead><tbody><tr><td><code>MGF_CLICKED</code></td><td>a button was pressed and released over it (or Space / Enter on it)</td></tr><tr><td><code>MGF_CHANGED</code></td><td>its value changed: text, a check, a number, the current row, a page</td></tr><tr><td><code>MGF_ACTIVATED</code></td><td>Enter or a double click on an item (a list row, a tree leaf)</td></tr><tr><td><code>MGF_CLOSE</code></td><td>a window's close box; <code>mgf_cancel(w)</code> in the handler keeps it open</td></tr><tr><td><code>MGF_RESIZED</code></td><td>its size changed</td></tr><tr><td><code>MGF_FOCUS_IN</code>, <code>MGF_FOCUS_OUT</code></td><td>it got or lost the keyboard</td></tr><tr><td><code>MGF_DESTROYED</code></td><td>it is about to be destroyed</td></tr><tr><td><code>MGF_SORTED</code></td><td>a list's header was clicked (the list sorted itself)</td></tr><tr><td><code>MGF_EXPANDING</code></td><td>a tree item opens: fill in its children now</td></tr><tr><td><code>MGF_CONTEXT</code></td><td>a context menu is asked for: a right click, the Menu key, Shift+F10</td></tr><tr><td><code>MGF_SIGNAL_USER</code> + n</td><td>your own, sent with <code>mgf_emit</code></td></tr></tbody></table>
+<p><code>MGF_CONTEXT</code> goes to the widget under the pointer (the focused one, for a key), or to the nearest parent that listens; <code>mgf_context_pos</code> says where, and a right click in a list makes the row under it current first:</p>
+<pre><code>static void on_context(MgfWidget *list, void *data)
+{
+    int x, y;
+    mgf_context_pos(list, &amp;x, &amp;y);
+    int row = mgf_list_row_at(list, x, y);   /* -1: below the rows */
+    mgf_menu_popup(row &gt;= 0 ? item_menu : folder_menu, list, x, y);
+}</code></pre>
+<p><strong>Layout.</strong> Containers place their children; nothing has coordinates of its own unless you set them. A <code>vbox</code> stacks its children, an <code>hbox</code> puts them side by side, a <code>grid</code> puts each in a cell, a <code>form</code> makes rows of a label and a field. Each child gets its preferred size (<code>mgf_size_hint</code>), and the room left goes to those with a stretch (<code>mgf_set_stretch(w, 1)</code>). Layout is lazy: it happens before the next paint, or when you call <code>mgf_layout(window)</code> (do, before reading a geometry). A layout (or group box) made in the window fills it, less the room of its bars: the menu bar and tool bars dock at the top, the status bar at the bottom, by themselves (<code>mgf_menubar(win)</code>, <code>mgf_toolbar(win)</code>, <code>mgf_statusbar(win)</code>).</p>
+<p><strong>Painting</strong> is lazy too: a change marks the widget (<code>mgf_update</code>), and the loop repaints what was marked, once, then shows it. Popups (menus, a combo box's list) are windows of their own.</p>
+<p><strong>The keyboard.</strong> A click gives a widget the focus if it takes it; Tab and Shift+Tab go round them in the order they were made. An <code>&amp;</code> in a label, button, group, tab or menu title marks its letter: Alt and the letter goes there (the letters are underlined while Alt is held). Enter presses the window's default button (<code>mgf_button_set_default</code>), Esc its cancel button. Keys a widget does not use go up to its parents, then to the window's shortcuts (<code>mgf_shortcut(win, &quot;Ctrl+S&quot;, fn, data)</code>) and the menu bar's (an item's shortcut works while its menu is closed). F10 opens the menu bar.</p>
+<p><strong>The look.</strong> Colours, outlines, the button style and the font come from the user's theme and Appearance settings, and change while the program runs when the user changes them. <code>mgf_color(MGF_COLOR_TEXT)</code> and the like give a theme's colours to widgets of your own; <code>mgf_text_width</code> and <code>mgf_text_height</code> measure in the user's font.</p>
+<p><strong>The loop.</strong> <code>mgf_run</code> handles input, timers and painting until every window is closed or <code>mgf_quit(code)</code> is called, and returns the code. A program with a loop of its own calls <code>mgf_process(timeout_ms)</code> instead, which handles what came and returns 1 once it is time to stop. <code>mgf_timer(ms, repeat, fn, data)</code> calls <code>fn(data)</code> after <code>ms</code>, once or every <code>ms</code>.</p>
+<p><strong>Dialogs.</strong> <code>mgf_dialog(owner, title, w, h)</code> is a window that <code>mgf_dialog_run</code> shows and waits on, the other windows taking no input, until <code>mgf_dialog_done(dialog, result)</code>; then <code>mgf_close</code> it. <code>mgf_dialog_buttons</code> adds OK and Cancel (done 1 and 0). The system's dialogs wait for their answer: <code>mgf_message</code>, <code>mgf_input</code>, <code>mgf_open_file</code>, <code>mgf_save_file</code>, <code>mgf_pick_folder</code>, <code>mgf_pick_color</code>, <code>mgf_pick_font</code>.</p>
+<p><strong>Translation.</strong> MGF's own words (OK, Cancel, Yes, No) are in the user's language. Your strings are yours to translate, with gettext, as any LeptOS program does (<a href="localization.html">localization.md</a>).</p>
+<h2 id="reference">Reference</h2>
+<p><code>mgf.h</code> has a comment on each function; this is the map.</p>
+<p><strong>Starting and running</strong></p>
+<table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td><code>mgf_init(argc, argv)</code></td><td>once, first</td></tr><tr><td><code>mgf_window(title, w, h, flags)</code></td><td>a window: <code>MGF_RESIZABLE</code> (maximise, resize), <code>MGF_DIALOG</code> (a close box only)</td></tr><tr><td><code>mgf_window_offscreen(w, h)</code></td><td>a window never shown (tests, drawing into an image); <code>mgf_window_pixels</code></td></tr><tr><td><code>mgf_window_resize(win, w, h)</code></td><td>a new size</td></tr><tr><td><code>mgf_run()</code>, <code>mgf_quit(code)</code>, <code>mgf_process(ms)</code></td><td>the loop</td></tr><tr><td><code>mgf_close(win)</code></td><td>close it now (no <code>MGF_CLOSE</code>: ask before, if there is unsaved work)</td></tr><tr><td><code>mgf_timer(ms, repeat, fn, data)</code>, <code>mgf_timer_stop(id)</code></td><td>timers</td></tr></tbody></table>
+<p><strong>Every widget</strong></p>
+<table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td><code>mgf_set_text</code>, <code>mgf_text</code></td><td>its text: a label's, a button's, a field's, a window's title</td></tr><tr><td><code>mgf_set_name</code>, <code>mgf_name</code>, <code>mgf_find(root, name)</code></td><td>names, to find widgets by</td></tr><tr><td><code>mgf_set_user</code>, <code>mgf_user</code></td><td>a pointer of yours</td></tr><tr><td><code>mgf_set_visible</code>, <code>mgf_visible</code>, <code>mgf_set_enabled</code>, <code>mgf_enabled</code></td><td>shown, usable</td></tr><tr><td><code>mgf_set_focus</code>, <code>mgf_focus(win)</code>, <code>mgf_focus_next</code></td><td>the keyboard</td></tr><tr><td><code>mgf_geometry</code>, <code>mgf_window_rect</code>, <code>mgf_set_geometry</code></td><td>where (after <code>mgf_layout</code>)</td></tr><tr><td><code>mgf_parent</code>, <code>mgf_first_child</code>, <code>mgf_next_sibling</code>, <code>mgf_window_of</code></td><td>the tree</td></tr><tr><td><code>mgf_update</code>, <code>mgf_update_rect</code></td><td>paint it again</td></tr><tr><td><code>mgf_destroy</code></td><td>it and its children</td></tr></tbody></table>
+<p><strong>Layouts</strong>: <code>mgf_vbox</code>, <code>mgf_hbox</code>, <code>mgf_grid</code> (<code>mgf_grid_cell</code>, <code>mgf_grid_col_stretch</code>, <code>mgf_grid_row_stretch</code>), <code>mgf_form</code> (<code>mgf_form_row</code>), <code>mgf_spacer</code>; <code>mgf_set_spacing</code>, <code>mgf_set_margins</code>, <code>mgf_set_stretch</code>, <code>mgf_set_align</code> (<code>MGF_ALIGN_FILL</code>, <code>_START</code>, <code>_CENTER</code>, <code>_END</code>), <code>mgf_set_size_hint</code>.</p>
+<p><strong>Controls</strong></p>
+<table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td><code>mgf_label</code></td><td>text; <code>mgf_label_set_buddy</code> (whose field Alt+letter goes to), <code>mgf_label_set_wrap</code> (word wrap, n lines)</td></tr><tr><td><code>mgf_button</code></td><td><code>MGF_CLICKED</code>; <code>mgf_button_set_default</code>, <code>mgf_button_set_cancel</code></td></tr><tr><td><code>mgf_checkbox</code>, <code>mgf_radio</code></td><td><code>mgf_checked</code>, <code>mgf_set_checked</code>; radios in one parent: one is on</td></tr><tr><td><code>mgf_groupbox(parent, title)</code></td><td>a frame with a title, holding a layout</td></tr><tr><td><code>mgf_image(parent, path)</code></td><td>a picture (PNG, JPEG, ... : libimage); <code>mgf_image_set</code></td></tr><tr><td><code>mgf_separator</code></td><td>a line</td></tr><tr><td><code>mgf_lineedit</code></td><td>a line of text; <code>_set_password</code>, <code>_set_max</code>, <code>_set_placeholder</code></td></tr><tr><td><code>mgf_textedit</code></td><td>text of many lines: selection, clipboard, the wheel; <code>_set_readonly</code></td></tr><tr><td><code>mgf_spinbox</code>, <code>mgf_slider</code>, <code>mgf_progress</code></td><td>numbers: <code>mgf_value</code>, <code>mgf_set_value</code>, <code>mgf_set_range</code>; <code>mgf_slider_set_color</code></td></tr></tbody></table>
+<p><strong>Lists</strong>: <code>mgf_listbox</code> (one column) and <code>mgf_listview</code> (columns with a header: click to sort, drag an edge to resize), both "lists": <code>mgf_list_add_column</code>, <code>_add</code>, <code>_set_cell</code>, <code>_cell</code>, <code>_set_icon</code>, <code>_set_data</code>, <code>_data</code>, <code>_remove</code>, <code>_clear</code>, <code>_count</code>, <code>_current</code>, <code>_set_current</code>, <code>_set_multi</code>, <code>_selected</code>, <code>_select</code>, <code>_row_at</code>, <code>_sort</code>, <code>_sort_column</code>; <code>mgf_list_set_virtual(list, rows, cell, data)</code> for rows the program holds (millions: only those in view are asked for). <code>mgf_compare_natural</code> sorts as people expect ("file2" before "file10"). <strong>Combo boxes</strong>: <code>mgf_combobox</code>, <code>mgf_combo_add</code>, <code>_clear</code>, <code>_count</code>, <code>_current</code>, <code>_set_current</code>.</p>
+<p><strong>Trees</strong>: <code>mgf_tree</code>; items are <code>MgfTreeItem *</code>: <code>mgf_tree_add(tree, parent, text)</code>, <code>_remove</code>, <code>_clear</code>, <code>_text</code>, <code>_set_text</code>, <code>_set_data</code>, <code>_data</code>, <code>_set_icon</code>, <code>_expand</code>, <code>_expanded</code>, <code>_set_expandable</code> (a folder not read yet: fill it on <code>MGF_EXPANDING</code>, <code>mgf_tree_event_item</code>), <code>_parent</code>, <code>_first_child</code>, <code>_next_sibling</code>, <code>_current</code>, <code>_set_current</code>, <code>_sort</code>.</p>
+<p><strong>The window's frame</strong></p>
+<table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td><code>mgf_menubar(win)</code>, <code>mgf_menubar_add(bar, &quot;&amp;File&quot;, menu)</code></td><td>the menu bar</td></tr><tr><td><code>mgf_menu_new</code>, <code>mgf_menu_add(menu, &quot;&amp;Save&quot;, &quot;Ctrl+S&quot;, fn, data)</code></td><td>menus; <code>_add_submenu</code>, <code>_add_separator</code>; items: <code>mgf_menu_item_set_enabled</code>, <code>_set_checkable</code>, <code>_set_checked</code>, <code>_checked</code>, <code>_text</code></td></tr><tr><td><code>mgf_menu_popup(menu, w, x, y)</code></td><td>a context menu (free it yourself: <code>mgf_menu_free</code>)</td></tr><tr><td><code>mgf_toolbar</code>, <code>mgf_toolbar_add</code>, <code>_add_separator</code></td><td>a row of buttons with icons</td></tr><tr><td><code>mgf_statusbar</code>, <code>mgf_statusbar_message</code></td><td>the line at the bottom</td></tr><tr><td><code>mgf_tabs</code>, <code>mgf_tabs_add</code> (a page: a column), <code>_current</code>, <code>_set_current</code></td><td>pages</td></tr><tr><td><code>mgf_splitter(parent, flags)</code>, <code>_set_pos</code>, <code>_pos</code></td><td>two panes and a bar to drag; hide one and the other takes it all</td></tr><tr><td><code>mgf_scrollarea</code>, <code>_set_widget</code>, <code>_scroll_to</code>, <code>_offset</code></td><td>a view on something bigger</td></tr><tr><td><code>mgf_shortcut(win, &quot;Ctrl+Shift+S&quot;, fn, data)</code></td><td>a key anywhere in the window</td></tr></tbody></table>
+<h2 id="qt-designer-forms">Qt Designer forms</h2>
+<p>A <code>.ui</code> file made in Qt Designer becomes MGF widgets in a window of yours, with its handlers found by name, as Qt's <code>connectSlotsByName</code> does. Which widgets a form may hold: <a href="form_dialog.html">form_dialog.md</a>.</p>
+<pre><code>static void on_save_clicked(MgfWidget *w, void *data) { ... }
+static void on_size_valueChanged(MgfWidget *w, void *data) { ... }
+
+static const MgfUiHandler handlers[] = {
+    { &quot;on_save_clicked&quot;, on_save_clicked },
+    { &quot;on_size_valueChanged&quot;, on_size_valueChanged },
+    { NULL, NULL }
+};
+
+MgfUi *ui = mgf_ui_load(window, &quot;/apps/myapp/share/myapp/main.ui&quot;);
+if (!ui) { int line; fprintf(stderr, &quot;%s (line %d)\n&quot;, mgf_ui_error(&amp;line), line); }
+mgf_ui_connect(ui, handlers, NULL);       /* on_&lt;objectName&gt;_&lt;signal&gt; */
+MgfWidget *save = mgf_ui_widget(ui, &quot;save&quot;);</code></pre>
+<ul><li>Handler names are <code>on_</code>, the widget's <code>objectName</code>, <code>_</code>, and a signal: Qt's (<code>clicked</code>, <code>toggled</code>, <code>valueChanged</code>, <code>textChanged</code>, <code>currentIndexChanged</code>, <code>returnPressed</code>, <code>itemActivated</code>...) or MGF's (<code>changed</code>, <code>activated</code>). A widget name may hold <code>_</code> (<code>font_size</code>); a signal never does.</li><li>A slot connected in Designer's signal/slot editor calls the handler of the slot's name; <code>accept()</code> and <code>reject()</code> end a dialog.</li><li>Values as text, the same as <code>formdlg</code> writes: <code>mgf_ui_get</code>, <code>mgf_ui_set</code>, <code>mgf_ui_values</code>; values files: <code>mgf_ui_load_values</code>, <code>mgf_ui_save_values</code> (other lines in the file are kept).</li><li><code>mgf_ui_dialog(owner, path, flags, &amp;ui)</code> makes a dialog of a form, its button box's OK and Cancel ending it (<code>mgf_dialog_run</code>: 1 or 0); with <code>MGF_UI_BUTTONS_END</code> any push button ends it too.</li><li>The form's text is translated in the domain set by the <code>.ui</code> (or "forms"), as <code>formdlg</code> does.</li></ul>
+<h2 id="a-widget-of-your-own">A widget of your own</h2>
+<p>A class is an <code>MgfClass</code>: a name, the size of its private data, and functions, any of which may be NULL:</p>
+<pre><code>struct clock { int seconds; };
+
+static void clock_paint(MgfWidget *w, MgfPainter *p)
+{
+    struct clock *c = mgf_priv(w);
+    char t[16];
+    snprintf(t, sizeof t, &quot;%02d:%02d&quot;, c-&gt;seconds / 60, c-&gt;seconds % 60);
+    mgf_paint_fill(p, 0, 0, mgf_paint_width(p), mgf_paint_height(p), mgf_color(MGF_COLOR_FIELD));
+    mgf_paint_text(p, 4, 4, t, mgf_color(MGF_COLOR_TEXT));
+}
+
+static int clock_event(MgfWidget *w, const MgfEvent *ev)
+{
+    if (ev-&gt;type == MGF_EV_PRESS) { ((struct clock *)mgf_priv(w))-&gt;seconds = 0; mgf_update(w); return 1; }
+    return 0;                               /* not used: to the parent */
+}
+
+static void clock_hint(MgfWidget *w, int *width, int *height)
+{
+    (void)w;
+    *width = mgf_text_width(&quot;00:00&quot;) + 8;
+    *height = mgf_text_height() + 8;
+}
+
+static const MgfClass clock_class = { &quot;clock&quot;, sizeof(struct clock), NULL, NULL,
+                                      clock_paint, clock_event, clock_hint, NULL, NULL };
+
+MgfWidget *clock = mgf_widget_new(parent, &amp;clock_class);</code></pre>
+<ul><li><strong>paint</strong> draws in the widget's own coordinates, clipped to what is being painted: <code>mgf_paint_fill</code>, <code>_frame</code>, <code>_text</code>, <code>_button</code> (in the theme's style), <code>_rgba</code> (an image, scaled and blended), <code>_fade</code>. For more (fonts of your own, TrueType, pixels), draw with libgfx: <code>mgf_paint_gfx_begin</code> gives a <code>struct gfx_window</code> of the part being painted, and the offset to add; <code>mgf_paint_gfx_end</code> puts it back. The Markdown editor's preview draws this way.</li><li><strong>event</strong> gets <code>MGF_EV_PRESS</code>, <code>_RELEASE</code>, <code>_MOVE</code>, <code>_WHEEL</code>, <code>_ENTER</code>, <code>_LEAVE</code>, <code>_KEY</code>, <code>_FOCUS_IN</code>, <code>_FOCUS_OUT</code>, with the pointer in its coordinates, the buttons, the key (scancode, extended, the text it typed, the modifiers <code>MGF_MOD_*</code>). Return 1 if it was used; 0 sends keys, the wheel and presses on to the parent. After a press the widget gets the moves and the release, wherever the pointer goes.</li><li><code>mgf_set_flags(w, MGF_FOCUSABLE, 1)</code> lets it take the keyboard.</li><li><strong>size_hint</strong> is what a layout gives it; <strong>layout</strong> places its children, if it has any; <strong>init</strong>, <strong>destroy</strong> and <strong>text_changed</strong> are called as their names say.</li></ul>
+<h2 id="testing">Testing</h2>
+<p>A program on MGF can be tested without a screen: make its windows with <code>mgf_window_offscreen</code>, feed them input as the display would (<code>mgf_feed_mouse(win, kind, x, y, buttons, wheel)</code>, <code>mgf_feed_key(win, scancode, extended, pressed, mods, text)</code>), paint with <code>mgf_repaint</code> and look at <code>mgf_window_pixels</code>. <code>mgf_popup_top()</code> is the open menu or list, to feed it in turn. MGF's own test, <code>mgftest</code> (<code>src/user/apps/mgftest</code>, over 300 checks), runs at every boot this way; <code>mgfluatest.lua</code> does the same for the Lua binding.</p>
+<h2 id="porting-a-gfx-program">Porting a gfx program</h2>
+<p>A libgfx program owns its loop: it waits for an event, works out what was under the pointer, changes its state, and draws everything again. On MGF the widgets do that part, and the program keeps only its own work. Files and the Markdown editor were ported this way (each lost about half its lines); the steps:</p>
+<ol><li><strong>Keep the work, drop the drawing.</strong> Separate what the program does (Files: reading folders, copying, the trash; the editor: parsing Markdown) from how it draws and reads input. The first part stays as it is.</li><li><strong>Map each part of the screen to a widget.</strong> A header or footer strip becomes a label or the status bar; a hand-drawn list with its scroll bar becomes a list view (<code>mgf_list_set_data</code> remembers which of your items a row is); a hand-drawn menu becomes an <code>MgfMenu</code>; a split pane, a splitter; a typed-in name, <code>mgf_input</code>; a text area, a text edit. MGF brings the keys and the mouse handling with them.</li><li><strong>Turn the event loop into handlers.</strong> What a key or click did in the <code>switch</code> becomes a handler on the widget's signal (<code>MGF_ACTIVATED</code> for "Enter or a double click", <code>MGF_CONTEXT</code> for the right-click menu) or a window shortcut (<code>mgf_shortcut(win, &quot;Del&quot;, ...)</code>). The loop itself becomes <code>mgf_run()</code>.</li><li><strong>What MGF has no widget for</strong> becomes a class of your own (see above). If it drew with libgfx, its drawing code can stay as it was: call it between <code>mgf_paint_gfx_begin</code> and <code>_end</code>, adding the offset.</li><li><strong>Drop what MGF does for you</strong>: the theme (and following its changes), the user's font and its scale, maximising and resizing, damage and <code>gfx_show</code>.</li><li><strong>Build it as a dynamic app</strong> (<code>src/user/apps/&lt;name&gt;/</code> and its <code>app.mk</code>, above). A program that was in <code>src/user/programs/</code> moves: check <code>src/locale/&lt;name&gt;/POTFILES</code> and the docs for its old path.</li><li><strong>Look at the strings</strong>: translations are found by the exact text, so keep the old texts (without <code>&amp;</code>) unless you update the catalogs too.</li></ol>
+<p>Two things to mind:</p>
+<ul><li>Signals fire while you change things: filling a list moves its current row, and <code>MGF_CHANGED</code> comes each time. Keep what you need before, or ignore signals while you fill (a flag), as Files and the editor do.</li><li><code>mgf_close</code> closes at once. Ask about unsaved work in the <code>MGF_CLOSE</code> handler (for the close box) <em>and</em> before your own Quit.</li></ul>
+<h2 id="limits">Limits</h2>
+<ul><li>One thread: call MGF only from the thread that runs its loop.</li><li>No drag and drop between widgets or programs, no rich text, no accessibility layer yet.</li><li>A grid has at most 32 rows and columns; a line edit holds 1023 bytes.</li><li>Lua: tree items and menu items are light userdata, good while the item exists.</li></ul>
+<h2 id="files">Files</h2>
+<table><thead><tr><th>File</th><th>What</th></tr></thead><tbody><tr><td><code>src/user/lib/mgf/mgf.h</code></td><td>the API, with a comment on each function</td></tr><tr><td><code>src/user/lib/mgf/mgf_core.c</code>, <code>mgf_hit.c</code>, <code>mgf_focus.c</code></td><td>widgets, signals, context menus, hit testing, the focus</td></tr><tr><td><code>src/user/lib/mgf/mgf_window.c</code></td><td>windows, input, the loop, timers, popups</td></tr><tr><td><code>src/user/lib/mgf/mgf_layout.c</code>, <code>mgf_dist.c</code></td><td>box, grid and form layouts</td></tr><tr><td><code>src/user/lib/mgf/mgf_paint.c</code></td><td>painting, clipping, the theme's parts</td></tr><tr><td><code>src/user/lib/mgf/mgf_controls.c</code>, <code>mgf_input.c</code>, <code>mgf_textedit.c</code>, <code>mgf_image.c</code></td><td>the controls</td></tr><tr><td><code>src/user/lib/mgf/mgf_list.c</code>, <code>mgf_tree.c</code>, <code>mgf_scroll.c</code>, <code>mgf_sort.c</code></td><td>lists, trees, scrolling</td></tr><tr><td><code>src/user/lib/mgf/mgf_menu.c</code>, <code>mgf_frame.c</code>, <code>mgf_shortcut.c</code>, <code>mgf_keys.c</code>, <code>mgf_keyname.c</code></td><td>menus, tool and status bars, tabs, splitter, shortcuts, key names</td></tr><tr><td><code>src/user/lib/mgf/mgf_dialog.c</code></td><td>dialogs, the system's dialogs</td></tr><tr><td><code>src/user/lib/mgf/mgf_ui.c</code>, <code>mgf_uiname.c</code></td><td>Qt Designer forms</td></tr><tr><td><code>src/user/apps/lua/luamgf.c</code></td><td>the Lua binding</td></tr><tr><td><code>src/user/apps/mgftest/mgftest.c</code>, <code>src/packs/tests/lua/mgfluatest.lua</code></td><td>the tests</td></tr></tbody></table>
+</body>
+</html>

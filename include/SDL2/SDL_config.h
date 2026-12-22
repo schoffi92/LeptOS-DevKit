@@ -11,12 +11,16 @@
  *   audio   our driver (lib/sdl2/SDL_leptosaudio.c): an audiod stream
  *   threads pthreads (docs/threads.md); timers through clock_gettime
  *   loadso  dlopen; filesystem: ours (lib/sdl2/SDL_leptosfilesystem.c)
- * No joysticks, haptics, sensors, HIDAPI or power information.
+ *   joystick  ours (lib/sdl2/SDL_leptosjoystick.c): inputd's pads, and
+ *           game controllers for those in the standard layout; rumble
+ * No haptics (SDL_JoystickRumble needs none), sensors, HIDAPI or power
+ * information.
  *
- * Our two drivers fill SDL's "dummy" places (SDL_VIDEO_DRIVER_DUMMY,
- * SDL_AUDIO_DRIVER_DUMMY): SDL's lists of drivers are fixed in its
- * sources, and those two are the ones every platform may have. Their
- * names are "leptos"; SDL's own dummy drivers are not built.
+ * Our drivers fill SDL's "dummy" places (SDL_VIDEO_DRIVER_DUMMY,
+ * SDL_AUDIO_DRIVER_DUMMY, SDL_JOYSTICK_DUMMY): SDL's lists of drivers are
+ * fixed in its sources, and those are the ones every platform may have.
+ * The video and audio ones are named "leptos"; SDL's own dummy drivers
+ * are not built.
  */
 #ifndef SDL_config_h_
 #define SDL_config_h_
@@ -147,7 +151,6 @@
 #define HAVE_IMMINTRIN_H 1
 
 /* The parts of SDL left out. */
-#define SDL_JOYSTICK_DISABLED 1
 #define SDL_HAPTIC_DISABLED 1
 #define SDL_HIDAPI_DISABLED 1
 #define SDL_SENSOR_DISABLED 1
@@ -166,7 +169,7 @@
 #define SDL_MISC_DUMMY 1                /* SDL_OpenURL: not supported */
 #define SDL_HAPTIC_DUMMY 1
 #define SDL_SENSOR_DUMMY 1
-#define SDL_JOYSTICK_DUMMY 1
+#define SDL_JOYSTICK_DUMMY 1             /* ours: inputd's pads (see above) */
 
 /* SDL's dynamic API stays on (SDL insists): setting SDL_DYNAMIC_API=path
    in the environment makes a program use the SDL at path instead, through

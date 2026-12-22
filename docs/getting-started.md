@@ -26,8 +26,12 @@ The Lua modules are in `lua/lua_api.md`; the C libraries in
 | `lua-window` | a Lua script with a window: a button, a count, keys |
 | `lua-terminal` | a Lua script in a Terminal window, reading every key |
 | `c-window` | the same window app in C |
+| `lua-mgf` | a notepad in Lua on MGF, LeptOS's widgets: menus, an editor, file dialogs |
+| `c-mgf` | the same notepad in C (`docs/mgf.md`) |
 | `c-console` | a C program in a Terminal window |
 | `c-opengl` | a C program drawing with OpenGL 1.1 in an SDL 2 window |
+| `lua-game` | a game in Lua: catch the falling stars, with keys or a pad, achievements and a best score (`docs/porting-games.md`) |
+| `c-game` | the same game in C, on SDL 2 and libgame |
 
 The name is the pack's: up to 10 lowercase letters, digits, `-` or `_`.
 `lapp-new` makes a folder of that name with the source, the manifest and
@@ -78,7 +82,7 @@ On LeptOS:
 says why if it refuses. A pack signed by a key LeptOS does not know is
 refused; add your public key to `/etc/pkg/keys/` (`docs/pack_keys.md`),
 or install it once with `sudo pkg install --allow-untrusted <name>.lapp`.
-The App Manager installs packs too.
+The App Manager (Settings > Apps) installs packs too.
 
 To try a new version, remove the old one first: `sudo pkg remove <name>`.
 
@@ -89,7 +93,7 @@ To try a new version, remove the old one first: `sudo pkg remove <name>`.
   window).
 - Lua: `lua/lua-apps.md`, then `lua/lua_api.md`; scripted tests in the
   simulator: `docs/simulator.md`.
-- C: `docs/c-apps.md`, then `docs/gfx_api.md`.
+- C: `docs/c-apps.md`, then `docs/mgf.md` (widgets) or `docs/gfx_api.md` (drawing).
 - Dialogs laid out in Qt Designer: `docs/form_dialog.md`.
 - Threads (`<pthread.h>`, `<semaphore.h>`): `docs/threads.md`.
 - SDL 2 (`#include "SDL.h"`, `-lSDL2`): `docs/sdl2.md`.

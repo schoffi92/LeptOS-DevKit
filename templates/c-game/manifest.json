@@ -1,0 +1,18 @@
+{
+  "format": 1,
+  "name": "myapp",
+  "version": "1.0",
+  "type": "native-app",
+  "entry": { "exec": "bin/myapp", "args": [] },
+  "title": "My App",
+  "description": "Catch the falling stars: a game in C with SDL 2 and achievements, made from the devkit's c-game template.",
+  "company": "",
+  "game": true,
+  "achievements": "share/myapp/achievements.json",
+  "files": [
+    { "path": "bin/myapp", "mode": "0755", "uid": 0, "gid": 0 },
+    { "path": "share/myapp/achievements.json", "mode": "0644", "uid": 0, "gid": 0 }
+  ],
+  "permissions": [],
+  "needs": []
+}

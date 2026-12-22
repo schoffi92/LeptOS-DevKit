@@ -20,7 +20,9 @@ enum rat_syscall {
     SYS_SEND     = 4,   /* send(pid, &message)             ->  0 */
     SYS_RECEIVE  = 5,   /* receive(&message, timeout_ms or 0 = forever) -> sender's pid
                            (RAT_RECEIVE_POLL: do not wait, RAT_ETIMEOUT if empty) */
-    SYS_REGISTER = 6,   /* register(name)                  ->  0 */
+    SYS_REGISTER = 6,   /* register(name)                  ->  0
+                           (root: any name; others: only "@..." names,
+                           RAT_EPERM otherwise; 8 names a process) */
     SYS_LOOKUP   = 7,   /* lookup(name)                    ->  pid */
     SYS_KLOG_READ = 8,  /* klog_read(&request)  (root or group log) ->  bytes copied */
     SYS_IRQ_ACK  = 9,   /* irq_ack(irq): driver is done, unmask the IRQ -> 0 */
@@ -28,7 +30,8 @@ enum rat_syscall {
     /* Request/reply calls, for data of any size (up to RAT_CALL_MAX). */
     SYS_CALL     = 10,  /* call(server, &rat_call)  (blocks) ->  reply bytes */
     SYS_ACCEPT   = 11,  /* accept(&rat_accept)      (blocks) ->  client pid */
-    SYS_REPLY    = 12,  /* reply(client, &rat_reply)         ->  0 */
+    SYS_REPLY    = 12,  /* reply(client, &rat_reply)         ->  0
+                           (client: a pid, or RAT_REPLY_TO_THREAD | tid) */
 
     SYS_KLOG_SUBSCRIBE = 13, /* get RAT_MSG_KLOG notices about new kernel log
                                 text (root or group log; one subscriber) */
@@ -105,6 +108,11 @@ enum rat_syscall {
                                loaded (or the kernel command line): its name,
                                its size and bytes of it -> bytes copied;
                                RAT_ENOENT past the last. Root only */
+    SYS_PARENT      = 42,   /* parent(pid) -> its parent's pid, 0 if the
+                               kernel started it or its parent is gone;
+                               RAT_ENOPROC if there is no such process. For
+                               servers: a handle grant goes only to the
+                               caller's own child */
 };
 
 /* receive's timeout for "only if a message is already there". */
@@ -299,6 +307,7 @@ struct rat_accept {         /* server side */
     uint64_t timeout_ms;    /* in:  0 = wait forever; else give up after this
                                     long with RAT_ETIMEOUT (a server with
                                     timers of its own: retries, timeouts) */
+    uint64_t client_tid;    /* out (with RAT_ACCEPT_TID): the calling thread */
 };
 
 /* accept also returns (with RAT_EMSG) when a mailbox message is waiting:
@@ -306,6 +315,16 @@ struct rat_accept {         /* server side */
    driver that serves clients and gets IRQ notices. A process can only
    block in one place, so the one place watches both. */
 #define RAT_ACCEPT_MESSAGES 1
+
+/* accept also fills client_tid: the thread that made the call. A server
+   that answers later, after accepting more calls (ptyd: a read of an empty
+   pipe), replies to RAT_REPLY_TO_THREAD | client_tid: exactly that call.
+   reply(pid) answers the call of that process accepted last: right for a
+   server that replies before it accepts the next one, but with two threads
+   of one client waiting it may answer the wrong one. (A thread id alone
+   would not do: a process's first thread has the process's id.) */
+#define RAT_ACCEPT_TID 2
+#define RAT_REPLY_TO_THREAD ((uint64_t)1 << 62)
 
 struct rat_reply {          /* server side */
     uint64_t buffer;        /* in:  reply bytes */

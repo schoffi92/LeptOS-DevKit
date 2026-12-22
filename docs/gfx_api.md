@@ -19,10 +19,19 @@ with TinyCC (`tcc -o app main.c -lgfx`, `tinycc.md`).
 | `-lcjson` | `<cJSON.h>` | JSON |
 | `-llua` | `<lua.h>`, `<lauxlib.h>`, `<lualib.h>` | embedding Lua 5.5 |
 | `-lwebp`, `-lffi`, `-lmonocypher` | `<webp/decode.h>`, `<ffi.h>`, `<monocypher.h>` | WebP, libffi, Monocypher |
+| `-lgfx` | `<lept/utf8.h>`, `<lept/uitheme.h>`, `<lept/uifont.h>`, `<lept/textfield.h>`, `<lept/xml.h>`, `<lept/uiform.h>`, `<lept/padcfg.h>`, ... | the rest of libgfx: UTF-8, the user's theme and font, a text field's editing, XML and Qt Designer forms, settings files |
+| `-ltls` | `<lept/tls.h>`, `<lept/httpc.h>`, `<openssl/ssl.h>` | TLS and HTTP clients; a subset of OpenSSL 3's client API |
 
-`/lib` holds a few more (`libcurl`, `libtls`, `libpng`, `libjpeg`,
-`libfreetype`, Vorbis): the devkit links against them, but their headers
-are not in it yet. The libraries' versions are in `shared_libraries.md`.
+Every other library of `/lib` (libcurl, libpng, libjpeg, FreeType, Ogg
+and Vorbis, SDL 2, OpenGL, FFmpeg, dav1d, libtcc) has its headers in the
+devkit too, and a pkg-config file: the devkit's `docs/libraries.md`. The
+libraries' versions are in `shared_libraries.md`.
+
+**The theme and the font.** `ui_theme_load(&t)` reads the user's theme
+(`~/.config/appearance`), and `gfx_default_font(w, &font)` gives a window
+the user's chosen font; size text with `gfx_font_scale` and
+`gfx_text_width`, not a fixed cell. Both are in `libgfx.so`, for POSIX
+programs too.
 
 **The stack.** `main` runs on a 16 KiB stack unless the program asks for
 more. A program with deep recursion or big local arrays says how much it
@@ -163,6 +172,24 @@ return 0 on OK (filling `out`), 1 on Cancel, or a negative error.
 | `gfx_pick_font_style(&style)`, `gfx_pick_font_style_filter(&style, filter)` | a `struct gfx_font_style`: font, size, bold, italic, colour |
 | `gfx_form(ui, values, out, sz)` | a dialog laid out in Qt Designer (`form_dialog.md`); `out` gets `key=value` lines. `gfx_form_get(out, name, val, sz)` picks one. Returns -2 if the form itself is bad. |
 | `gfx_show_properties(path)` | the file-properties window |
+
+### Notifications
+
+A notification is a toast in the bottom-right corner of the screen: an
+icon, the app's name, a title and a line or two, for a few seconds. The
+session's notification service, `notifyd` (in `/etc/session`), shows it;
+it stays above every window without taking the keyboard, a click puts it
+away, the pointer resting on it holds it, and none shows over the lock
+screen. Up to four are on screen; more wait their turn. (2.5)
+
+| Function | |
+|---|---|
+| `int gfx_notify(title, body, icon)` | `body` (a `"\n"` starts a line) and `icon` (an image's path: PNG, JPEG...) may be `NULL`. 0 when shown; `RAT_ENOENT` when the session has no notification service (a login over the network) |
+| `int gfx_notify_full(app, title, body, icon, ms)` | the same, with the app's name (shown above the title) and the time it stays (0: 5 s, at most 60 s) |
+
+From the shell: `notify [-a app] [-i icon] [-t ms] [-w seconds] title
+[body]`; from Lua: `gfx.notify` (`lua_api.md`). The protocol, for a
+program that would show them some other way, is `rat/notify.h`.
 
 ## Images: libimage
 

@@ -83,7 +83,8 @@ enum pty_op {
     PTY_WRITE   = 3,    /* handle, data -> bytes taken */
     PTY_GETATTR = 4,    /* handle -> attr */
     PTY_SETATTR = 5,    /* handle, attr */
-    PTY_GRANT   = 6,    /* handle, pid: a copy for that process, same number */
+    PTY_GRANT   = 6,    /* handle, pid: a copy for that process, same number;
+                           only for the caller's own child (RAT_EPERM) */
     PTY_CLOSE   = 7,    /* handle */
     PTY_NOTIFY  = 8,    /* handle (a master end): send me PTY_MSG_OUTPUT */
     PTY_PIPE    = 9,    /* -> handle = read end, handle2 = write end */
