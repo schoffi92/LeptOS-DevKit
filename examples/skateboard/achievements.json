@@ -1,0 +1,15 @@
+{
+  "achievements": [
+    { "id": "grind", "title": "Rail rider", "description": "Land a 50-50 grind." },
+    { "id": "flip", "title": "Head over heels", "description": "Land a backflip or a frontflip." },
+    { "id": "big_combo", "title": "Big combo", "description": "Land a combo worth 2000 points or more." },
+    { "id": "coins", "title": "Coin collector", "description": "Take every coin in one run." },
+    { "id": "finish", "title": "Made it", "description": "Reach the finish flag." },
+    { "id": "clean", "title": "Clean run", "description": "Reach the finish without a bail." },
+    { "id": "speed", "title": "Speedster", "description": "Reach the finish in 40 seconds or less." },
+    { "id": "amateur", "title": "Amateur", "description": "Finish with 8000 points or more." },
+    { "id": "pro", "title": "Pro", "description": "Finish with 20000 points or more." },
+    { "id": "tricks100", "title": "Trickster", "description": "Land a hundred tricks in all.", "goal": 100 },
+    { "id": "cones", "title": "Traffic control", "description": "Knock over every cone in one run.", "hidden": true }
+  ]
+}

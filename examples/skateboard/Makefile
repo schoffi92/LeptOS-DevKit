@@ -1,4 +1,5 @@
-# skateboard: a one-level skateboard game for LeptOS in Lua. It runs on LeptOS's
+# skateboard: a one-level skateboard game for LeptOS in Lua, with achievements
+# (require "game": devkit docs/porting-games.md). It runs on LeptOS's
 # /bin/lua: nothing to compile, only to pack.
 #
 #   make lapp   the app pack skateboard.lapp, for pkg install on LeptOS
@@ -19,7 +20,7 @@
 DEVKIT ?= ../..
 MKPACK := $(DEVKIT)/bin/mkpack
 SIM_FLAGS ?=
-DATA   :=
+DATA   := achievements.json
 
 # The pack is signed with this key if it exists (devkit docs/pack_keys.md):
 # a LeptOS built on this machine trusts it. Without one the pack is

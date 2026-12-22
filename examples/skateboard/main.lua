@@ -18,10 +18,28 @@
 -- A game pad (gfx 1.8) works alongside: the stick or D-pad as Left and
 -- Right, A ollie, X kickflip, B shove-it, Y or a trigger grab, Start
 -- pause, Back restart.
+--
+-- Achievements and stats (require "game", libgame; devkit
+-- docs/porting-games.md): declared in achievements.json, unlocked where
+-- the moment happens (a combo landed, the finish), and only in real play.
+-- Run outside its pack (lua main.lua), the game plays the same without.
 
 local gfx = require "gfx"
 local sys = require "sys"
 local _ = sys.gettext("skateboard")
+
+-- The game module: nil when it is missing or game.init fails (no pack).
+local game
+do
+  local ok, g = pcall(require, "game")
+  if ok and g.init() then game = g end
+end
+
+-- Unlock an achievement. Called once at the moment, never every frame;
+-- a second unlock of the same one does nothing (it returns false).
+local function achieve(id)
+  if game then game.unlock(id) end
+end
 
 local floor, ceil, sqrt, abs, sin, cos, atan, min, max, pi =
   math.floor, math.ceil, math.sqrt, math.abs, math.sin, math.cos, math.atan,
@@ -52,6 +70,8 @@ local ROT        = 7.5        -- turning in the air, radians/s
 local FLIP_T     = 0.42       -- a kickflip or shove-it takes this long
 local LAND_TOL   = 0.75       -- land within this angle of the ground
 local TIME_LIMIT = 90         -- seconds for the run
+local AMATEUR    = 8000       -- the score for each rating
+local PRO        = 20000
 
 -- Helpers -----------------------------------------------------------------
 
@@ -244,6 +264,8 @@ local camx, camy, safe_y
 local paused = false
 local anim_t = 0              -- seconds, for things that bob and spin
 local finish_bonus
+local cones_down              -- cones knocked over in this run
+local new_best_score, new_best_time   -- for the results panel
 
 local held = {}
 local SC = {
@@ -315,13 +337,21 @@ local function snap_camera()
   camx, camy = clamp(P.x - 220, 0, LEN - W), P.y + 40
 end
 
+-- The tricks of the jump going on: their names, points, and kinds
+-- ("grind", "flip") for the achievements.
+local function new_combo()
+  return { names = {}, base = 0, kinds = {} }
+end
+
 local function new_game()
   score, best_combo, coins_got, bails = 0, 0, 0, 0
   time_left = TIME_LIMIT
-  combo = { names = {}, base = 0 }
+  combo = new_combo()
   popups, particles = {}, {}
   for _k, c in ipairs(coins) do c.taken = false end
-  for _k, c in ipairs(cones) do c.hit = false end
+  for _k, c in ipairs(cones) do c.hit, c.knocked = false, false end
+  cones_down = 0
+  new_best_score, new_best_time = false, false
   cp_x = checkpoints[1]
   reset_player(cp_x)
   snap_camera()
@@ -334,15 +364,30 @@ end
 -- scores, so the results panel stays as it first appears.
 local function end_run(how)
   state, end_t = how, 0
-  combo = { names = {}, base = 0 }
+  combo = new_combo()
+  if not game then return end
+  -- Stats: max_stat keeps the best score, min_stat the best time (in
+  -- hundredths of a second); each says true for a new best.
+  new_best_score = score > 0 and game.max_stat("best_score", score)
+  if how == "finish" then
+    local t = TIME_LIMIT - time_left
+    game.add_stat("finishes")
+    new_best_time = game.min_stat("best_time", floor(t * 100))
+    achieve("finish")
+    if bails == 0 then achieve("clean") end
+    if t <= 40 then achieve("speed") end
+    if score >= AMATEUR then achieve("amateur") end
+    if score >= PRO then achieve("pro") end
+  end
 end
 
 -- Tricks and combos -------------------------------------------------------
 
-local function add_trick(name, points)
+local function add_trick(name, points, kind)
   if state ~= "play" then return end
   combo.names[#combo.names + 1] = name
   combo.base = combo.base + points
+  if kind then combo.kinds[kind] = true end
 end
 
 local function bank()
@@ -353,8 +398,13 @@ local function bank()
     if total > best_combo then best_combo = total end
     popup(string.format("+%d", total), P.x, P.y + 80, 0xFFE060, 2)
     if total >= 1000 then rumble(0, 0.5, 150) end
+    -- A combo counts once it is landed.
+    if combo.kinds.grind then achieve("grind") end
+    if combo.kinds.flip then achieve("flip") end
+    if total >= 2000 then achieve("big_combo") end
+    if game then game.progress("tricks100", game.add_stat("tricks", n)) end
   end
-  combo = { names = {}, base = 0 }
+  combo = new_combo()
 end
 
 -- A grab held at least 0.15 s scores, once a jump.
@@ -368,7 +418,7 @@ end
 
 local function end_grind()
   if P.rail then
-    add_trick(_("50-50 Grind"), 100 + floor(P.grindt * 300))
+    add_trick(_("50-50 Grind"), 100 + floor(P.grindt * 300), "grind")
   end
   P.offrail = P.rail
   P.rail, P.grindt = nil, 0
@@ -376,7 +426,7 @@ end
 
 local function bail(why)
   if #combo.names > 0 then popup(_("Combo lost"), P.x, P.y + 92, 0xFF8070) end
-  combo = { names = {}, base = 0 }
+  combo = new_combo()
   popup(why, P.x, P.y + 80, 0xFF6050, 2)
   if state == "play" then bails = bails + 1 end
   rumble(0.7, 0.4, 300)
@@ -406,7 +456,7 @@ local function touch_down(ground_ang)
     elseif flips > 2 then
       name = string.format(back and _("%dx Backflip") or _("%dx Frontflip"), flips)
     end
-    add_trick(name, 600 * flips + (flips > 1 and 400 or 0))
+    add_trick(name, 600 * flips + (flips > 1 and 400 or 0), "flip")
   end
   if P.airt > 1.3 then add_trick(_("Big Air"), 200) end
   P.rot, P.airt = 0, 0
@@ -683,7 +733,10 @@ local function update(dt)
 
   if state == "intro" then
     intro_t = intro_t - dt
-    if intro_t <= 0 then state = "play" end
+    if intro_t <= 0 then
+      state = "play"
+      if game then game.add_stat("runs") end
+    end
     pressed = {}
     follow(dt)
     return
@@ -740,11 +793,16 @@ local function update(dt)
         coins_got = coins_got + 1
         score = score + 50
         burst(c.x, c.y, 5, 0xFFE070, 80)
+        if coins_got == #coins then achieve("coins") end
       end
     end
     for _k, c in ipairs(cones) do
       if not c.hit and abs(c.x - P.x) < 11 and P.y < ground(c.x) + 22 then
         c.hit = true
+        if not c.knocked then     -- each cone once a run, though it stands up again
+          c.knocked, cones_down = true, cones_down + 1
+          if cones_down == #cones then achieve("cones") end
+        end
         bail(_("Hit a cone!"))
         break
       end
@@ -757,9 +815,9 @@ local function update(dt)
         end
       end
       if P.x >= finish_x then
-        end_run("finish")
         finish_bonus = floor(time_left) * 25
         score = score + finish_bonus
+        end_run("finish")
         burst(P.x, P.y + 30, 20, 0xFFE070, 220)
       end
     end
@@ -1096,6 +1154,12 @@ local function clock_text(sec)
   return string.format("%d:%02d", s // 60, s % 60)
 end
 
+-- A run's time, as 0:42.31.
+local function run_time_text(sec)
+  local cs = floor(sec * 100 + 0.5)
+  return string.format("%d:%02d.%02d", cs // 6000, cs // 100 % 60, cs % 100)
+end
+
 local function draw_hud()
   shadow_text(10, 8, string.format(_("SCORE %d"), score), 0xFFFFFF, 2)
   shadow_text(10, 30, string.format(_("Coins %d/%d"), coins_got, #coins), 0xFFE060, 1)
@@ -1132,7 +1196,7 @@ local function draw_hud()
 end
 
 local function draw_panel(title, title_colour, lines)
-  local bw, bh = 400, 64 + #lines * 22
+  local bw, bh = 460, 64 + #lines * 22
   local bx, by = (W - bw) // 2, (H - bh) // 2 - 10
   w:fill(bx - 3, by - 3, bw + 6, bh + 6, title_colour)
   w:fill(bx, by, bw, bh, 0x101828)
@@ -1159,9 +1223,11 @@ local function draw()
     local n = ceil(intro_t - 0.6)
     centred(196, n > 0 and tostring(n) or _("GO!"), n > 0 and 0xFFFFFF or 0x80FF90, 3)
   elseif state == "finish" then
-    local rating = score >= 20000 and _("Pro") or score >= 8000 and _("Amateur") or _("Rookie")
+    local rating = score >= PRO and _("Pro") or score >= AMATEUR and _("Amateur") or _("Rookie")
+    local t = run_time_text(TIME_LIMIT - time_left)
     draw_panel(_("FINISH!"), 0xFFD040, {
-      string.format(_("Score: %d"), score),
+      string.format(new_best_score and _("Score: %d   New best!") or _("Score: %d"), score),
+      string.format(new_best_time and _("Time: %s   New best!") or _("Time: %s"), t),
       string.format(_("Coins: %d of %d"), coins_got, #coins),
       string.format(_("Best combo: %d"), best_combo),
       string.format(_("Time bonus: %d   Bails: %d"), finish_bonus, bails),
@@ -1170,7 +1236,7 @@ local function draw()
     })
   elseif state == "timeup" then
     draw_panel(_("TIME'S UP"), 0xFF6050, {
-      string.format(_("Score: %d"), score),
+      string.format(new_best_score and _("Score: %d   New best!") or _("Score: %d"), score),
       string.format(_("Made it %d%% of the way"), floor(100 * clamp(P.x / finish_x, 0, 1))),
       _("Enter or Start: try again   Esc: quit"),
     })

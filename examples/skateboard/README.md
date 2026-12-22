@@ -41,6 +41,32 @@ rumbles at a bail and at a combo of 1000 or more.
 | Backflip / Frontflip | 600 each; a double scores 1600 |
 | Big Air (more than 1.3 s in the air) | 200 |
 
+Ratings at the finish: Rookie, Amateur (8000 points), Pro (20000).
+
+## Achievements
+
+The pack is a game (`"game": true` in `manifest.json`): the Games app
+lists it, and LeptOS records how long it is played. Its achievements are
+declared in `achievements.json`; a toast shows each one as it unlocks.
+
+| Achievement | |
+|---|---|
+| Rail rider | land a 50-50 grind |
+| Head over heels | land a backflip or a frontflip |
+| Big combo | land a combo worth 2000 points or more |
+| Coin collector | take every coin in one run |
+| Made it | reach the finish flag |
+| Clean run | reach the finish without a bail |
+| Speedster | reach the finish in 40 seconds or less |
+| Amateur | finish with 8000 points or more |
+| Pro | finish with 20000 points or more |
+| Trickster | land a hundred tricks in all (a bar in the Games app) |
+| (hidden) | something silly, to find for yourself |
+
+The game also keeps stats for the player: `runs`, `finishes`, `tricks`,
+`best_score` and `best_time` (in hundredths of a second); the results
+panel says "New best!" when a score or a time beats the record.
+
 ## How it works
 
 Everything is drawn with the `gfx` module's 2D calls: `fill`, `ellipse`,
@@ -66,6 +92,14 @@ frame with `gfx.pads` and `gfx.pad`, and shaken with `gfx.rumble`.
   drawn as thick lines of small squares.
 - **The background** has three layers that scroll at different speeds
   for depth: clouds, the city and the hills.
+- **Achievements** come from `require "game"` (libgame; devkit
+  `docs/porting-games.md`), loaded with `pcall`: run outside its pack,
+  `game.init()` fails and the game plays the same without them. Each is
+  unlocked where its moment happens (`game.unlock` when a combo lands,
+  at the finish), never every frame, and only while the run is on.
+  Trickster is a goal: `game.progress("tricks100", game.add_stat("tricks", n))`.
+  The best score and time are `game.max_stat` and `game.min_stat`, which
+  say whether the new one is a record.
 
 ## Build and install
 
@@ -77,4 +111,4 @@ On LeptOS (`docs/getting-started.md`):
     sudo pkg install skateboard.lapp
     applaunch skateboard
 
-Or try it without a pack: `lua main.lua`.
+Or try it without a pack: `lua main.lua` (without achievements).
