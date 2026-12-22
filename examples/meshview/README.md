@@ -64,7 +64,10 @@ them with it. Started without a file it shows the sample flag.
   normals and UVs (by vertex, by polygon vertex, direct or indexed),
   materials (diffuse colour, opacity) per polygon, diffuse textures from
   files or embedded in the FBX. Z-up files are turned to Y-up. Skinning and
-  animation curves are not applied: an FBX shows its rest pose.
+  animation curves are not applied: an FBX shows its rest pose. FBX 6
+  files link their objects by name (`Connect:`), which is not read: their
+  meshes come with their own transforms only, without parents, materials
+  or textures.
 
 Texture files are found where the model says, beside it, or in a
 `textures/` folder beside it, ignoring case.
@@ -94,7 +97,7 @@ Texture files are found where the model says, beside it, or in a
 
 | | |
 |---|---|
-| `mesh.load(path)` | a mesh, or `nil, err`; its textures are made in the current GL context |
+| `mesh.load(path)` | a mesh, or `nil, err`; its textures are made in the current GL context (closing the window loses them: the mesh then draws untextured) |
 | `m:draw([frame [, next [, t [, opts]]]])` | draw frame `frame` blended `t` (0..1) of the way to `next`; `opts.textured = false`, or `opts.color = 0xRRGGBB` for one plain colour |
 | `m:drawnormals(frame, next, t, length)` | a line out of each vertex |
 | `m:info()` | `format`, `triangles`, `vertices`, `frames`, `parts`, `textures`, `min`, `max`, `center`, `radius`, ... |

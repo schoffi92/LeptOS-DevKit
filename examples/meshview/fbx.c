@@ -33,9 +33,9 @@ struct fprop {
 struct fnode {
     char *name;
     struct fprop *props;
-    int nprops;
+    int nprops, propcap;
     struct fnode *kids;
-    int nkids;
+    int nkids, kidcap;
 };
 
 static void node_free(struct fnode *n)
@@ -51,25 +51,58 @@ static void node_free(struct fnode *n)
     free(n->name);
 }
 
+/* Arrays grow by half again, so a long list costs linear time. */
+static int grow(void **arr, int n, int *cap, size_t elem)
+{
+    if (n < *cap)
+        return 0;
+    if (n >= (1 << 28))
+        return -1;
+    int c = *cap ? *cap + *cap / 2 + 4 : 4;
+    void *a = realloc(*arr, (size_t)c * elem);
+    if (!a)
+        return -1;
+    *arr = a;
+    *cap = c;
+    return 0;
+}
+
 static struct fprop *add_prop(struct fnode *n)
 {
-    struct fprop *p = realloc(n->props, (n->nprops + 1) * sizeof *p);
-    if (!p)
+    if (grow((void **)&n->props, n->nprops, &n->propcap, sizeof *n->props) < 0)
         return NULL;
-    n->props = p;
-    p = &n->props[n->nprops++];
+    struct fprop *p = &n->props[n->nprops++];
     memset(p, 0, sizeof *p);
     return p;
 }
 
 static int add_kid(struct fnode *n, const struct fnode *k)
 {
-    struct fnode *nk = realloc(n->kids, (n->nkids + 1) * sizeof *nk);
-    if (!nk)
+    if (grow((void **)&n->kids, n->nkids, &n->kidcap, sizeof *n->kids) < 0)
         return -1;
-    n->kids = nk;
     n->kids[n->nkids++] = *k;
     return 0;
+}
+
+/* A double as an index: -1 unless it is a whole number in 0..max-1
+   (NaN and huge values included), so no cast is out of range. */
+static long long d_index(double x, long long max)
+{
+    if (!(x >= 0) || !(x < (double)max))
+        return -1;
+    return (long long)x;
+}
+
+/* A double as an int64, clamped (NaN: 0). */
+static int64_t d_to_i64(double x)
+{
+    if (!(x == x))
+        return 0;
+    if (x >= 9.2e18)
+        return INT64_MAX;
+    if (x <= -9.2e18)
+        return INT64_MIN;
+    return (int64_t)x;
 }
 
 static char *dupn(const char *s, size_t n)
@@ -123,18 +156,18 @@ static int b_prop(struct brd *r, struct fnode *n)
         float f;
         memcpy(&f, &w, 4);
         p->d = f;
-        p->i = (int64_t)f;
+        p->i = d_to_i64(f);
         break;
     }
     case 'D':
         u = b_u(r, 8);
         memcpy(&p->d, &u, 8);
-        p->i = (int64_t)p->d;
+        p->i = d_to_i64(p->d);
         break;
     case 'S':
     case 'R': {
         uint32_t l = (uint32_t)b_u(r, 4);
-        if (r->pos + l > r->len)
+        if (r->bad || l > r->len - r->pos)
             return -1;
         p->s = dupn((const char *)r->d + r->pos, l);
         p->slen = l;
@@ -147,24 +180,25 @@ static int b_prop(struct brd *r, struct fnode *n)
         uint32_t count = (uint32_t)b_u(r, 4), enc = (uint32_t)b_u(r, 4),
                  clen = (uint32_t)b_u(r, 4);
         int es = (t == 'd' || t == 'l') ? 8 : (t == 'b') ? 1 : 4;
-        if (r->bad || count > (1u << 28) || r->pos + clen > r->len)
+        if (r->bad || count > (1u << 28) || clen > r->len - r->pos)
             return -1;
         size_t raw = (size_t)count * es;
-        unsigned char *buf = malloc(raw ? raw : 1);
-        if (!buf)
+        /* sizes the data cannot have: plain data is exactly raw bytes;
+           zlib packs at most about 1032 to 1 */
+        if ((enc == 0 && clen != raw) || (enc == 1 && raw > (size_t)clen * 1032) || enc > 1)
             return -1;
-        if (enc == 0) {
-            if (clen < raw) { free(buf); return -1; }
-            memcpy(buf, r->d + r->pos, raw);
-        } else if (enc == 1) {
+        const unsigned char *src = r->d + r->pos;
+        unsigned char *buf = NULL;
+        if (enc == 1) {
+            buf = malloc(raw ? raw : 1);
+            if (!buf)
+                return -1;
             uLongf dl = raw;
-            if (uncompress(buf, &dl, r->d + r->pos, clen) != Z_OK || dl != raw) {
+            if (uncompress(buf, &dl, src, clen) != Z_OK || dl != raw) {
                 free(buf);
                 return -1;
             }
-        } else {
-            free(buf);
-            return -1;
+            src = buf;
         }
         r->pos += clen;
         p->type = 'a';
@@ -172,7 +206,7 @@ static int b_prop(struct brd *r, struct fnode *n)
         p->arr = malloc((count ? count : 1) * sizeof(double));
         if (!p->arr) { free(buf); return -1; }
         for (uint32_t k = 0; k < count; k++) {
-            const unsigned char *e = buf + (size_t)k * es;
+            const unsigned char *e = src + (size_t)k * es;
             switch (t) {
             case 'f': { float f; memcpy(&f, e, 4); p->arr[k] = f; break; }
             case 'd': memcpy(&p->arr[k], e, 8); break;
@@ -190,8 +224,10 @@ static int b_prop(struct brd *r, struct fnode *n)
     return r->bad ? -1 : 0;
 }
 
-/* 1: a node, 0: the null record that ends a list, -1: damaged */
-static int b_node(struct brd *r, struct fnode *n, int depth)
+/* 1: a node, 0: the null record that ends a list, -1: damaged. A node
+   lies wholly inside its parent (which ends at parent_end), and its
+   properties take exactly proplen bytes: so nothing is read twice. */
+static int b_node(struct brd *r, struct fnode *n, int depth, uint64_t parent_end)
 {
     memset(n, 0, sizeof *n);
     int w = r->v64 ? 8 : 4;
@@ -201,20 +237,23 @@ static int b_node(struct brd *r, struct fnode *n, int depth)
         return -1;
     if (end == 0)
         return 0;
-    if (end > r->len || end < r->pos || depth > 64 || r->pos + namelen > end)
+    if (end > parent_end || end < r->pos || depth > 64 || namelen > end - r->pos)
         return -1;
     n->name = dupn((const char *)r->d + r->pos, namelen);
+    if (!n->name)
+        return -1;
     r->pos += namelen;
     size_t props_at = r->pos;
+    if (proplen > end - props_at || nprops > proplen)    /* each takes a byte at least */
+        goto bad;
     for (uint64_t i = 0; i < nprops; i++)
         if (b_prop(r, n) < 0)
             goto bad;
-    if (props_at + proplen > end)
+    if (r->pos != props_at + proplen)
         goto bad;
-    r->pos = props_at + proplen;
     while (r->pos < end) {
         struct fnode k;
-        int rc = b_node(r, &k, depth + 1);
+        int rc = b_node(r, &k, depth + 1, end);
         if (rc < 0)
             goto bad;
         if (rc == 0)
@@ -240,7 +279,7 @@ static int parse_binary(const unsigned char *d, size_t len, struct fnode *root)
     struct brd r = { d, len, 27, version >= 7500, 0 };
     while (r.pos < len) {
         struct fnode k;
-        int rc = b_node(&r, &k, 0);
+        int rc = b_node(&r, &k, 0, len);
         if (rc <= 0)
             return rc < 0 && root->nkids == 0 ? -1 : 0;  /* the footer follows the last */
         if (add_kid(root, &k) < 0) {
@@ -311,7 +350,7 @@ static int a_number(struct ard *r, double *d, int64_t *i, int *isint)
     for (const char *p = s; p < e; p++)
         if (*p == '.' || *p == 'e' || *p == 'E' || *p == 'n' || *p == 'N' || *p == 'i')
             *isint = 0;
-    *i = *isint ? strtoll(s, NULL, 10) : (int64_t)*d;
+    *i = *isint ? strtoll(s, NULL, 10) : d_to_i64(*d);
     r->pos += e - s;
     return 0;
 }
@@ -338,7 +377,10 @@ static int a_value(struct ard *r, struct fnode *n)
         double cnt;
         int64_t ic;
         int isint;
-        if (a_number(r, &cnt, &ic, &isint) < 0 || ic < 0 || ic > (1 << 28))
+        /* each value takes a character at least: a count past the file's
+           end is damage, not a reason to allocate */
+        if (a_number(r, &cnt, &ic, &isint) < 0 || ic < 0 || ic > (1 << 28) ||
+            (uint64_t)ic > r->len - r->pos)
             return -1;
         a_skip(r);
         if (r->pos >= r->len || r->s[r->pos] != '{')
@@ -446,6 +488,8 @@ static int a_nodes(struct ard *r, struct fnode *parent, int depth)
         struct fnode k;
         memset(&k, 0, sizeof k);
         k.name = dupn(r->s + r->pos, l);
+        if (!k.name)
+            return -1;
         r->pos += l;
         a_skip(r);
         if (r->pos < r->len && r->s[r->pos] == ':')
@@ -687,7 +731,10 @@ static int layer_get(struct fnode *geo, const char *elem, const char *dataname,
     else if (strcmp(map, "ByVertice") == 0 || strcmp(map, "ByVertex") == 0) l->map = 1;
     else if (strcmp(map, "ByPolygon") == 0) l->map = 2;
     else if (strcmp(map, "AllSame") == 0) l->map = 3;
-    else return 0;
+    else {
+        memset(l, 0, sizeof *l);        /* a mapping we do not know: no layer */
+        return 0;
+    }
     if (strcmp(ref, "Direct") != 0) {
         l->index = parr(kid(e, idxname), &l->nindex);
         if (!l->index && idxname2)
@@ -699,18 +746,18 @@ static int layer_get(struct fnode *geo, const char *elem, const char *dataname,
 
 static const double *layer_at(const struct layer *l, size_t k, size_t v, size_t p)
 {
-    if (!l->data)
+    if (!l->data || l->comps <= 0)
         return NULL;
     size_t j = l->map == 0 ? k : l->map == 1 ? v : l->map == 2 ? p : 0;
     if (l->index) {
         if (j >= l->nindex)
             return NULL;
-        double x = l->index[j];
+        long long x = d_index(l->index[j], (long long)(l->n / l->comps));
         if (x < 0)
             return NULL;
         j = (size_t)x;
     }
-    if ((j + 1) * l->comps > l->n)
+    if (j >= l->n / l->comps)
         return NULL;
     return l->data + j * l->comps;
 }
@@ -814,6 +861,8 @@ static int emit_geometry(struct scene *sc, struct mbuild *b, struct fnode *geo, 
     if (!V || !PVI)
         return 0;
     nv /= 3;
+    if (nv == 0 || nv > (size_t)1 << 30)
+        return 0;
     *srcverts += (int)nv;
     struct layer ln, luv, lmat;
     layer_get(geo, "LayerElementNormal", "Normals", "NormalsIndex", "NormalIndex", 3, &ln);
@@ -854,16 +903,16 @@ static int emit_geometry(struct scene *sc, struct mbuild *b, struct fnode *geo, 
             int pm = 0;
             if (lmat.data) {
                 size_t j = lmat.map == 3 ? 0 : poly;
-                pm = j < lmat.n ? (int)lmat.data[j] : 0;
+                pm = j < lmat.n ? (int)d_index(lmat.data[j], slots) : 0;
             }
             if (pm == slot || (slot == 0 && (pm < 0 || pm >= slots))) {
                 for (size_t c = start + 1; c + 1 <= k; c++) {
                     size_t cs[3] = { start, c, c + 1 };
                     for (int q = 0; q < 3; q++) {
                         size_t ck = cs[q];
-                        double raw = PVI[ck];
-                        long vi = raw < 0 ? (long)(-raw) - 1 : (long)raw;
-                        if (vi < 0 || (size_t)vi >= nv)
+                        double raw = PVI[ck];   /* the last corner is -(i + 1) */
+                        long long vi = d_index(raw < 0 ? -raw - 1 : raw, (long long)nv);
+                        if (vi < 0)
                             vi = 0;
                         float p[3], n[3], uv[2];
                         xform_point(m, V + vi * 3, p);
@@ -893,6 +942,10 @@ struct mesh *mesh_load_fbx(const unsigned char *d, size_t len, const char *path,
     struct fnode root;
     memset(&root, 0, sizeof root);
     root.name = dupn("", 0);
+    if (!root.name) {
+        snprintf(err, errsz, "out of memory");
+        return NULL;
+    }
     int rc;
     if (len >= 18 && memcmp(d, "Kaydara FBX Binary", 18) == 0) {
         rc = parse_binary(d, len, &root);
@@ -930,7 +983,7 @@ struct mesh *mesh_load_fbx(const unsigned char *d, size_t len, const char *path,
     double up[16];
     m_ident(up);
     double ua[1];
-    if (objprop(kid(&root, "GlobalSettings"), "UpAxis", ua, 1) == 1 && (int)ua[0] == 2) {
+    if (objprop(kid(&root, "GlobalSettings"), "UpAxis", ua, 1) == 1 && ua[0] == 2) {
         double s[1] = { 1 };
         objprop(kid(&root, "GlobalSettings"), "UpAxisSign", s, 1);
         double k = s[0] < 0 ? -1 : 1;

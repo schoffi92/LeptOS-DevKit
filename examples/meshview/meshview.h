@@ -14,4 +14,9 @@ int luaopen_win(lua_State *L);
 int luaopen_gl(lua_State *L);
 int luaopen_mesh(lua_State *L);
 
+/* Changes each time win opens or closes its GL context (lwin.c): a mesh
+   whose textures were made under another number has lost them, as GL
+   names belong to the context that made them (lmesh.c). */
+extern unsigned meshview_gl_generation;
+
 #endif

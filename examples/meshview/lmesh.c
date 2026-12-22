@@ -32,6 +32,7 @@ struct lmesh {
     float *tmp_pos, *tmp_nrm;           /* blended frames */
     unsigned char *tex_alpha;           /* per part: its texture has see-through pixels */
     int textures_failed;
+    unsigned gen;                       /* meshview_gl_generation of its textures */
     char tex_error[160];
     char path[MESH_PATH_MAX];
 };
@@ -104,7 +105,11 @@ static GLuint upload_rgba(const unsigned char *px, int w, int h, int *alpha)
     glBindTexture(GL_TEXTURE_2D, id);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
     /* GLU scales it to a power of two, as GL 1.1 needs */
-    gluBuild2DMipmaps(GL_TEXTURE_2D, GL_RGBA, w, h, GL_RGBA, GL_UNSIGNED_BYTE, px);
+    if (gluBuild2DMipmaps(GL_TEXTURE_2D, GL_RGBA, w, h, GL_RGBA, GL_UNSIGNED_BYTE, px) != 0) {
+        glBindTexture(GL_TEXTURE_2D, 0);
+        glDeleteTextures(1, &id);
+        return 0;                       /* no memory, or a size GL cannot take */
+    }
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
@@ -121,6 +126,8 @@ static GLuint texture_from_bytes(const unsigned char *d, size_t len, int *alpha,
     if (px) {
         GLuint id = upload_rgba(px, w, h, alpha);
         free(px);
+        if (!id)
+            snprintf(err, errsz, "the texture could not be made (%dx%d)", w, h);
         return id;
     }
     int e = 0;
@@ -130,6 +137,8 @@ static GLuint texture_from_bytes(const unsigned char *d, size_t len, int *alpha,
         return 0;
     }
     GLuint id = upload_rgba(im->pixels, im->width, im->height, alpha);
+    if (!id)
+        snprintf(err, errsz, "the texture could not be made (%dx%d)", im->width, im->height);
     image_free(im);
     return id;
 }
@@ -153,8 +162,20 @@ static void need_context(lua_State *L)
         luaL_error(L, "no GL context: call win.open first");
 }
 
+/* Textures made in a context that is gone (the window closed, maybe
+   opened again): forget their names, which are not ours any more. */
+static void forget_stale(struct lmesh *lm)
+{
+    if (lm->gen == meshview_gl_generation)
+        return;
+    for (int i = 0; lm->m && i < lm->m->nparts; i++)
+        lm->m->parts[i].gltex = 0;
+    lm->gen = meshview_gl_generation;
+}
+
 static void drop_textures(struct lmesh *lm)
 {
+    forget_stale(lm);
     /* with the window closed, its context took the textures with it */
     if (!lglGetCurrentContext()) {
         for (int i = 0; lm->m && i < lm->m->nparts; i++)
@@ -196,6 +217,7 @@ static struct lmesh *check(lua_State *L)
     struct lmesh *lm = luaL_checkudata(L, 1, MESH_MT);
     if (!lm->m)
         luaL_error(L, "the mesh is closed");
+    forget_stale(lm);
     return lm;
 }
 
@@ -206,6 +228,7 @@ static int l_load(lua_State *L)
     struct lmesh *lm = lua_newuserdatauv(L, sizeof *lm, 0);
     memset(lm, 0, sizeof *lm);
     luaL_setmetatable(L, MESH_MT);
+    lm->gen = meshview_gl_generation;
     char err[256];
     lm->m = mesh_load(path, err, sizeof err);
     if (!lm->m) {
@@ -301,7 +324,7 @@ static int l_parts(lua_State *L)
         lua_pushinteger(L, p->count / 3); lua_setfield(L, -2, "triangles");
         unsigned rgb = 0;
         for (int k = 0; k < 3; k++) {
-            float c = p->color[k] < 0 ? 0 : p->color[k] > 1 ? 1 : p->color[k];
+            float c = !(p->color[k] > 0) ? 0 : p->color[k] > 1 ? 1 : p->color[k];   /* NaN: 0 */
             rgb = rgb << 8 | (unsigned)(c * 255 + 0.5f);
         }
         lua_pushinteger(L, rgb); lua_setfield(L, -2, "color");
@@ -382,11 +405,10 @@ static int l_draw(lua_State *L)
 {
     struct lmesh *lm = check(L);
     need_context(L);
-    struct mesh *m = lm->m;
-    const float *P, *N;
-    blended(lm, L, 2, &P, &N);
     int textured = 1, plain = 0;
     float pc[4] = { 1, 1, 1, 1 };
+    /* the options first: reading them may run Lua (a metatable), which
+       could close the mesh; so the mesh is looked at only after */
     if (lua_istable(L, 5)) {
         lua_getfield(L, 5, "textured");
         if (!lua_isnil(L, -1))
@@ -401,6 +423,10 @@ static int l_draw(lua_State *L)
         }
         lua_pop(L, 2);
     }
+    lm = check(L);
+    struct mesh *m = lm->m;
+    const float *P, *N;
+    blended(lm, L, 2, &P, &N);
     glEnableClientState(GL_VERTEX_ARRAY);
     glEnableClientState(GL_NORMAL_ARRAY);
     glVertexPointer(3, GL_FLOAT, 0, P);

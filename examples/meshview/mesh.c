@@ -209,22 +209,25 @@ int mb_vert(struct mbuild *b, const float p[3], const float *n, const float *uv)
     return 0;
 }
 
+/* Over every frame, leaving out vertices that are not finite (NaN or
+   infinity in a damaged file), so one of them cannot make the whole
+   model unplaceable. No finite vertex: all zero. */
 void mesh_bounds(struct mesh *m)
 {
     size_t total = (size_t)m->nframes * m->nverts;
-    if (total == 0) {
-        memset(m->bmin, 0, sizeof m->bmin);
-        memset(m->bmax, 0, sizeof m->bmax);
-        return;
-    }
-    for (int k = 0; k < 3; k++)
-        m->bmin[k] = m->bmax[k] = m->pos[k];
-    for (size_t i = 0; i < total; i++)
+    int any = 0;
+    memset(m->bmin, 0, sizeof m->bmin);
+    memset(m->bmax, 0, sizeof m->bmax);
+    for (size_t i = 0; i < total; i++) {
+        const float *v = m->pos + i * 3;
+        if (!isfinite(v[0]) || !isfinite(v[1]) || !isfinite(v[2]))
+            continue;
         for (int k = 0; k < 3; k++) {
-            float v = m->pos[i * 3 + k];
-            if (v < m->bmin[k]) m->bmin[k] = v;
-            if (v > m->bmax[k]) m->bmax[k] = v;
+            if (!any || v[k] < m->bmin[k]) m->bmin[k] = v[k];
+            if (!any || v[k] > m->bmax[k]) m->bmax[k] = v[k];
         }
+        any = 1;
+    }
 }
 
 struct mesh *mb_finish(struct mbuild *b, const char *format, char *err, size_t errsz)
@@ -668,6 +671,27 @@ static int tex_statement(const char *dir, const char *s, char *out, size_t sz)
     return mesh_find_file(dir, last ? last + 1 : line, out, sz);
 }
 
+/* Up to n numbers from s, on this line only, into out (the rest are left
+   as they were); how many were read. As sscanf("%f %f %f") but in time
+   for the line alone: sscanf measures the whole rest of the text first,
+   which makes a big file quadratic. */
+static int read_floats(const char *s, float *out, int n)
+{
+    int k = 0;
+    while (k < n) {
+        s = skip_ws(s);
+        if (*s == '\n' || *s == '\r' || !*s)
+            break;
+        char *e;
+        float f = strtof(s, &e);
+        if (e == s)
+            break;
+        out[k++] = f;
+        s = e;
+    }
+    return k;
+}
+
 static int keyword(const char *s, const char *kw)
 {
     size_t l = strlen(kw);
@@ -700,12 +724,12 @@ static void load_mtl(const char *dir, const char *file, struct objmat **mats, in
                 cur->color[3] = 1;
             }
         } else if (cur && keyword(s, "Kd")) {
-            sscanf(s + 2, "%f %f %f", &cur->color[0], &cur->color[1], &cur->color[2]);
+            read_floats(s + 2, cur->color, 3);
         } else if (cur && keyword(s, "d")) {
-            sscanf(s + 1, "%f", &cur->color[3]);
+            read_floats(s + 1, &cur->color[3], 1);
         } else if (cur && keyword(s, "Tr")) {
             float tr = 0;
-            if (sscanf(s + 2, "%f", &tr) == 1)
+            if (read_floats(s + 2, &tr, 1) == 1)
                 cur->color[3] = 1 - tr;
         } else if (cur && keyword(s, "map_Kd")) {
             if (!tex_statement(mdir, s + 6, cur->tex, sizeof cur->tex))
@@ -771,16 +795,16 @@ struct mesh *mesh_load_obj(const char *text, size_t len, const char *path,
         const char *s = skip_ws(line);
         if (s[0] == 'v' && (s[1] == ' ' || s[1] == '\t')) {
             float p[3] = { 0, 0, 0 };
-            sscanf(s + 2, "%f %f %f", &p[0], &p[1], &p[2]);
+            read_floats(s + 2, p, 3);
             oom = farr_push(&v, p) < 0;
         } else if (s[0] == 'v' && s[1] == 't' && (s[2] == ' ' || s[2] == '\t')) {
             float t[2] = { 0, 0 };
-            sscanf(s + 3, "%f %f", &t[0], &t[1]);
+            read_floats(s + 3, t, 2);
             t[1] = 1 - t[1];                    /* OBJ's v = 0 is the image's bottom */
             oom = farr_push(&vt, t) < 0;
         } else if (s[0] == 'v' && s[1] == 'n' && (s[2] == ' ' || s[2] == '\t')) {
             float n[3] = { 0, 0, 0 };
-            sscanf(s + 3, "%f %f %f", &n[0], &n[1], &n[2]);
+            read_floats(s + 3, n, 3);
             oom = farr_push(&vn, n) < 0;
         } else if (s[0] == 'f' && (s[1] == ' ' || s[1] == '\t')) {
             int nc = 0;

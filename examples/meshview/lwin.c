@@ -31,6 +31,7 @@
 static struct gfx_window W;
 static LGLcontext *ctx;
 static int is_open;
+unsigned meshview_gl_generation;
 
 static void need_open(lua_State *L)
 {
@@ -59,6 +60,7 @@ static int w_open(lua_State *L)
         return 2;
     }
     lglMakeCurrent(ctx);
+    meshview_gl_generation++;
     is_open = 1;
     gfx_request_focus(&W);
     lua_pushboolean(L, 1);
@@ -72,6 +74,7 @@ static int w_close(lua_State *L)
         lglMakeCurrent(NULL);
         lglDestroyContext(ctx);
         gfx_close(&W);
+        meshview_gl_generation++;       /* the meshes' textures went with it */
         is_open = 0;
     }
     return 0;
