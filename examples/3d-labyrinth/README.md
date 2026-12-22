@@ -32,6 +32,43 @@ With a game pad (`gfx` 1.8, `docs/gamepads.md`):
 | Back, Y | the map |
 | A, Start | the next labyrinth, once the orb is found (the pad rumbles when you find it) |
 
+## Achievements
+
+Installed as a pack, the game has achievements, shown in the Games app
+and as a toast when one unlocks (`docs/games.md`). They are declared in
+`achievements.json`; an `id` never changes once the game is out, since
+the players' records keep it.
+
+| Achievement | |
+|---|---|
+| Into the light | find the green orb |
+| Deeper | find the orb on level 5 |
+| The great labyrinth | find the orb on level 10, where the labyrinths are biggest |
+| By heart | find an orb without walking a step with the map on |
+| Quick feet | find an orb in less than 30 seconds, on level 2 or later |
+| Straight there | find an orb without a wrong turn: walk no farther than the shortest way |
+| Couch explorer | find an orb playing with a game pad only |
+| (hidden) | a secret, until it unlocks |
+| Orb collector | find 25 orbs in all (with a progress bar) |
+| Marathon | walk 1000 metres in all (with a progress bar) |
+
+`main.lua` shows how to use the `game` module (`lua/lua_api.md`,
+`docs/porting-games.md`):
+
+- `pcall(require, "game")` and `game.init()`: when either fails (the
+  script run by hand, outside its pack) `game` stays `nil`, and the game
+  plays the same without achievements.
+- `game.unlock(id)` when the orb is found, for each achievement earned
+  then; a second unlock of the same one does nothing.
+- Stats kept for the player: `orbs` and `metres` (`game.add_stat`, whose
+  result goes to `game.progress` for the two with a goal), the highest
+  level finished (`game.max_stat("level", ...)`) and the best time on
+  level 1 (`game.min_stat("level1_ms", ...)`: true for a new best, and the
+  win screen says so).
+- Each call writes the player's record, so none is made every frame: the
+  metres walked are added up and handed over every 10 seconds, at each
+  orb and when the game quits.
+
 ## Build and install
 
     make lapp                       # labyrinth.lapp

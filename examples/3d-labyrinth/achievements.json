@@ -1,0 +1,14 @@
+{
+  "achievements": [
+    { "id": "first_orb", "title": "Into the light", "description": "Find the green orb." },
+    { "id": "level5", "title": "Deeper", "description": "Find the orb on level 5." },
+    { "id": "level10", "title": "The great labyrinth", "description": "Find the orb on level 10, where the labyrinths are biggest." },
+    { "id": "by_heart", "title": "By heart", "description": "Find an orb without walking a step with the map on." },
+    { "id": "quick", "title": "Quick feet", "description": "Find an orb in less than 30 seconds, on level 2 or later." },
+    { "id": "straight", "title": "Straight there", "description": "Find an orb without a wrong turn: walk no farther than the shortest way." },
+    { "id": "couch", "title": "Couch explorer", "description": "Find an orb playing with a game pad only." },
+    { "id": "dizzy", "title": "Dizzy", "description": "Turn round ten whole times without taking a step.", "hidden": true },
+    { "id": "collector", "title": "Orb collector", "description": "Find 25 orbs in all.", "goal": 25 },
+    { "id": "marathon", "title": "Marathon", "description": "Walk 1000 metres in the labyrinths, in all.", "goal": 1000 }
+  ]
+}

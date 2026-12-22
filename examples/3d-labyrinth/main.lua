@@ -13,10 +13,22 @@
 -- Pad:  left stick (D-pad up/down) walk and strafe, right stick (D-pad
 --       left/right) turn, RT, LT or the left stick pressed run, Back or Y
 --       map, A or Start the next labyrinth.
+--
+-- Achievements (declared in achievements.json) and stats come from
+-- require "game" (devkit lua/lua_api.md, docs/porting-games.md). Run
+-- outside its pack the game has none, and plays the same without them.
 
 local gfx = require "gfx"
 local sys = require "sys"
 local _, ngettext = sys.gettext("labyrinth")
+
+-- Achievements: nil when the game runs outside its pack (or the system
+-- has no libgame); every use below first asks `if game`.
+local game
+do
+  local ok, g = pcall(require, "game")
+  if ok and g.init() then game = g end
+end
 
 local floor, sqrt, abs, sin, cos, min, max =
   math.floor, math.sqrt, math.abs, math.sin, math.cos, math.min, math.max
@@ -142,6 +154,14 @@ local walked                  -- how far the player walked (tiles: metres)
 local show_map = true
 local zbuf = {}               -- each column's wall distance, to hide the orb
 
+-- What this level's achievements ask about, kept as it is played and
+-- handed to the game module once, when the orb is found.
+local shortest                -- the shortest way from the start to the orb, tiles
+local map_used                -- the player walked with the map on
+local kbd_used, pad_used      -- played with the keyboard or mouse, with a pad
+local spun = 0                -- turned (radians, + right) since the last step
+local new_best                -- this win set a best time
+
 -- Mazes grow by two cells a side each level up to this size (level 10):
 -- the map then still fits in its corner, and a new maze is made at once.
 local MAX_CELLS = 25
@@ -159,14 +179,52 @@ local function new_game()
   -- The orb's light goes along the passages, not through walls: it
   -- fades with the walk from the orb, so a green glow means it is near.
   glow = {}
-  for k, d in pairs((distances(grid, G, ox, oy))) do
+  local from_orb = distances(grid, G, ox, oy)
+  for k, d in pairs(from_orb) do
     glow[k] = 1 / (1 + d * d * 0.12)
   end
+  shortest = from_orb[1 * G + 1]
+  map_used, kbd_used, pad_used, new_best = false, false, false, false
+  spun = 0
   orb_seen = false
   state = "play"
   start_time = gfx.clock()
   end_time = nil
   walked = 0
+end
+
+-- Achievements ------------------------------------------------------------
+--
+-- Calls to the game module write the player's record to disk, so they are
+-- made when something happens (an orb found), not every frame: the metres
+-- walked are added up here and handed over every few seconds.
+
+local metres_due = 0          -- walked, not yet added to the "metres" stat
+local dizzy_done = false      -- "dizzy" was asked for in this run
+
+local function flush_metres()
+  local n = floor(metres_due)
+  if not game or n < 1 then return end
+  metres_due = metres_due - n
+  game.progress("marathon", game.add_stat("metres", n))
+end
+
+local function level_won(ms)
+  flush_metres()
+  if not game then return end
+  game.unlock("first_orb")
+  game.progress("collector", game.add_stat("orbs"))   -- add_stat: by 1
+  game.max_stat("level", level)                       -- the highest level done
+  if level >= 5 then game.unlock("level5") end
+  if level >= 10 then game.unlock("level10") end
+  if not map_used then game.unlock("by_heart") end
+  if level >= 2 and ms < 30000 then game.unlock("quick") end
+  -- `shortest` counts tiles centre to centre; cutting the corners walks
+  -- about a tenth less, so this leaves room to dither, not a wrong turn.
+  if walked <= shortest then game.unlock("straight") end
+  if pad_used and not kbd_used then game.unlock("couch") end
+  -- min_stat keeps the smaller: true when this is the best time yet.
+  if level == 1 then new_best = game.min_stat("level1_ms", floor(ms)) end
 end
 
 local function blocked(x, y)
@@ -204,6 +262,7 @@ local function try_move(dx, dy)
 end
 
 local function turn(a)
+  spun = spun + a
   local c, s = cos(a), sin(a)
   dirx, diry = dirx * c - diry * s, dirx * s + diry * c
   planex, planey = planex * c - planey * s, planex * s + planey * c
@@ -282,6 +341,10 @@ local function update(dt)
   if down(SC.d) then fy = fy + 1 end
   if down(SC.a) then fy = fy - 1 end
   if pad then
+    if pad.up or pad.down or pad.left or pad.right or stick(pad.lx) ~= 0
+        or stick(pad.ly) ~= 0 or stick(pad.rx) ~= 0 then
+      pad_used = true
+    end
     if pad.up then fx = fx + 1 end
     if pad.down then fx = fx - 1 end
     if pad.left then spin = spin - 1 end
@@ -302,13 +365,24 @@ local function update(dt)
     local rx, ry = -diry, dirx
     local ox, oy = px, py
     try_move((dirx * fx + rx * fy) * speed, (diry * fx + ry * fy) * speed)
-    walked = walked + sqrt((px - ox) ^ 2 + (py - oy) ^ 2)
+    local step = sqrt((px - ox) ^ 2 + (py - oy) ^ 2)
+    walked, metres_due = walked + step, metres_due + step
+    if step > 0 then
+      spun = 0
+      if show_map then map_used = true end
+    end
+  end
+  -- Ten whole turns one way without a step: a hidden achievement.
+  if game and not dizzy_done and abs(spun) >= 10 * 2 * math.pi then
+    dizzy_done = true
+    game.unlock("dizzy")
   end
   local dx, dy = orbx - px, orby - py
   if dx * dx + dy * dy < 0.45 * 0.45 then
     state = "won"
     end_time = gfx.clock()
     if pad and pad_rumble then gfx.rumble(pad_id, 0.4, 0.8, 250) end
+    level_won(end_time - start_time)
   end
 end
 
@@ -508,6 +582,7 @@ local function draw()
     centred(by + 50, string.format(_("Time: %s"), clock_text(now)), 0xFFFFFF, 2)
     local metres = floor(walked + 0.5)
     centred(by + 76, ngettext("Walked %d metre", "Walked %d metres", metres):format(metres), 0xFFFFFF, 2)
+    if new_best then centred(by + 98, _("New best time!"), 0xFFD060, 1) end
     centred(by + 116, pad and _("A: next labyrinth") or _("Enter or Space: next labyrinth   Esc: quit"), 0xB0D8B8, 1)
   end
   w:show()
@@ -525,6 +600,7 @@ local running = true
 local last = gfx.clock()
 local next_frame = last
 local drag_x
+local flushed = last          -- when the metres walked were last handed over
 
 while running do
   local e = w:wait(max(1, floor(next_frame - gfx.clock())))
@@ -534,6 +610,7 @@ while running do
     local k = keycode(e)
     held[k] = e.pressed or nil
     if e.pressed then
+      if state == "play" and k ~= SC.esc then kbd_used = true end
       if k == SC.esc then
         running = false
       elseif k == SC.m then
@@ -550,7 +627,7 @@ while running do
       w:focus()
       drag_x = e.x
     elseif e.kind == "move" and e.left and drag_x then
-      if state == "play" then turn((e.x - drag_x) * 0.006) end
+      if state == "play" then turn((e.x - drag_x) * 0.006); kbd_used = true end
       drag_x = e.x
     elseif e.kind == "release" then
       drag_x = nil
@@ -566,9 +643,11 @@ while running do
     if state == "won" and (pad_pressed("a") or pad_pressed("start")) then next_level() end
     pad_was = pad or {}
     update(dt)
+    if now - flushed > 10000 then flush_metres(); flushed = now end
     draw()
     next_frame = next_frame + FRAME
     if next_frame < now then next_frame = now + FRAME end
   end
 end
+flush_metres()
 w:close()
