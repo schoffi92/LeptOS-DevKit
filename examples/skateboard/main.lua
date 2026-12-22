@@ -15,6 +15,9 @@
 -- Keys: Right push, Left brake, Space / Up ollie, Z kickflip, X shove-it,
 --       C grab (hold), Left / Right in the air: flip, R restart, P pause,
 --       Esc quit.
+-- A game pad (gfx 1.8) works alongside: the stick or D-pad as Left and
+-- Right, A ollie, X kickflip, B shove-it, Y or a trigger grab, Start
+-- pause, Back restart.
 
 local gfx = require "gfx"
 local sys = require "sys"
@@ -44,6 +47,7 @@ local BRAKE      = 420
 local ROLL       = 14         -- rolling friction
 local DRAG       = 0.00016    -- air drag, times speed²
 local VMAX       = 720
+local VFALL      = 900        -- the fastest fall
 local ROT        = 7.5        -- turning in the air, radians/s
 local FLIP_T     = 0.42       -- a kickflip or shove-it takes this long
 local LAND_TOL   = 0.75       -- land within this angle of the ground
@@ -77,6 +81,9 @@ end
 -- A height field: hf[i] is the ground's height (y up) at x = i * STEP.
 -- kind[i] says what the stretch from sample i-1 to i is made of. The
 -- builder below lays the park out left to right from a cursor (cx, cy).
+-- A piece covers whole samples: its length is rounded down to a multiple
+-- of STEP (a 46-pixel flat is 44 pixels), so give lengths that are
+-- multiples of 4 where something else has to line up with them.
 
 local STEP = 4
 local CONCRETE, WOOD, PIT = 0, 1, 2
@@ -155,11 +162,12 @@ rail(40, 200, 24, 0)
 flat(280, WOOD)
 slope(150, -52, WOOD)
 flat(320)
--- stairs with a handrail
+-- stairs with a handrail: it falls 20 every 44, as the stairs do, and
+-- passes 20 pixels over each step's edge
 checkpoint(40)
 flat(240)
-rail(-50, 50 + 6 * 46, 32, -6 * 20)
-stairs(6, 46, 20)
+rail(0, 6 * 44, 40, -6 * 20)
+stairs(6, 44, 20)
 flat(420)
 -- a bowl
 coin_line(260, 3, 60, -104)
@@ -228,6 +236,7 @@ end
 local P = {}                  -- the skater
 local state                   -- "intro", "play", "finish" or "timeup"
 local intro_t, time_left, score, best_combo, coins_got, bails
+local end_t                   -- seconds since the run ended
 local cp_x                    -- the last checkpoint passed
 local combo                   -- the tricks of the jump going on
 local popups, particles
@@ -240,7 +249,7 @@ local held = {}
 local SC = {
   esc = 0x01, enter = 0x1C, space = 0x39, p = 0x19, r = 0x13,
   z = 0x2C, x = 0x2D, c = 0x2E, w = 0x11, a = 0x1E, d = 0x20,
-  up = 0x48, down = 0x50, left = 0x4B, right = 0x4D,
+  up = 0x48, left = 0x4B, right = 0x4D,
 }
 local pressed = {}            -- presses not yet acted on, by scancode
 
@@ -249,6 +258,21 @@ local function down(...)
     if held[select(i, ...)] then return true end
   end
   return false
+end
+
+-- A game pad (gfx 1.8, devkit docs/gamepads.md): read once a frame, in
+-- read_pad below. pad.left, pad.right and pad.grab are held now; pad.id
+-- is the pad's, for rumble, or nil with none plugged in.
+local pad = {}
+
+-- What the player holds, on the keys or the pad.
+local function left_held() return down(SC.left, SC.a) or pad.left end
+local function right_held() return down(SC.right, SC.d) or pad.right end
+local function grab_held() return down(SC.c) or pad.grab end
+
+-- A short shake of the pad, if it has motors.
+local function rumble(strong, weak, ms)
+  if pad.id and pad.rumble then gfx.rumble(pad.id, strong, weak, ms) end
 end
 
 local function popup(text, x, y, colour, scale)
@@ -276,13 +300,19 @@ local function reset_player(x)
   P.ang = atan(seg_slope(x))
   P.rot = 0                   -- turned in the air by the player
   P.flip, P.fliptype = 0, nil
-  P.grab, P.grabt = false, 0
+  P.grab, P.grabt, P.grabbed = false, 0, false
   P.rail, P.grindt = nil, 0
+  P.offrail = nil             -- the rail just left, not landed on again at once
   P.airt = 0
   P.squash = 0                -- knees bent after a landing, 1 to 0
   P.pushph = 0
   P.bailt = 0
   safe_y = P.y
+end
+
+-- The camera straight onto the skater, at the start and after a bail.
+local function snap_camera()
+  camx, camy = clamp(P.x - 220, 0, LEN - W), P.y + 40
 end
 
 local function new_game()
@@ -294,14 +324,23 @@ local function new_game()
   for _k, c in ipairs(cones) do c.hit = false end
   cp_x = checkpoints[1]
   reset_player(cp_x)
-  camx, camy = clamp(P.x - 220, 0, LEN - W), P.y + 40
-  state, intro_t = "intro", 2.6
+  snap_camera()
+  state, intro_t, end_t = "intro", 2.6, 0
   finish_bonus = 0
+end
+
+-- The run is over: at the finish or when the time is up. A combo still
+-- going (in the air, on a rail) does not count, and from now on nothing
+-- scores, so the results panel stays as it first appears.
+local function end_run(how)
+  state, end_t = how, 0
+  combo = { names = {}, base = 0 }
 end
 
 -- Tricks and combos -------------------------------------------------------
 
 local function add_trick(name, points)
+  if state ~= "play" then return end
   combo.names[#combo.names + 1] = name
   combo.base = combo.base + points
 end
@@ -313,13 +352,16 @@ local function bank()
     score = score + total
     if total > best_combo then best_combo = total end
     popup(string.format("+%d", total), P.x, P.y + 80, 0xFFE060, 2)
+    if total >= 1000 then rumble(0, 0.5, 150) end
   end
   combo = { names = {}, base = 0 }
 end
 
+-- A grab held at least 0.15 s scores, once a jump.
 local function finish_grab()
-  if P.grab and P.grabt > 0.15 then
+  if P.grab and P.grabt > 0.15 and not P.grabbed then
     add_trick(_("Grab"), 100 + floor(P.grabt * 300))
+    P.grabbed = true
   end
   P.grab, P.grabt = false, 0
 end
@@ -328,6 +370,7 @@ local function end_grind()
   if P.rail then
     add_trick(_("50-50 Grind"), 100 + floor(P.grindt * 300))
   end
+  P.offrail = P.rail
   P.rail, P.grindt = nil, 0
 end
 
@@ -335,7 +378,8 @@ local function bail(why)
   if #combo.names > 0 then popup(_("Combo lost"), P.x, P.y + 92, 0xFF8070) end
   combo = { names = {}, base = 0 }
   popup(why, P.x, P.y + 80, 0xFF6050, 2)
-  bails = bails + 1
+  if state == "play" then bails = bails + 1 end
+  rumble(0.7, 0.4, 300)
   P.mode, P.bailt = "bail", 0
   P.rail, P.grab, P.flip = nil, false, 0
   -- The skater tumbles one way, the board flies off another.
@@ -354,9 +398,14 @@ local function touch_down(ground_ang)
   finish_grab()
   local flips = floor((abs(P.rot) + 1.0) / TAU)
   if flips > 0 then
-    local name = P.rot > 0 and _("Backflip") or _("Frontflip")
-    if flips == 2 then name = _("Double ") .. name
-    elseif flips > 2 then name = string.format("%dx ", flips) .. name end
+    -- Turning anticlockwise is a backflip riding right, a frontflip riding left.
+    local back = (P.rot > 0) == (P.vx >= 0)
+    local name = back and _("Backflip") or _("Frontflip")
+    if flips == 2 then
+      name = back and _("Double Backflip") or _("Double Frontflip")
+    elseif flips > 2 then
+      name = string.format(back and _("%dx Backflip") or _("%dx Frontflip"), flips)
+    end
     add_trick(name, 600 * flips + (flips > 1 and 400 or 0))
   end
   if P.airt > 1.3 then add_trick(_("Big Air"), 200) end
@@ -367,10 +416,10 @@ end
 local function take_off(vy)
   P.mode = "air"
   P.vy = vy
-  P.airt, P.rot = 0, 0
+  P.airt, P.rot, P.grabbed = 0, 0, false
   -- Left or Right held from the ground (pushing, braking) turns the
   -- skater only once pressed again in the air.
-  P.lockl, P.lockr = down(SC.left, SC.a), down(SC.right, SC.d)
+  P.lockl, P.lockr = left_held(), right_held()
 end
 
 -- Physics -----------------------------------------------------------------
@@ -380,10 +429,10 @@ local function ground_step(h, ctrl)
   local th = atan(s)
   local ax = -G * sin(th) * cos(th)
   local pushing = false
-  if ctrl and down(SC.right, SC.d) and P.vx < PUSH_MAX then
+  if ctrl and right_held() and P.vx < PUSH_MAX then
     ax = ax + PUSH; pushing = true
   end
-  if (ctrl and down(SC.left, SC.a)) or state == "finish" then
+  if (ctrl and left_held()) or state == "finish" then
     if abs(P.vx) < BRAKE * h then P.vx = 0 else ax = ax - sign(P.vx) * BRAKE end
   end
   ax = ax - sign(P.vx) * (ROLL + DRAG * P.vx * P.vx)
@@ -394,17 +443,26 @@ local function ground_step(h, ctrl)
 
   local nx = P.x + P.vx * h
   if nx < 20 or nx > LEN - 40 then P.vx = 0; return end
-  -- A face steeper than about 70 degrees in the way is a wall.
+  -- A face steeper than about 70 degrees in the way is a wall: a bail
+  -- when hit fast, else the skater bounces back off it, enough to push
+  -- off again and ollie up.
   local ns = seg_slope(nx)
   if (P.vx > 0 and ns > 2.5) or (P.vx < 0 and ns < -2.5) then
-    if abs(P.vx) > 90 then bail(_("Hit the curb!")) else P.vx = 0 end
+    if abs(P.vx) > 90 then
+      bail(_("Hit the curb!"))
+    else
+      P.vx = -sign(P.vx) * max(60, abs(P.vx) * 0.5)
+    end
     return
   end
   local vy = P.vx * s
-  local by = P.y + vy * h     -- where the skater would be flying freely
+  local by = P.y + vy * h     -- carried on along the slope it is on
   local gy = ground(nx)
   P.x = nx
-  if by > gy + 2 then         -- the ground falls away: off a lip or an edge
+  -- The ground drops more than 2 pixels below that in one step only at
+  -- an edge (a lip, a stair, a gap): there the skater takes off. A smooth
+  -- crest bends less than that, so the board stays on it.
+  if by > gy + 2 then
     P.y = by
     take_off(vy)
   else
@@ -442,14 +500,14 @@ end
 
 local function air_step(h, ctrl)
   local ox, oy = P.x, P.y
-  P.vy = P.vy - G * h
+  P.vy = max(P.vy - G * h, -VFALL)
   P.x = clamp(P.x + P.vx * h, 20, LEN - 40)
   P.y = P.y + P.vy * h
   P.airt = P.airt + h
 
   -- Turning: the player flips; left alone, the body leans with the flight.
   local turning = false
-  local l, r = down(SC.left, SC.a), down(SC.right, SC.d)
+  local l, r = left_held(), right_held()
   if not l then P.lockl = false end
   if not r then P.lockr = false end
   if ctrl and l and not P.lockl then
@@ -474,17 +532,24 @@ local function air_step(h, ctrl)
                 P.fliptype == "kick" and 150 or 120)
     end
   end
-  if ctrl and down(SC.c) and P.flip == 0 then
+  if ctrl and grab_held() and P.flip == 0 then
     P.grab = true
     P.grabt = P.grabt + h
   elseif P.grab then
     finish_grab()
   end
 
+  -- The rail just left (stalled on it, or jumped off) is not landed on
+  -- again until the skater is off its ends or has risen clear above it.
+  local off = P.offrail
+  if off and (P.x < off.x1 or P.x > off.x2 or P.y > rail_y(off, P.x) + 8) then
+    P.offrail, off = nil, nil
+  end
+
   -- Onto a rail, coming down on it.
   if P.vy <= 0 then
     for _k, r in ipairs(rails) do
-      if P.x >= r.x1 and P.x <= r.x2 then
+      if r ~= off and P.x >= r.x1 and P.x <= r.x2 then
         local ry = rail_y(r, P.x)
         local pry = rail_y(r, clamp(ox, r.x1, r.x2))
         if oy >= pry - 0.5 and P.y <= ry then
@@ -503,8 +568,13 @@ local function air_step(h, ctrl)
   -- Into the ground.
   local gy = ground(P.x)
   if P.y <= gy then
-    if gy - oy > 12 then bail(_("Hit the wall!")); return end
+    if gy - oy > 12 then        -- flew into a face: stop in front of it
+      P.x, P.y = ox, oy
+      bail(_("Hit the wall!"))
+      return
+    end
     P.y = gy
+    P.offrail = nil
     local gang = atan(seg_slope(P.x))
     local fall = -P.vy
     if touch_down(gang) then
@@ -528,13 +598,20 @@ local function air_step(h, ctrl)
   end
 end
 
+-- Moving the tumbling skater or the board along: ground more than 12
+-- pixels above where it is would be a wall, and it stops in front of it.
+local function into_wall(x, y)
+  return ground(x) - y > 12
+end
+
 local function bail_step(h)
   -- The skater.
-  P.bvy = P.bvy - G * h
-  P.x = clamp(P.x + P.bvx * h, 20, LEN - 40)
+  P.bvy = max(P.bvy - G * h, -VFALL)
+  local nx = clamp(P.x + P.bvx * h, 20, LEN - 40)
+  if into_wall(nx, P.y) then P.bvx = 0 else P.x = nx end
   P.y = P.y + P.bvy * h
   local gy = ground(P.x)
-  if P.y <= gy and gy - P.y < 30 then
+  if P.y <= gy then
     P.y = gy
     P.bvy = 0
     P.bvx = P.bvx * (1 - min(1, h * 3))
@@ -544,12 +621,13 @@ local function bail_step(h)
     P.ang = P.ang + P.spin * h
   end
   -- The board.
-  P.bdy = P.bdy - G * h
-  P.bx = P.bx + P.bdx * h
+  P.bdy = max(P.bdy - G * h, -VFALL)
+  local nbx = clamp(P.bx + P.bdx * h, 0, LEN)
+  if into_wall(nbx, P.by) then P.bdx = -P.bdx * 0.3 else P.bx = nbx end
   P.by = P.by + P.bdy * h
   P.bang = P.bang + 14 * h
   local bgy = ground(P.bx)
-  if P.by <= bgy and bgy - P.by < 30 then
+  if P.by <= bgy then
     P.by = bgy
     if P.bdy < -150 then P.bdy = -P.bdy * 0.35 else P.bdy = 0 end
     P.bdx = P.bdx * (1 - min(1, h * 2))
@@ -611,22 +689,24 @@ local function update(dt)
     return
   end
 
+  if state == "finish" or state == "timeup" then end_t = end_t + dt end
   local ctrl = state == "play"
   if ctrl then
     time_left = time_left - dt
     if time_left <= 0 then
       time_left = 0
-      state = "timeup"
+      end_run("timeup")
       ctrl = false
     end
   end
   if ctrl then actions() end
   pressed = {}
 
-  -- Small steps, so nothing moves more than 3 pixels in one.
+  -- Small steps, so nothing moves more than 3 pixels in one. Every speed
+  -- is bounded (VMAX along, an ollie up, VFALL down), so n stays small.
   local sp = max(abs(P.vx), abs(P.vy))
   if P.mode == "bail" then sp = max(abs(P.bvx), abs(P.bvy), abs(P.bdx), abs(P.bdy)) end
-  local n = clamp(ceil(sp * dt / 3), 1, 16)
+  local n = max(1, ceil(sp * dt / 3))
   local h = dt / n
   for _k = 1, n do
     local m = P.mode
@@ -641,13 +721,18 @@ local function update(dt)
     P.bailt = P.bailt + dt
     if P.bailt > 1.8 then
       if state == "play" then
+        -- Back to the last checkpoint, the cones after it standing again.
         reset_player(cp_x)
+        for _k, c in ipairs(cones) do
+          if c.x > cp_x then c.hit = false end
+        end
+        snap_camera()
       else
         P.mode = "ground"; P.y = ground(P.x); P.ang = 0; P.vx = 0
       end
     end
-  else
-    -- Coins, cones, checkpoints, the finish.
+  elseif state == "play" then
+    -- Coins, cones, checkpoints, the finish: only while the run is on.
     local mx, my = P.x, P.y + 26
     for _k, c in ipairs(coins) do
       if not c.taken and abs(c.x - mx) < 18 and abs(c.y - my) < 30 then
@@ -671,9 +756,8 @@ local function update(dt)
           popup(_("Checkpoint"), cp, P.y + 90, 0x80FF90)
         end
       end
-      if state == "play" and P.x >= finish_x then
-        if P.mode == "ground" then bank() end
-        state = "finish"
+      if P.x >= finish_x then
+        end_run("finish")
         finish_bonus = floor(time_left) * 25
         score = score + finish_bonus
         burst(P.x, P.y + 30, 20, 0xFFE070, 220)
@@ -995,7 +1079,7 @@ local function draw_skater()
   draw_board(P.x, P.y, P.ang, lift, flip, P.fliptype)
   local pose
   if m == "ground" then
-    local pushing = state == "play" and down(SC.right, SC.d) and P.vx < PUSH_MAX
+    local pushing = state == "play" and right_held() and P.vx < PUSH_MAX
     pose = { crouch = 0.2 + 0.6 * P.squash, push = pushing and P.pushph or nil }
   elseif m == "grind" then
     pose = { crouch = 0.35, arms = "out" }
@@ -1082,21 +1166,26 @@ local function draw()
       string.format(_("Best combo: %d"), best_combo),
       string.format(_("Time bonus: %d   Bails: %d"), finish_bonus, bails),
       string.format(_("Rating: %s"), rating),
-      _("Enter: ride again   Esc: quit"),
+      _("Enter or Start: ride again   Esc: quit"),
     })
   elseif state == "timeup" then
     draw_panel(_("TIME'S UP"), 0xFF6050, {
       string.format(_("Score: %d"), score),
       string.format(_("Made it %d%% of the way"), floor(100 * clamp(P.x / finish_x, 0, 1))),
-      _("Enter: try again   Esc: quit"),
+      _("Enter or Start: try again   Esc: quit"),
     })
   elseif paused then
-    draw_panel(_("PAUSED"), 0x80C0FF, { _("P: go on   R: restart   Esc: quit") })
+    draw_panel(_("PAUSED"), 0x80C0FF, { _("P or Start: go on   R or Back: restart   Esc: quit") })
   end
 
   if state == "play" and time_left > TIME_LIMIT - 12 and not paused then
-    centred(H - 30, _("Right push   Left brake   Space ollie   Z kickflip   X shove-it"), 0xFFFFFF, 1)
-    centred(H - 16, _("C grab (hold)   Left/Right in the air: flip   P pause   Esc quit"), 0xFFFFFF, 1)
+    if pad.id then
+      centred(H - 30, _("Stick right push   left brake   A ollie   X kickflip   B shove-it"), 0xFFFFFF, 1)
+      centred(H - 16, _("Y or a trigger grab (hold)   Stick in the air: flip   Start pause"), 0xFFFFFF, 1)
+    else
+      centred(H - 30, _("Right push   Left brake   Space ollie   Z kickflip   X shove-it"), 0xFFFFFF, 1)
+      centred(H - 16, _("C grab (hold)   Left/Right in the air: flip   P pause   Esc quit"), 0xFFFFFF, 1)
+    end
   end
   w:show()
 end
@@ -1106,6 +1195,62 @@ end
 math.randomseed()
 new_game()
 local running = true
+local focused = true
+
+-- A key pressed, or a pad's button standing in for one.
+local function press(k)
+  if k == SC.esc then
+    running = false
+  elseif k == SC.p and (state == "play" or state == "intro") then
+    paused = not paused
+  elseif k == SC.r then
+    paused = false
+    new_game()
+  elseif (state == "finish" or state == "timeup") and (k == SC.enter or k == SC.space) then
+    -- A second first, so an ollie pressed at the line does not skip
+    -- the results.
+    if end_t > 1 then new_game() end
+  elseif not paused then
+    pressed[k] = true
+  end
+end
+
+-- The first pad in the standard layout (Settings > Game Controllers can
+-- map any other pad to it), read once a frame. Pads are asked, not sent
+-- as events: a button counts as pressed in the frame it goes down. A pad
+-- plugged in shows up in gfx.pads(); one pulled out drops out of it, and
+-- then pad is empty again. Only the window with the focus reads it.
+local pad_was = {}            -- the buttons held at the last read
+local PAD_KEYS = { a = SC.space, x = SC.z, b = SC.x, back = SC.r }
+
+local function read_pad()
+  local p, st
+  if focused and gfx.pads then          -- gfx.pads: gfx 1.8 and later
+    for _k, q in ipairs(gfx.pads()) do
+      if q.standard then p = q; break end
+    end
+    st = p and gfx.pad(p.id)
+  end
+  if not st then
+    pad, pad_was = {}, {}
+    return
+  end
+  local lx = st.lx or 0
+  pad = {
+    id = p.id, rumble = p.rumble,
+    left = st.left or lx < -0.5,
+    right = st.right or lx > 0.5,
+    grab = st.y or (st.lt or 0) > 0.5 or (st.rt or 0) > 0.5,
+  }
+  for button, k in pairs(PAD_KEYS) do
+    if st[button] and not pad_was[button] then press(k) end
+  end
+  if st.start and not pad_was.start then
+    press((state == "finish" or state == "timeup") and SC.enter or SC.p)
+  end
+  pad_was = { a = st.a, b = st.b, x = st.x, back = st.back, start = st.start }
+end
+
 local last = gfx.clock()
 local next_frame = last
 
@@ -1115,23 +1260,13 @@ while running do
     running = false
   elseif e.type == "key" then
     held[e.scancode] = e.pressed or nil
-    if e.pressed then
-      local k = e.scancode
-      if k == SC.esc then
-        running = false
-      elseif k == SC.p and (state == "play" or state == "intro") then
-        paused = not paused
-      elseif k == SC.r then
-        paused = false
-        new_game()
-      elseif (state == "finish" or state == "timeup") and (k == SC.enter or k == SC.space) then
-        new_game()
-      elseif not paused then
-        pressed[k] = true
-      end
+    if e.pressed then press(e.scancode) end
+  elseif e.type == "focus" then
+    focused = e.focused
+    if not focused then
+      held = {}               -- keys let go elsewhere never come back up
+      if state == "play" or state == "intro" then paused = true end
     end
-  elseif e.type == "focus" and not e.focused then
-    held = {}                 -- keys let go elsewhere never come back up
   elseif e.type == "mouse" and e.kind == "press" then
     w:focus()
   end
@@ -1140,7 +1275,8 @@ while running do
   if running and now >= next_frame then
     local dt = min(0.1, (now - last) / 1000)
     last = now
-    if not paused then update(dt) end
+    read_pad()
+    if running and not paused then update(dt) end
     draw()
     next_frame = next_frame + FRAME
     if next_frame < now then next_frame = now + FRAME end
