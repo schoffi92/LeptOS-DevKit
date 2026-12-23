@@ -1,0 +1,116 @@
+# config.site - autoconf answers for cross-building CPython 3.13 for LeptOS
+# 2027.1 (Whisker) with the devkit. DRAFT: not yet tried end to end.
+#
+# Build on Linux or WSL (configure and make need a Unix shell), with a
+# CPython 3.13 for the build machine itself, the same minor version:
+#
+#   export LEPTOS_DEVKIT=/path/to/LeptOS-DevKit
+#   cp $LEPTOS_DEVKIT/ports/cpython-3.13/Setup.local Modules/
+#   cp $LEPTOS_DEVKIT/ports/cpython-3.13/_leptos.c   Modules/
+#   CONFIG_SITE=$LEPTOS_DEVKIT/ports/cpython-3.13/config.site \
+#   ./configure --host=x86_64-pc-linux-gnu --build=$(./config.guess) \
+#       --with-build-python=$(command -v python3.13) \
+#       CC=$LEPTOS_DEVKIT/bin/leptos-cc \
+#       --prefix=/share/python --disable-shared --disable-ipv6 \
+#       --without-mimalloc --without-ensurepip --disable-test-modules \
+#       --without-system-libmpdec --without-system-expat \
+#       --without-doc-strings
+#   grep -m1 '^\*' Modules/Setup.stdlib     # must say *static*
+#   make -j8
+#
+# Why --host says linux: 3.13's configure refuses any cross host it does not
+# know ("cross build not supported"), so the build pretends to be Linux and
+# this file corrects what is different. sys.platform will be "linux".
+#
+# The other options:
+#   --disable-shared        LeptOS has no shared libraries of your own yet
+#                           (leptos-cc refuses -shared): one static binary.
+#   --disable-ipv6          only AF_INET works (<sys/socket.h>).
+#   --without-mimalloc      mimalloc wants madvise, which libc lacks.
+#   --without-system-*      use the copies of mpdecimal and expat in CPython.
+
+# --- Where the devkit is -----------------------------------------------------
+: "${LEPTOS_DEVKIT:?set LEPTOS_DEVKIT to the devkit folder}"
+
+# pkg-config finds libffi (ctypes) and zlib only in the devkit, never on the
+# build machine.
+PKG_CONFIG_LIBDIR=$LEPTOS_DEVKIT/lib/pkgconfig
+PKG_CONFIG_PATH=
+PKG_CONFIG_SYSROOT_DIR=
+export PKG_CONFIG_LIBDIR PKG_CONFIG_PATH PKG_CONFIG_SYSROOT_DIR
+
+# --- All extension modules go into the binary --------------------------------
+# Writes *static* at the top of Modules/Setup.stdlib in place of *shared*
+# (configure.ac: MODULE_BUILDTYPE=${MODULE_BUILDTYPE:-shared}).
+MODULE_BUILDTYPE=static
+
+# --- Stacks ------------------------------------------------------------------
+# A LeptOS thread gets 256 KiB unless it asks for more. 3.13's C recursion
+# limit (10000) expects Linux's 8 MiB. Python/thread_pthread.h uses this for
+# every thread it starts. Main-thread stack: Modules/_leptos.c.
+CPPFLAGS="${CPPFLAGS} -DTHREAD_STACK_SIZE=0x800000"
+
+# --- Things configure must not or cannot run on the build machine ------------
+ac_cv_file__dev_ptmx=no
+ac_cv_file__dev_ptc=no
+ac_cv_buggy_getaddrinfo=no
+ac_cv_pthread_is_default=yes
+ac_cv_kpthread=no
+ac_cv_kthread=no
+ac_cv_pthread=no
+ac_cv_libatomic_needed=no
+ac_cv_rshift_extends_sign=yes
+ac_cv_broken_nice=no
+ac_cv_broken_poll=no
+ac_cv_broken_sem_getvalue=no
+ac_cv_posix_semaphores_enabled=yes
+ac_cv_broken_mbstowcs=no
+ac_cv_wchar_t_signed=yes
+ac_cv_working_tzset=yes
+ac_cv_tanh_preserves_zero_sign=yes
+ac_cv_x87_double_rounding=no
+ac_cv_aligned_required=no
+ac_cv_computed_gotos=yes
+ac_cv_have_chflags=no
+ac_cv_have_lchflags=no
+
+# --- Functions libc.so exports but which do not work, or which break the build
+# fork exists only as a stub (docs/c-apps.md: "There is no fork"). Without
+# HAVE_FORK there is no os.fork, and multiprocessing and the like know it.
+# _posixsubprocess still links against the stub, so subprocess.Popen fails
+# with OSError until it is patched to use posix_spawn.
+ac_cv_func_fork=no
+ac_cv_func_vfork=no
+# posixmodule.c's os.posix_spawn calls posix_spawnattr_setflags, _setpgroup,
+# _setsigmask and _setsigdefault, none of which libc has: the link would
+# fail. The subprocess patch calls posix_spawn from C itself.
+ac_cv_func_posix_spawn=no
+ac_cv_func_posix_spawnp=no
+
+# configure finds every other function by linking, and the ones libc lacks
+# (*at calls, sigaltstack, alarm/setitimer, fchmod, setsid, dirfd, ...) come
+# out as "no" by themselves.
+
+# --- Modules that cannot be built (configure would wrongly try) --------------
+py_cv_module__ssl=n/a           # openssl/ is a client subset over Mbed TLS:
+py_cv_module__hashlib=n/a       # no EVP, no server. hashlib uses the HACL* builtins
+py_cv_module_resource=n/a       # <sys/resource.h> is there, getrlimit is not
+py_cv_module_mmap=n/a           # <sys/mman.h> is there, msync is not
+py_cv_module_grp=n/a            # no setgrent/getgrent/endgrent
+py_cv_module__dbm=n/a           # <ndbm.h> is there, dbm_open is not
+py_cv_module__gdbm=n/a
+py_cv_module__posixshmem=n/a    # no shm_open
+py_cv_module__curses=n/a        # no curses
+py_cv_module__curses_panel=n/a
+py_cv_module_readline=n/a       # no readline: the basic REPL, no line editing
+py_cv_module__tkinter=n/a       # no Tk
+py_cv_module_syslog=n/a         # no syslog
+
+# --- Optional libraries: build them static for LeptOS, then point here -------
+# configure takes these in place of pkg-config. Leave unset to go without.
+#LIBSQLITE3_CFLAGS="-I$LEPTOS_DEVKIT/../deps/include"
+#LIBSQLITE3_LIBS="$LEPTOS_DEVKIT/../deps/lib/libsqlite3.a"
+#BZIP2_CFLAGS="-I$LEPTOS_DEVKIT/../deps/include"
+#BZIP2_LIBS="$LEPTOS_DEVKIT/../deps/lib/libbz2.a"
+#LIBLZMA_CFLAGS="-I$LEPTOS_DEVKIT/../deps/include"
+#LIBLZMA_LIBS="$LEPTOS_DEVKIT/../deps/lib/liblzma.a"

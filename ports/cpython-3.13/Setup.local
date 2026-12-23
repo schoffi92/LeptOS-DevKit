@@ -1,0 +1,29 @@
+# Modules/Setup.local - CPython 3.13 for LeptOS. DRAFT.
+#
+# makesetup reads this file before Setup.stdlib, so what is here wins.
+# config.site already makes every stdlib module static (MODULE_BUILDTYPE)
+# and marks the ones LeptOS can't build n/a. This file adds LeptOS's own
+# module and lets you leave out modules you don't need.
+
+*static*
+
+# The main thread's stack size, and nothing else. LeptOS gives a program
+# 16 KiB unless it defines posix_stack_size. The definition has to be in the
+# binary, and a builtin module is a way to get it there from libpython.a
+# without patching Programs/python.c. It also gives Python a "_leptos"
+# module, a place for LeptOS-only calls later.
+_leptos _leptos.c
+
+# To shrink the binary, uncomment modules you can do without. They are then
+# reported as "disabled", and importing them raises ImportError.
+*disabled*
+#_ctypes
+#_decimal
+#_elementtree
+#pyexpat
+#_multiprocessing
+#_asyncio
+#_lsprof
+#_interpchannels
+#_interpqueues
+#_interpreters

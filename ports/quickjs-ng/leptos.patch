@@ -1,0 +1,174 @@
+diff --git a/qjs.c b/qjs.c
+index d9f0ecb..e9a6d31 100644
+--- a/qjs.c
++++ b/qjs.c
+@@ -40,6 +40,30 @@
+ #include <mimalloc.h>
+ #endif
+ 
++#if defined(__LeptOS__)
++#include <lept/tz.h>
++
++/* LeptOS starts a program on a 16 KiB stack unless it asks for more; the
++   JS stack limit alone is 1 MiB (JS_DEFAULT_STACK_SIZE). 8 MiB, as qjs
++   gets on Windows. */
++const size_t posix_stack_size = 8 * 1024 * 1024;
++
++/* A program started from the desktop gets no environment, so no TZ, and
++   localtime would be UTC: take the system's zone, as the login greeter
++   does for a session. */
++static void leptos_init_tz(void)
++{
++    char name[TZ_NAME_MAX], rule[TZ_RULE_MAX], libc_rule[TZ_RULE_MAX];
++
++    if (getenv("TZ"))
++        return;
++    tz_system(name, sizeof(name), rule, sizeof(rule));
++    tz_libc_rule(rule, libc_rule, sizeof(libc_rule));
++    setenv("TZ", libc_rule, 1);
++    tzset();
++}
++#endif
++
+ extern const uint8_t qjsc_repl[];
+ extern const uint32_t qjsc_repl_size;
+ extern const uint8_t qjsc_standalone[];
+@@ -447,6 +471,10 @@ int main(int argc, char **argv)
+     int64_t memory_limit = -1;
+     int64_t stack_size = -1;
+ 
++#if defined(__LeptOS__)
++    leptos_init_tz();
++#endif
++
+     /* save for later */
+     qjs__argc = argc;
+     qjs__argv = argv;
+diff --git a/qjsc.c b/qjsc.c
+index 635ed27..efaf3f5 100644
+--- a/qjsc.c
++++ b/qjsc.c
+@@ -307,6 +307,11 @@ static void compile_file(JSContext *ctx, FILE *fo,
+ }
+ 
+ static const char main_c_template1[] =
++    "#ifdef __LeptOS__\n"
++    "/* LeptOS starts a program on a 16 KiB stack unless it asks for more */\n"
++    "const size_t posix_stack_size = 8 * 1024 * 1024;\n"
++    "#endif\n"
++    "\n"
+     "int main(int argc, char **argv)\n"
+     "{\n"
+     "  int r;\n"
+@@ -393,6 +398,11 @@ static void check_hasarg(int optind, int argc, int opt)
+     }
+ }
+ 
++#if defined(__LeptOS__)
++/* LeptOS starts a program on a 16 KiB stack unless it asks for more */
++const size_t posix_stack_size = 8 * 1024 * 1024;
++#endif
++
+ int main(int argc, char **argv)
+ {
+     int optind = 1;
+diff --git a/quickjs-libc.c b/quickjs-libc.c
+index 42d7f03..795d69f 100644
+--- a/quickjs-libc.c
++++ b/quickjs-libc.c
+@@ -65,6 +65,9 @@
+ #include <sys/wait.h>
+ #include <grp.h>
+ #endif
++#if defined(__LeptOS__)
++#include <spawn.h>
++#endif
+ 
+ #if defined(__COSMOPOLITAN__)
+ #include <cosmo.h>
+@@ -3524,6 +3527,7 @@ static char **build_envp(JSContext *ctx, JSValue obj)
+     goto done;
+ }
+ 
++#if !defined(__LeptOS__)
+ /* execvpe is not available on non GNU systems */
+ static int my_execvpe(const char *filename, char **argv, char **envp)
+ {
+@@ -3592,6 +3596,7 @@ static void js_os_exec_once_init(void)
+ }
+ 
+ #endif
++#endif // !defined(__LeptOS__)
+ 
+ /* exec(args[, options]) -> exitcode */
+ static JSValue js_os_exec(JSContext *ctx, JSValueConst this_val,
+@@ -3748,6 +3753,52 @@ static JSValue js_os_exec(JSContext *ctx, JSValueConst this_val,
+ 
+     }
+ 
++#if defined(__LeptOS__)
++    /* LeptOS has no fork: start the program with posix_spawn. That can't
++       change the child's user, group or groups, and LeptOS has no
++       posix_spawn_file_actions_addchdir_np, so cwd is done by changing
++       the parent's directory around the spawn. */
++    if (uid != -1 || gid != -1 || ngroups != -1) {
++        JS_ThrowTypeError(ctx, "exec: uid, gid and groups are not supported on LeptOS");
++        goto exception;
++    }
++    {
++        posix_spawn_file_actions_t fa;
++        char old_cwd[JS__PATH_MAX];
++        const char *prog = file ? file : exec_argv[0];
++        pid_t child;
++        int err;
++
++        if (cwd) {
++            if (!getcwd(old_cwd, sizeof(old_cwd))) {
++                JS_ThrowTypeError(ctx, "exec: getcwd: %s", strerror(errno));
++                goto exception;
++            }
++            if (chdir(cwd) < 0) {
++                JS_ThrowTypeError(ctx, "exec: %s: %s", cwd, strerror(errno));
++                goto exception;
++            }
++        }
++        posix_spawn_file_actions_init(&fa);
++        for(i = 0; i < 3; i++) {
++            if (std_fds[i] != i)
++                posix_spawn_file_actions_adddup2(&fa, std_fds[i], i);
++        }
++        if (use_path)
++            err = posix_spawnp(&child, prog, &fa, NULL, (char **)exec_argv, envp);
++        else
++            err = posix_spawn(&child, prog, &fa, NULL, (char **)exec_argv, envp);
++        posix_spawn_file_actions_destroy(&fa);
++        if (cwd && chdir(old_cwd) < 0) {
++            /* the child is started; the parent stays in cwd */
++        }
++        if (err) {
++            JS_ThrowTypeError(ctx, "exec: %s: %s", prog, strerror(err));
++            goto exception;
++        }
++        pid = child;
++    }
++#else
+ #if !defined(EMSCRIPTEN) && !defined(__wasi__)
+     // should happen pre-fork because it calls dlsym()
+     // and that's not an async-signal-safe function
+@@ -3802,6 +3853,7 @@ static JSValue js_os_exec(JSContext *ctx, JSValueConst this_val,
+             ret = execve(file, (char **)exec_argv, envp);
+         _exit(127);
+     }
++#endif // !defined(__LeptOS__)
+     /* parent */
+     if (block_flag) {
+         for(;;) {
+@@ -4411,6 +4463,8 @@ void js_std_set_worker_new_context_func(JSContext *(*func)(JSRuntime *rt))
+ #define OS_PLATFORM "wasi"
+ #elif defined(__GNU__)
+ #define OS_PLATFORM "hurd"
++#elif defined(__LeptOS__)
++#define OS_PLATFORM "leptos"
+ #else
+ #define OS_PLATFORM "unknown"
+ #endif

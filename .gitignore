@@ -3,3 +3,7 @@
 
 # Built programs
 examples/meshview/meshview
+
+# Ports: fetched sources and build folders
+ports/*/upstream/
+ports/*/build/
