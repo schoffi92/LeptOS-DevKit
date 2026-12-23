@@ -1,6 +1,6 @@
 # Lua on LeptOS: the modules
 
-`/bin/lua` is Lua 5.5 with all of its standard libraries, plus six
+`/bin/lua` is Lua 5.5 with all of its standard libraries, plus seven
 modules of LeptOS's own. Of the standard ones, `io.popen` and `os.execute`
 run a command line with `/bin/sh -c` (`docs/shell.md`): `io.popen(cmd)`
 reads its output, `io.popen(cmd, "w")` writes its input, and closing the
@@ -36,7 +36,7 @@ local ui = require "ui"         -- share/myapp/ui.lua, beside the script
 ```
 
 Modules written in C (`.so`) cannot be
-loaded: Lua is built without `dlopen`, and the six above are compiled
+loaded: Lua is built without `dlopen`, and the seven above are compiled
 into `/bin/lua`.
 
 Run a script with `lua script.lua args`, a line with `lua -e "..."`, or
