@@ -6,11 +6,12 @@
   "entry": { "exec": "bin/qjs", "args": [] },
   "terminal": true,
   "title": "QuickJS",
-  "description": "QuickJS-ng 0.18.0: a JavaScript (ES2023) interpreter and REPL. Opens .js and .mjs files.",
+  "description": "QuickJS-ng 0.18.0: a JavaScript (ES2023) interpreter and REPL, with LeptOS's widgets (qjs:mgf). Opens .js and .mjs files.",
   "company": "QuickJS-ng project (LeptOS port)",
   "file_types": [".js", ".mjs"],
   "files": [
-    { "path": "bin/qjs", "mode": "0755", "uid": 0, "gid": 0 }
+    { "path": "bin/qjs", "mode": "0755", "uid": 0, "gid": 0 },
+    { "path": "share/qjs/examples/notes.js", "mode": "0644", "uid": 0, "gid": 0 }
   ],
   "permissions": [],
   "needs": []

@@ -1,11 +1,33 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index a9c5413..c44ce49 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -393,6 +393,13 @@ target_link_libraries(qjs_exe PRIVATE qjs)
+ if (NOT WIN32)
+     set_target_properties(qjs_exe PROPERTIES ENABLE_EXPORTS TRUE)
+ endif()
++# LeptOS: the qjs:mgf module, LeptOS's widgets (ports/quickjs-ng/quickjs-mgf.c)
++if(QJS_LEPTOS_MGF)
++    get_filename_component(QJS_LEPTOS_MGF_DIR ${QJS_LEPTOS_MGF} DIRECTORY)
++    target_sources(qjs_exe PRIVATE ${QJS_LEPTOS_MGF})
++    target_include_directories(qjs_exe PRIVATE ${QJS_LEPTOS_MGF_DIR})
++    target_compile_definitions(qjs_exe PRIVATE QJS_HAVE_MGF)
++endif()
+ 
+ # WASI Reactor
+ #
 diff --git a/qjs.c b/qjs.c
-index d9f0ecb..e9a6d31 100644
+index d9f0ecb..431a937 100644
 --- a/qjs.c
 +++ b/qjs.c
-@@ -40,6 +40,30 @@
+@@ -40,6 +40,34 @@
  #include <mimalloc.h>
  #endif
  
++#ifdef QJS_HAVE_MGF
++#include "quickjs-mgf.h"
++#endif
++
 +#if defined(__LeptOS__)
 +#include <lept/tz.h>
 +
@@ -33,7 +55,17 @@ index d9f0ecb..e9a6d31 100644
  extern const uint8_t qjsc_repl[];
  extern const uint32_t qjsc_repl_size;
  extern const uint8_t qjsc_standalone[];
-@@ -447,6 +471,10 @@ int main(int argc, char **argv)
+@@ -251,6 +279,9 @@ static JSContext *JS_NewCustomContext(JSRuntime *rt)
+     js_init_module_std(ctx, "qjs:std");
+     js_init_module_os(ctx, "qjs:os");
+     js_init_module_bjson(ctx, "qjs:bjson");
++#ifdef QJS_HAVE_MGF
++    js_init_module_mgf(ctx, "qjs:mgf");         /* LeptOS's widgets */
++#endif
+ 
+     JSValue global = JS_GetGlobalObject(ctx);
+     JS_SetPropertyFunctionList(ctx, global, global_obj, countof(global_obj));
+@@ -447,6 +478,10 @@ int main(int argc, char **argv)
      int64_t memory_limit = -1;
      int64_t stack_size = -1;
  
