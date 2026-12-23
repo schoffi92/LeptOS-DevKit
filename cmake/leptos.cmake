@@ -1,0 +1,47 @@
+# leptos.cmake - a CMake toolchain file: build a CMake project for LeptOS
+# with the devkit (docs/libraries.md).
+#
+#   cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=<devkit>/cmake/leptos.cmake
+#   cmake --build build
+#
+# The compiler is the devkit's leptos-cc (this machine's gcc with LeptOS's
+# headers and libraries); find_package(PkgConfig) finds the devkit's
+# libraries through its lib/pkgconfig, find_path and find_library look only
+# in the devkit. Programs only: LeptOS has no shared libraries of your own
+# yet. In CMakeLists.txt, LEPTOS is true.
+
+set(CMAKE_SYSTEM_NAME Generic)          # no shared libraries, no rpaths
+set(CMAKE_SYSTEM_PROCESSOR x86_64)
+set(LEPTOS TRUE)
+
+get_filename_component(LEPTOS_DEVKIT "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
+
+set(CMAKE_C_COMPILER "${LEPTOS_DEVKIT}/bin/leptos-cc")
+set(CMAKE_EXECUTABLE_SUFFIX "")
+
+# From the name leptos-cc CMake guesses a "leptos-" tool prefix and looks
+# for leptos-ar and leptos-ranlib, which don't exist: static libraries are
+# made with this machine's own ar and ranlib (AR and RANLIB choose others).
+if(DEFINED ENV{AR})
+    set(CMAKE_AR "$ENV{AR}" CACHE FILEPATH "Archiver")
+else()
+    find_program(CMAKE_AR NAMES ar)
+endif()
+if(DEFINED ENV{RANLIB})
+    set(CMAKE_RANLIB "$ENV{RANLIB}" CACHE FILEPATH "Ranlib")
+else()
+    find_program(CMAKE_RANLIB NAMES ranlib)
+endif()
+
+# Look for headers, libraries and packages in the devkit, never in this
+# machine's /usr; programs (code generators, say) on this machine.
+set(CMAKE_FIND_ROOT_PATH "${LEPTOS_DEVKIT}")
+set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
+set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
+set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
+set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)
+
+# pkg-config: the devkit's .pc files only.
+set(ENV{PKG_CONFIG_LIBDIR} "${LEPTOS_DEVKIT}/lib/pkgconfig")
+set(ENV{PKG_CONFIG_PATH} "")
+set(ENV{PKG_CONFIG_SYSROOT_DIR} "")

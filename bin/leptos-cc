@@ -75,6 +75,9 @@ while [ $# -gt 0 ]; do
         -shared) echo "leptos-cc: no shared libraries of your own yet: link the objects into the program" >&2; exit 2 ;;
         -lm|-lpthread|-ldl|-lrt) ;;     # all in libc.so: nothing to add
         -lSDL2main) ;;                  # SDL 2 needs no main of its own here
+        # libc.so finds the program's main and posix_stack_size by name, so
+        # they must not be hidden; and a program has nothing else to hide.
+        -fvisibility=*|-fvisibility-inlines-hidden) ;;
         -l*|-L*) libs="$libs $1" ;;
         *.c) sources="$sources $1" ;;
         *.o|*.a|*.obj) objects="$objects $1" ;;
