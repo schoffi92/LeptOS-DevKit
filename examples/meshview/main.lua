@@ -42,7 +42,14 @@ local drag                            -- { kind = "turn" or "move", x, y }
 local syncing = false                 -- setting widgets ourselves: their signals wait
 
 local function basename(p) return (p:match("([^/]+)$")) or p end
-local function dirname(p) return p:match("^(.*)/[^/]*$") or "/" end
+-- The folder of an absolute path ("/a/b.obj" -> "/a", "/b.obj" -> "/"), or
+-- nil: the dialogs take only an absolute folder.
+local function dirname(p)
+  local d = p:match("^(/.*)/[^/]*$")
+  if d then return d end
+  if p:match("^/[^/]*$") then return "/" end
+  return nil
+end
 
 -- The window ----------------------------------------------------------------
 
@@ -539,7 +546,12 @@ end)
 
 -- Input in the view ----------------------------------------------------------
 
-local function quit() win:close() end
+-- Closed from a timer, not at once: Esc comes from the view's own input
+-- handler, and closing the window there would free the view while MGF is
+-- still delivering its event.
+local function quit()
+  mgf.timer(0, function() if win:alive() then win:close() end end)
+end
 
 -- Keys the menus cannot name (punctuation), and the arrows; the rest go on
 -- to the menus' shortcuts.

@@ -14,6 +14,7 @@
  */
 #include <stdio.h>
 #include <string.h>
+#include <unistd.h>
 #include <gfx.h>
 #include <mgf.h>
 #include "lua.h"
@@ -29,6 +30,20 @@ static int traceback(lua_State *L)
     const char *msg = lua_tostring(L, 1);
     luaL_traceback(L, L, msg ? msg : "(error object is not a string)", 1);
     return 1;
+}
+
+/* Push a model path from the command line, made absolute: the script keeps
+   its folder for the file dialogs, which take only an absolute one. */
+static void push_path(lua_State *L, const char *p)
+{
+    char cwd[1024];
+    if (p[0] == '/' || !getcwd(cwd, sizeof cwd)) {
+        lua_pushstring(L, p);
+        return;
+    }
+    while (p[0] == '.' && p[1] == '/')
+        p += 2;
+    lua_pushfstring(L, "%s%s%s", cwd, cwd[strlen(cwd) - 1] == '/' ? "" : "/", p);
 }
 
 static void preload(lua_State *L, const char *name, lua_CFunction open)
@@ -60,7 +75,10 @@ int main(int argc, char **argv)
     /* arg, as /bin/lua gives it: arg[0] the script, then its arguments */
     lua_createtable(L, argc - 2, 1);
     for (int i = 1; i < argc; i++) {
-        lua_pushstring(L, argv[i]);
+        if (i == 1)
+            lua_pushstring(L, argv[i]);
+        else
+            push_path(L, argv[i]);
         lua_rawseti(L, -2, i - 1);
     }
     lua_setglobal(L, "arg");
@@ -70,7 +88,7 @@ int main(int argc, char **argv)
     int rc = luaL_loadfile(L, argv[1]);
     if (rc == LUA_OK) {
         for (int i = 2; i < argc; i++)
-            lua_pushstring(L, argv[i]);
+            push_path(L, argv[i]);
         rc = lua_pcall(L, argc - 2, 0, msgh);
     }
     if (rc != LUA_OK) {

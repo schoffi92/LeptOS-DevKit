@@ -625,17 +625,51 @@ static void m_mul(const double *a, const double *b, double *out)
     memcpy(out, r, sizeof r);
 }
 
-/* Euler angles in degrees, applied X, then Y, then Z (FBX's default). */
+/* Euler angles in degrees, in FBX's RotationOrder: 0 XYZ (X applied first,
+   the default), 1 XZY, 2 YZX, 3 YXZ, 4 ZXY, 5 ZYX; 6 (spheric XYZ) and
+   anything else as XYZ. */
+static void m_euler_order(const double *deg, int order, double *m)
+{
+    static const char seq[6][3] = {
+        { 0, 1, 2 }, { 0, 2, 1 }, { 1, 2, 0 }, { 1, 0, 2 }, { 2, 0, 1 }, { 2, 1, 0 },
+    };
+    double r[3][16];
+    for (int i = 0; i < 3; i++)
+        m_ident(r[i]);
+    double a = deg[0] * M_PI / 180, b = deg[1] * M_PI / 180, c = deg[2] * M_PI / 180;
+    r[0][5] = cos(a); r[0][6] = sin(a); r[0][9] = -sin(a); r[0][10] = cos(a);
+    r[1][0] = cos(b); r[1][2] = -sin(b); r[1][8] = sin(b); r[1][10] = cos(b);
+    r[2][0] = cos(c); r[2][1] = sin(c); r[2][4] = -sin(c); r[2][5] = cos(c);
+    if (order < 0 || order > 5)
+        order = 0;
+    /* the first axis is applied first: rightmost in the product */
+    m_ident(m);
+    for (int i = 0; i < 3; i++)
+        m_mul(r[(int)seq[order][i]], m, m);
+}
+
 static void m_euler(const double *deg, double *m)
 {
-    double rx[16], ry[16], rz[16], t[16];
-    m_ident(rx); m_ident(ry); m_ident(rz);
-    double a = deg[0] * M_PI / 180, b = deg[1] * M_PI / 180, c = deg[2] * M_PI / 180;
-    rx[5] = cos(a); rx[6] = sin(a); rx[9] = -sin(a); rx[10] = cos(a);
-    ry[0] = cos(b); ry[2] = -sin(b); ry[8] = sin(b); ry[10] = cos(b);
-    rz[0] = cos(c); rz[1] = sin(c); rz[4] = -sin(c); rz[5] = cos(c);
-    m_mul(rz, ry, t);
-    m_mul(t, rx, m);
+    m_euler_order(deg, 0, m);
+}
+
+static void m_translate(double *m, double x, double y, double z)
+{
+    double t[16];
+    m_ident(t);
+    t[12] = x; t[13] = y; t[14] = z;
+    m_mul(m, t, m);
+}
+
+/* m = m * transpose(rotation r): a rotation's inverse */
+static void m_mul_inv_rot(double *m, const double *r)
+{
+    double t[16];
+    m_ident(t);
+    for (int c = 0; c < 3; c++)
+        for (int row = 0; row < 3; row++)
+            t[c * 4 + row] = r[row * 4 + c];
+    m_mul(m, t, m);
 }
 
 static void m_trs(const double *t, const double *r, const double *pre, const double *s,
@@ -679,14 +713,40 @@ static struct fnode *object_by_id(struct scene *sc, int64_t id, const char *kind
     return NULL;
 }
 
+/* A model's local transform, FBX's whole chain:
+     T * Roff * Rp * Rpre * R * Rpost^-1 * Rp^-1 * Soff * Sp * S * Sp^-1
+   R in the model's RotationOrder; the pre- and post-rotation always XYZ. */
 static void model_local(struct fnode *mdl, double *m)
 {
-    double t[3] = { 0, 0, 0 }, r[3] = { 0, 0, 0 }, pre[3] = { 0, 0, 0 }, s[3] = { 1, 1, 1 };
+    double t[3] = { 0, 0, 0 }, r[3] = { 0, 0, 0 }, pre[3] = { 0, 0, 0 },
+           post[3] = { 0, 0, 0 }, s[3] = { 1, 1, 1 }, roff[3] = { 0, 0, 0 },
+           rp[3] = { 0, 0, 0 }, soff[3] = { 0, 0, 0 }, sp[3] = { 0, 0, 0 }, ord = 0;
     objprop(mdl, "Lcl Translation", t, 3);
     objprop(mdl, "Lcl Rotation", r, 3);
-    objprop(mdl, "PreRotation", pre, 3);
     objprop(mdl, "Lcl Scaling", s, 3);
-    m_trs(t, r, pre, s, m);
+    objprop(mdl, "PreRotation", pre, 3);
+    objprop(mdl, "PostRotation", post, 3);
+    objprop(mdl, "RotationOffset", roff, 3);
+    objprop(mdl, "RotationPivot", rp, 3);
+    objprop(mdl, "ScalingOffset", soff, 3);
+    objprop(mdl, "ScalingPivot", sp, 3);
+    objprop(mdl, "RotationOrder", &ord, 1);
+
+    double R[16], P[16], Q[16], S[16];
+    m_euler_order(r, (int)ord, R);
+    m_euler(pre, P);
+    m_euler(post, Q);
+    m_ident(S);
+    S[0] = s[0]; S[5] = s[1]; S[10] = s[2];
+
+    m_ident(m);
+    m_translate(m, t[0] + roff[0] + rp[0], t[1] + roff[1] + rp[1], t[2] + roff[2] + rp[2]);
+    m_mul(m, P, m);
+    m_mul(m, R, m);
+    m_mul_inv_rot(m, Q);
+    m_translate(m, soff[0] + sp[0] - rp[0], soff[1] + sp[1] - rp[1], soff[2] + sp[2] - rp[2]);
+    m_mul(m, S, m);
+    m_translate(m, -sp[0], -sp[1], -sp[2]);
 }
 
 static void model_world(struct scene *sc, struct fnode *mdl, double *m, int depth)
