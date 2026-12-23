@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "name": "d8",
+  "version": "9.4.146",
+  "type": "native-app",
+  "entry": { "exec": "bin/d8", "args": [] },
+  "terminal": true,
+  "title": "V8 shell",
+  "description": "d8, V8 9.4's JavaScript shell (jitless: the interpreter, no WebAssembly). Opens .js and .mjs files.",
+  "company": "The V8 project (LeptOS port)",
+  "file_types": [".js", ".mjs"],
+  "files": [
+    { "path": "bin/d8", "mode": "0755", "uid": 0, "gid": 0 }
+  ],
+  "permissions": [],
+  "needs": []
+}

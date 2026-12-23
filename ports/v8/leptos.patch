@@ -1,0 +1,481 @@
+diff --git a/deps/v8/include/v8config.h b/deps/v8/include/v8config.h
+index b010b65..9ffafba 100644
+--- a/deps/v8/include/v8config.h
++++ b/deps/v8/include/v8config.h
+@@ -20,6 +20,8 @@ path. Add it with -I<path> to the command line
+ # include <sys/cdefs.h>
+ #elif defined(__APPLE__)
+ # include <TargetConditionals.h>
++#elif defined(__LeptOS__)
++// LeptOS: Linux's ABI with newlib, which has no <features.h> (glibc's).
+ #elif defined(__linux__)
+ # include <features.h>
+ #endif
+@@ -71,6 +73,8 @@ path. Add it with -I<path> to the command line
+ //  V8_OS_FREEBSD       - FreeBSD
+ //  V8_OS_FUCHSIA       - Fuchsia
+ //  V8_OS_LINUX         - Linux
++//  V8_OS_LEPTOS        - LeptOS (also V8_OS_LINUX and V8_OS_POSIX: its ABI;
++//                        newlib, not glibc)
+ //  V8_OS_MACOSX        - Mac OS X
+ //  V8_OS_IOS           - iOS
+ //  V8_OS_NETBSD        - NetBSD
+@@ -106,6 +110,9 @@ path. Add it with -I<path> to the command line
+ 
+ #elif defined(__linux__)
+ # define V8_OS_LINUX 1
++# if defined(__LeptOS__)
++#  define V8_OS_LEPTOS 1
++# endif
+ # define V8_OS_POSIX 1
+ # define V8_OS_STRING "linux"
+ 
+diff --git a/deps/v8/src/base/cpu.cc b/deps/v8/src/base/cpu.cc
+index 9bfc2a5..ef85ba6 100644
+--- a/deps/v8/src/base/cpu.cc
++++ b/deps/v8/src/base/cpu.cc
+@@ -11,7 +11,7 @@
+ #if V8_LIBC_MSVCRT
+ #include <intrin.h>  // __cpuid()
+ #endif
+-#if V8_OS_LINUX
++#if V8_OS_LINUX && !V8_OS_LEPTOS
+ #include <linux/auxvec.h>  // AT_HWCAP
+ #endif
+ #if V8_GLIBC_PREREQ(2, 16)
+diff --git a/deps/v8/src/base/debug/stack_trace_posix.cc b/deps/v8/src/base/debug/stack_trace_posix.cc
+index 270f1ca..70d7554 100644
+--- a/deps/v8/src/base/debug/stack_trace_posix.cc
++++ b/deps/v8/src/base/debug/stack_trace_posix.cc
+@@ -184,6 +184,7 @@ void PrintToStderr(const char* output) {
+   USE(return_val);
+ }
+ 
++#if !V8_OS_LEPTOS  // LeptOS: no SA_SIGINFO, so no handler to dump the stack
+ void StackDumpSignalHandler(int signal, siginfo_t* info, void* void_context) {
+   // NOTE: This code MUST be async-signal safe.
+   // NO malloc or stdio is allowed here.
+@@ -263,6 +264,7 @@ void StackDumpSignalHandler(int signal, siginfo_t* info, void* void_context) {
+ 
+   if (::signal(signal, SIG_DFL) == SIG_ERR) _exit(1);
+ }
++#endif  // !V8_OS_LEPTOS
+ 
+ class PrintBacktraceOutputHandler : public BacktraceOutputHandler {
+  public:
+@@ -327,6 +329,9 @@ void WarmUpBacktrace() {
+ }  // namespace
+ 
+ bool EnableInProcessStackDumping() {
++#if V8_OS_LEPTOS
++  return false;
++#else
+   // When running in an application, our code typically expects SIGPIPE
+   // to be ignored.  Therefore, when testing that same code, it should run
+   // with SIGPIPE ignored as well.
+@@ -355,10 +360,13 @@ bool EnableInProcessStackDumping() {
+   dump_stack_in_signal_handler = true;
+ 
+   return success;
++#endif  // V8_OS_LEPTOS
+ }
+ 
+ void DisableSignalStackDump() {
++#if !V8_OS_LEPTOS
+   dump_stack_in_signal_handler = false;
++#endif
+ }
+ 
+ StackTrace::StackTrace() {
+diff --git a/deps/v8/src/base/platform/platform-linux.cc b/deps/v8/src/base/platform/platform-linux.cc
+index 5b619fb..eff3596 100644
+--- a/deps/v8/src/base/platform/platform-linux.cc
++++ b/deps/v8/src/base/platform/platform-linux.cc
+@@ -12,7 +12,9 @@
+ #include <stdlib.h>
+ #include <sys/prctl.h>
+ #include <sys/resource.h>
++#if !defined(__LeptOS__)  // LeptOS has no syscall(2)
+ #include <sys/syscall.h>
++#endif
+ #include <sys/time.h>
+ 
+ // Ubuntu Dapper requires memory pages to be marked as
+@@ -23,6 +25,11 @@
+ #include <stdarg.h>
+ #include <strings.h>    // index
+ #include <sys/mman.h>   // mmap & munmap & mremap
++#if defined(__LeptOS__)
++#define mremap(...) MAP_FAILED   // not reached: RemapShared returns first
++#define MREMAP_FIXED 0
++#define MREMAP_MAYMOVE 0
++#endif
+ #include <sys/stat.h>   // open
+ #include <sys/types.h>  // mmap & munmap
+ #include <unistd.h>     // sysconf
+@@ -145,6 +152,9 @@ void OS::SignalCodeMovingGC() {
+ void OS::AdjustSchedulingParams() {}
+ 
+ void* OS::RemapShared(void* old_address, void* new_address, size_t size) {
++#if V8_OS_LEPTOS
++  return nullptr;  // no mremap
++#endif
+   void* result =
+       mremap(old_address, 0, size, MREMAP_FIXED | MREMAP_MAYMOVE, new_address);
+ 
+diff --git a/deps/v8/src/base/platform/platform-posix-time.cc b/deps/v8/src/base/platform/platform-posix-time.cc
+index 28e6431..688a9c4 100644
+--- a/deps/v8/src/base/platform/platform-posix-time.cc
++++ b/deps/v8/src/base/platform/platform-posix-time.cc
+@@ -14,8 +14,16 @@ const char* PosixDefaultTimezoneCache::LocalTimezone(double time) {
+   time_t tv = static_cast<time_t>(std::floor(time / msPerSecond));
+   struct tm tm;
+   struct tm* t = localtime_r(&tv, &tm);
++#if V8_OS_LEPTOS
++  // newlib: no tm_zone; tzname has the zone's names (after localtime_r's
++  // tzset), standard and daylight saving.
++  if (!t) return "";
++  const char* name = tzname[t->tm_isdst > 0 ? 1 : 0];
++  return name ? name : "";
++#else
+   if (!t || !t->tm_zone) return "";
+   return t->tm_zone;
++#endif
+ }
+ 
+ double PosixDefaultTimezoneCache::LocalTimeOffset(double time_ms, bool is_utc) {
+@@ -24,9 +32,23 @@ double PosixDefaultTimezoneCache::LocalTimeOffset(double time_ms, bool is_utc) {
+   time_t tv = time(nullptr);
+   struct tm tm;
+   struct tm* t = localtime_r(&tv, &tm);
++#if V8_OS_LEPTOS
++  // newlib: no tm_gmtoff. The offset is local time less UTC, from the two
++  // broken-down times.
++  struct tm utc;
++  if (!t || !gmtime_r(&tv, &utc)) return 0;
++  // Local time and UTC are less than a day apart: a change of year is a day.
++  long dday = t->tm_year != utc.tm_year ? (t->tm_year > utc.tm_year ? 1 : -1)
++                                        : t->tm_yday - utc.tm_yday;
++  long gmtoff = (dday * 24 + (t->tm_hour - utc.tm_hour)) * 3600L +
++                (t->tm_min - utc.tm_min) * 60L + (t->tm_sec - utc.tm_sec);
++  return static_cast<double>(gmtoff * msPerSecond -
++                             (t->tm_isdst > 0 ? 3600 * msPerSecond : 0));
++#else
+   // tm_gmtoff includes any daylight savings offset, so subtract it.
+   return static_cast<double>(t->tm_gmtoff * msPerSecond -
+                              (t->tm_isdst > 0 ? 3600 * msPerSecond : 0));
++#endif
+ }
+ 
+ }  // namespace base
+diff --git a/deps/v8/src/base/platform/platform-posix.cc b/deps/v8/src/base/platform/platform-posix.cc
+index 179a17c..a43fbc8 100644
+--- a/deps/v8/src/base/platform/platform-posix.cc
++++ b/deps/v8/src/base/platform/platform-posix.cc
+@@ -62,8 +62,10 @@
+ #endif
+ 
+ #if !defined(_AIX) && !defined(V8_OS_FUCHSIA)
++#if !defined(__LeptOS__)  // LeptOS has no syscall(2)
+ #include <sys/syscall.h>
+ #endif
++#endif
+ 
+ #if V8_OS_FREEBSD || V8_OS_MACOSX || V8_OS_OPENBSD || V8_OS_SOLARIS
+ #define MAP_ANONYMOUS MAP_ANON
+@@ -123,6 +125,11 @@ const int kMmapFdOffset = 0;
+ // TODO(v8:10026): Add the right permission flag to make executable pages
+ // guarded.
+ int GetProtectionFromMemoryPermission(OS::MemoryPermission access) {
++#if V8_OS_LEPTOS
++  if (access == OS::MemoryPermission::kNoAccess ||
++      access == OS::MemoryPermission::kNoAccessWillJitLater)
++    return PROT_READ;
++#endif
+   switch (access) {
+     case OS::MemoryPermission::kNoAccess:
+     case OS::MemoryPermission::kNoAccessWillJitLater:
+@@ -139,6 +146,23 @@ int GetProtectionFromMemoryPermission(OS::MemoryPermission access) {
+   UNREACHABLE();
+ }
+ 
++#if V8_OS_LEPTOS
++// LeptOS: mmap gives zeroed read-write pages, at once (no lazy commit, no
++// reserving without memory); pages are always readable, so "no access" is
++// read-only, and mprotect never makes a page writable and executable at
++// once (W^X). No madvise, no MAP_NORESERVE.
++#ifndef MAP_NORESERVE
++#define MAP_NORESERVE 0
++#endif
++#define madvise(address, size, advice) (errno = ENOSYS, -1)
++#ifndef MADV_FREE
++#define MADV_FREE 8
++#endif
++#ifndef MADV_DONTNEED
++#define MADV_DONTNEED 4
++#endif
++#endif
++
+ enum class PageType { kShared, kPrivate };
+ 
+ int GetFlagsForMemoryPermission(OS::MemoryPermission access,
+@@ -392,14 +416,26 @@ void* OS::Allocate(void* hint, size_t size, size_t alignment,
+   if (aligned_base != base) {
+     DCHECK_LT(base, aligned_base);
+     size_t prefix_size = static_cast<size_t>(aligned_base - base);
++#if V8_OS_LEPTOS
++    // If munmap cannot take part of a mapping, the slack stays mapped:
++    // memory lost, but no reason to stop.
++    USE(Free(base, prefix_size));
++#else
+     CHECK(Free(base, prefix_size));
++#endif
+     request_size -= prefix_size;
+   }
+   // Unmap memory allocated after the potentially unaligned end.
+   if (size != request_size) {
+     DCHECK_LT(size, request_size);
+     size_t suffix_size = request_size - size;
++#if V8_OS_LEPTOS
++    // If munmap cannot take part of a mapping, the slack stays mapped:
++    // memory lost, but no reason to stop.
++    USE(Free(aligned_base + size, suffix_size));
++#else
+     CHECK(Free(aligned_base + size, suffix_size));
++#endif
+     request_size -= suffix_size;
+   }
+ 
+@@ -493,7 +529,9 @@ bool OS::DiscardSystemPages(void* address, size_t size) {
+ 
+ // static
+ bool OS::HasLazyCommits() {
+-#if V8_OS_AIX || V8_OS_LINUX || V8_OS_MACOSX
++#if V8_OS_LEPTOS
++  return false;  // mmap's pages are there at once
++#elif V8_OS_AIX || V8_OS_LINUX || V8_OS_MACOSX
+   return true;
+ #else
+   // TODO(bbudge) Return true for all POSIX platforms.
+@@ -620,7 +658,13 @@ int OS::GetCurrentProcessId() {
+ 
+ 
+ int OS::GetCurrentThreadId() {
+-#if V8_OS_MACOSX || (V8_OS_ANDROID && defined(__APPLE__))
++#if V8_OS_LEPTOS
++  // No gettid: a number per thread, given the first time it asks.
++  static std::atomic<int> next_id{1};
++  static thread_local int id = 0;
++  if (id == 0) id = next_id.fetch_add(1, std::memory_order_relaxed);
++  return id;
++#elif V8_OS_MACOSX || (V8_OS_ANDROID && defined(__APPLE__))
+   return static_cast<int>(pthread_mach_thread_np(pthread_self()));
+ #elif V8_OS_LINUX
+   return static_cast<int>(syscall(__NR_gettid));
+@@ -854,7 +898,24 @@ static void SetThreadName(const char* name) {
+ }
+ 
+ 
++#if V8_OS_LEPTOS
++// LeptOS has no pthread_getattr_np: a thread's stack start is taken where it
++// starts. Nothing above these frames holds V8's objects, so conservative
++// stack scanning (cppgc's) from there is safe.
++static thread_local Stack::StackSlot leptos_stack_start = nullptr;
++static thread_local Stack::StackSlot leptos_fallback_start = nullptr;
++static Stack::StackSlot leptos_main_stack_start = nullptr;
++static pthread_t leptos_main_thread;
++__attribute__((constructor)) static void LeptosRecordMainStack() {
++  leptos_main_stack_start = __builtin_frame_address(0);
++  leptos_main_thread = pthread_self();
++}
++#endif
++
+ static void* ThreadEntry(void* arg) {
++#if V8_OS_LEPTOS
++  leptos_stack_start = __builtin_frame_address(0);
++#endif
+   Thread* thread = reinterpret_cast<Thread*>(arg);
+   // We take the lock here to make sure that pthread_create finished first since
+   // we don't know which thread will run first (the original thread or the new
+@@ -886,6 +947,9 @@ bool Thread::Start() {
+ #elif V8_OS_AIX
+     // Default on AIX is 96kB -- bump up to 2MB
+     stack_size = 2 * 1024 * 1024;
++#elif V8_OS_LEPTOS
++    // Default on LeptOS is 256kB, under V8's --stack-size: bump up to 2MB
++    stack_size = 2 * 1024 * 1024;
+ #endif
+   }
+   if (stack_size > 0) {
+@@ -1034,6 +1098,16 @@ void Thread::SetThreadLocal(LocalStorageKey key, void* value) {
+ 
+ // static
+ Stack::StackSlot Stack::GetStackStart() {
++#if V8_OS_LEPTOS
++  if (leptos_stack_start) return leptos_stack_start;
++  if (pthread_equal(pthread_self(), leptos_main_thread))
++    return leptos_main_stack_start;
++  // A thread V8 did not start: the highest frame seen so far is all that
++  // is known (no frame of V8's is above the first call into it).
++  void* here = __builtin_frame_address(0);
++  if (here > leptos_fallback_start) leptos_fallback_start = here;
++  return leptos_fallback_start;
++#else
+   pthread_attr_t attr;
+   int error = pthread_getattr_np(pthread_self(), &attr);
+   if (!error) {
+@@ -1054,6 +1128,7 @@ Stack::StackSlot Stack::GetStackStart() {
+ #else
+   return nullptr;
+ #endif  // !defined(V8_LIBC_GLIBC)
++#endif  // V8_OS_LEPTOS
+ }
+ 
+ #endif  // !defined(V8_OS_FREEBSD) && !defined(V8_OS_MACOSX) &&
+diff --git a/deps/v8/src/base/sys-info.cc b/deps/v8/src/base/sys-info.cc
+index 6f69e2a..c74bbe5 100644
+--- a/deps/v8/src/base/sys-info.cc
++++ b/deps/v8/src/base/sys-info.cc
+@@ -113,7 +113,7 @@ int64_t SysInfo::AmountOfPhysicalMemory() {
+ 
+ // static
+ int64_t SysInfo::AmountOfVirtualMemory() {
+-#if V8_OS_WIN || V8_OS_FUCHSIA
++#if V8_OS_WIN || V8_OS_FUCHSIA || V8_OS_LEPTOS
+   return 0;
+ #elif V8_OS_POSIX
+   struct rlimit rlim;
+diff --git a/deps/v8/src/d8/d8-posix.cc b/deps/v8/src/d8/d8-posix.cc
+index 05e475f..9e1b77f 100644
+--- a/deps/v8/src/d8/d8-posix.cc
++++ b/deps/v8/src/d8/d8-posix.cc
+@@ -4,7 +4,11 @@
+ 
+ #include <errno.h>
+ #include <fcntl.h>
++#if defined(__LeptOS__)
++#include <netinet/in.h>  // LeptOS has no <netinet/ip.h>
++#else
+ #include <netinet/ip.h>
++#endif
+ #include <signal.h>
+ #include <stdlib.h>
+ #include <string.h>
+@@ -19,6 +23,12 @@
+ #include "src/base/platform/wrappers.h"
+ #include "src/d8/d8.h"
+ 
++#if V8_OS_LEPTOS
++// LeptOS starts a program on a 16 KiB stack unless it asks for more; V8
++// counts on --stack-size (984 KiB) and some room above it.
++extern "C" const size_t posix_stack_size = 8 * 1024 * 1024;
++#endif
++
+ namespace v8 {
+ 
+ // If the buffer ends in the middle of a UTF-8 sequence then we return
+diff --git a/deps/v8/src/d8/d8.cc b/deps/v8/src/d8/d8.cc
+index b9ab117..01e1ac6 100644
+--- a/deps/v8/src/d8/d8.cc
++++ b/deps/v8/src/d8/d8.cc
+@@ -236,7 +236,7 @@ class MockArrayBufferAllocatiorWithLimit : public MockArrayBufferAllocator {
+   std::atomic<size_t> space_left_;
+ };
+ 
+-#ifdef V8_OS_LINUX
++#if V8_OS_LINUX && !V8_OS_LEPTOS  // LeptOS: no mremap
+ 
+ // This is a mock allocator variant that provides a huge virtual allocation
+ // backed by a small real allocation that is repeatedly mapped. If you create an
+@@ -4403,7 +4403,7 @@ bool Shell::SetOptions(int argc, char* argv[]) {
+   options.mock_arraybuffer_allocator = i::FLAG_mock_arraybuffer_allocator;
+   options.mock_arraybuffer_allocator_limit =
+       i::FLAG_mock_arraybuffer_allocator_limit;
+-#if V8_OS_LINUX
++#if V8_OS_LINUX && !V8_OS_LEPTOS  // LeptOS: no mremap
+   options.multi_mapped_mock_allocator = i::FLAG_multi_mapped_mock_allocator;
+ #endif
+ 
+@@ -5052,7 +5052,7 @@ int Shell::Main(int argc, char* argv[]) {
+       memory_limit >= options.mock_arraybuffer_allocator_limit
+           ? memory_limit
+           : std::numeric_limits<size_t>::max());
+-#if V8_OS_LINUX
++#if V8_OS_LINUX && !V8_OS_LEPTOS  // LeptOS: no mremap
+   MultiMappedAllocator multi_mapped_mock_allocator;
+ #endif  // V8_OS_LINUX
+   if (options.mock_arraybuffer_allocator) {
+@@ -5061,7 +5061,7 @@ int Shell::Main(int argc, char* argv[]) {
+     } else {
+       Shell::array_buffer_allocator = &mock_arraybuffer_allocator;
+     }
+-#if V8_OS_LINUX
++#if V8_OS_LINUX && !V8_OS_LEPTOS  // LeptOS: no mremap
+   } else if (options.multi_mapped_mock_allocator) {
+     Shell::array_buffer_allocator = &multi_mapped_mock_allocator;
+ #endif  // V8_OS_LINUX
+diff --git a/deps/v8/src/libsampler/sampler.cc b/deps/v8/src/libsampler/sampler.cc
+index 49c8406..fcd0081 100644
+--- a/deps/v8/src/libsampler/sampler.cc
++++ b/deps/v8/src/libsampler/sampler.cc
+@@ -13,8 +13,10 @@
+ #include <atomic>
+ 
+ #if !V8_OS_QNX && !V8_OS_AIX
++#if !defined(__LeptOS__)  // LeptOS has no syscall(2)
+ #include <sys/syscall.h>
+ #endif
++#endif
+ 
+ #if V8_OS_MACOSX
+ #include <mach/mach.h>
+@@ -301,6 +303,10 @@ class Sampler::PlatformData {
+   zx_handle_t profiled_thread_ = ZX_HANDLE_INVALID;
+ };
+ 
++#elif V8_OS_LEPTOS
++
++class Sampler::PlatformData {};  // nothing: LeptOS takes no samples
++
+ #endif  // USE_SIGNALS
+ 
+ #if defined(USE_SIGNALS)
+@@ -648,6 +654,10 @@ void Sampler::DoSample() {
+ #undef ZX_THREAD_STATE_GENERAL_REGS
+ #endif
+ 
++#elif V8_OS_LEPTOS
++
++void Sampler::DoSample() {}  // no way to stop a thread and read its registers
++
+ #endif  // USE_SIGNALS
+ 
+ }  // namespace sampler
+diff --git a/deps/v8/src/libsampler/sampler.h b/deps/v8/src/libsampler/sampler.h
+index 35bcf23..02021ed 100644
+--- a/deps/v8/src/libsampler/sampler.h
++++ b/deps/v8/src/libsampler/sampler.h
+@@ -13,7 +13,8 @@
+ #include "src/base/lazy-instance.h"
+ #include "src/base/macros.h"
+ 
+-#if V8_OS_POSIX && !V8_OS_CYGWIN && !V8_OS_FUCHSIA
++// LeptOS: no SA_SIGINFO or ucontext, so no samples (DoSample does nothing).
++#if V8_OS_POSIX && !V8_OS_CYGWIN && !V8_OS_FUCHSIA && !V8_OS_LEPTOS
+ #define USE_SIGNALS
+ #endif
+ 
+diff --git a/tools/v8_gypfiles/d8.gyp b/tools/v8_gypfiles/d8.gyp
+index 46b415c..4eaf6c5 100644
+--- a/tools/v8_gypfiles/d8.gyp
++++ b/tools/v8_gypfiles/d8.gyp
+@@ -40,9 +40,6 @@
+       'conditions': [
+         [ 'want_separate_host_toolset==1', {
+           'toolsets': [ 'target', ],
+-          'dependencies': [
+-            'd8_js2c#host',
+-          ],
+         }],
+         ['(OS=="linux" or OS=="mac" or OS=="freebsd" or OS=="netbsd" \
+            or OS=="openbsd" or OS=="solaris" or OS=="android" \
