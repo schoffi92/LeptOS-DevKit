@@ -9,6 +9,14 @@
 #include <sys/types.h>    /* time_t: newlib's sys/utime.h uses it without */
 #include_next <utime.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 int utime(const char *__path, const struct utimbuf *__times);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif

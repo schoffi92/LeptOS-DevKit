@@ -7,3 +7,7 @@ examples/meshview/meshview
 # Ports: fetched sources and build folders
 ports/*/upstream/
 ports/*/build/
+ports/*/work/
+ports/*/dist/
+# libc++, installed by ports/libcxx/build.sh
+include/c++/

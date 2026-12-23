@@ -55,6 +55,7 @@ cflags=
 ldflags=
 sources=
 objects=
+nsrc=0
 libs=
 tmp=
 
@@ -79,7 +80,8 @@ while [ $# -gt 0 ]; do
         # they must not be hidden; and a program has nothing else to hide.
         -fvisibility=*|-fvisibility-inlines-hidden) ;;
         -l*|-L*) libs="$libs $1" ;;
-        *.c) sources="$sources $1" ;;
+        *.c) # its object takes its place among the inputs (before the archives after it)
+            nsrc=$((nsrc + 1)); sources="$sources $1"; objects="$objects @src$nsrc@" ;;
         *.o|*.a|*.obj) objects="$objects $1" ;;
         *.so|*.so.*) libs="$libs $1" ;;
         -h|--help) usage ;;
@@ -115,7 +117,7 @@ for s in $sources; do
     n=$((n + 1))
     o="$tmp/$n-$(basename "${s%.c}").o"
     $CC $CFLAGS $cflags -c "$s" -o "$o"
-    objects="$objects $o"
+    objects=$(echo "$objects" | sed "s|@src$n@|$o|")
 done
 [ -n "$out" ] || out=a.out
 

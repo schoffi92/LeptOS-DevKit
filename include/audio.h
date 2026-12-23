@@ -3,6 +3,10 @@
 #include <stdint.h>
 #include <rat/audio.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /*
  * Client side of the playback service: open a stream, write samples into
  * its ring, wait for it to drain, close it. Works in native programs and
@@ -55,3 +59,7 @@ int audio_reset_volumes(void);
 /* The names with an app volume or playing now, their volumes, streams and
    peaks (the peaks start again). 0 or a negative RAT_E* code. */
 int audio_list_apps(struct audio_list *out);
+
+#ifdef __cplusplus
+}
+#endif

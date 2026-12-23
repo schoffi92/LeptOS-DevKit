@@ -19,6 +19,10 @@
 #include <rat/rfn.h>
 #include <rat/appearance.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /* A font for gfx_set_font; NULL means the font compiled into libgfx (font4x8).
    Two kinds:
      MONO  a fixed-cell bitmap font (font4x8, or a .rfn file) -- one byte per
@@ -302,3 +306,7 @@ void gfx_wait_timeout(struct gfx_window *w, struct gfx_event *ev, uint64_t timeo
 #define GFX_MSG_EVENT        1
 int gfx_handle_message(struct gfx_window *w, int64_t from, const struct rat_message *msg,
                        struct gfx_event *ev);
+
+#ifdef __cplusplus
+}
+#endif

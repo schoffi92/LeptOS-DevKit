@@ -1,0 +1,176 @@
+#!/bin/sh
+# leptos-c++ - compile and link a C++ program for LeptOS 2027.1 (Whisker),
+# with this machine's g++ (or clang++) and ld, LLVM's libc++, and the devkit's headers
+# and libraries (docs/cpp.md).
+#
+#   leptos-c++ -o hello hello.cpp
+#   leptos-c++ -O2 -Wall -std=c++23 -o tool main.cpp util.cpp helpers.c -lmgf
+#   leptos-c++ -c util.cpp                       an object file only
+#
+# Arguments are clang's, as for leptos-cc: -c, -o, -O, -g, -W..., -D, -I,
+# -std=..., .cpp/.cc/.cxx/.c/.S/.o/.a files, -l and -L, -MD/-MT/-MF,
+# -Wl,..., -rdynamic, -E and -S. C++ is C++17 (gnu++17) unless -std says
+# otherwise (g++ 9 has part of C++20: -std=c++2a); .c files are C. Exceptions and RTTI are on (-fno-exceptions
+# and -fno-rtti turn them off). libc++, libc++abi and libunwind are linked
+# statically: LeptOS has no shared C++ library, so each program carries the
+# parts of them it uses. The program runs on LeptOS, not on this machine.
+#
+# libc++ comes from ports/libcxx/build.sh, which installs it in the devkit
+# (include/c++/v1, lib/libc++.a, lib/libc++abi.a, lib/libunwind.a).
+#
+# Environment: CXX (default g++), LD (default ld),
+# LEPTOS_DEVKIT (default: the folder this script is in, one up).
+set -e
+
+DK=${LEPTOS_DEVKIT:-$(cd "$(dirname "$0")/.." && pwd)}
+CXX=${CXX:-}
+# Build systems may set CXX to this script: the compiler under it is g++.
+case ${CXX##*/} in leptos-c++*|leptos-cc*|"") CXX=g++ ;; esac
+LD=${LD:-ld}
+
+CC_INC=$($CXX -print-file-name=include)      # stddef.h, stdarg.h... the compiler's own
+LIBGCC=$(gcc -print-libgcc-file-name 2>/dev/null || true)   # __udivti3 and such
+[ -f "$LIBGCC" ] || LIBGCC=
+
+# As leptos-cc: no PIC, no stack protector, only LeptOS's headers; libc++'s
+# come first, since its <stdlib.h>, <math.h>... wrap newlib's. Unwind tables
+# stay: exceptions need them.
+COMMON="-m64 -fno-pic -fno-pie -fno-stack-protector \
+ -ffunction-sections -fdata-sections -nostdinc -U_FORTIFY_SOURCE \
+ -D_POSIX_TIMERS=200809L -D_POSIX_MONOTONIC_CLOCK=200809L -D__LeptOS__"
+CINC="-isystem $DK/include/leptos -isystem $DK/include -isystem $CC_INC -isystem $DK/include/SDL2"
+CXXINC="-nostdinc++ -isystem $DK/include/c++/v1 $CINC"
+# LeptOS's headers are C11: in C++, its _Static_assert is static_assert
+# (as newlib's sys/cdefs.h has it, which not every header includes).
+CXXDEFS="-D_Static_assert=static_assert"
+# -z noexecstack: LeptOS never runs code on a stack (W^X), whatever an
+# assembler file without a .note.GNU-stack section would ask for.
+LDFLAGS="-nostdlib -z max-page-size=0x1000 -z separate-code -z now -z relro -z noexecstack --hash-style=sysv \
+ -Ttext-segment=0x400000 -dynamic-linker /lib/ld.so --gc-sections --eh-frame-hdr -u main"
+SYSLIBS="avdevice avfilter avformat avcodec swscale swresample avutil dav1d SDL2 GLU GL curl freetype png tcc ffi monocypher mgf game image webpdemux webpmux webp sharpyuv audiodec vorbisfile vorbisenc vorbis ogg tls jpeg z cjson lua gfx intl c"
+
+usage() {
+    echo "usage: leptos-c++ [clang options] [-c] [-o out] file.cpp... [-lname...]" >&2
+    exit 2
+}
+
+out=
+compile_only=0
+stop=-c
+std=
+lang=
+own_cxx_headers=0
+cflags=
+ldflags=
+sources=
+objects=
+nsrc=0
+libs=
+
+while [ $# -gt 0 ]; do
+    case $1 in
+        -o) [ $# -ge 2 ] || usage; out=$2; shift ;;
+        -o*) out=${1#-o} ;;
+        -c) compile_only=1 ;;
+        -E|-S) compile_only=1 stop=$1 ;;
+        -std=*) std=$1 ;;
+        -nostdinc++) own_cxx_headers=1 ;;   # C++ headers of the caller's own (libc++'s build)
+        -x) [ $# -ge 2 ] || usage; lang=$2; shift ;;
+        -MT|-MF|-MQ|-I|-D|-U|-include|-imacros|-isystem|-iquote|-idirafter)
+            [ $# -ge 2 ] || usage; cflags="$cflags $1 $2"; shift ;;
+        -L) [ $# -ge 2 ] || usage; libs="$libs -L$2"; shift ;;
+        -l) [ $# -ge 2 ] || usage; objects="$objects -l$2"; shift ;;
+        # Options about the inputs keep their place among them: a group of
+        # archives that need each other (gyp and CMake make these), say.
+        -Wl,--start-group|-Wl,--end-group|-Wl,--whole-archive|-Wl,--no-whole-archive|-Wl,-\(|-Wl,-\))
+            objects="$objects ${1#-Wl,}" ;;
+        -Wl,*) ldflags="$ldflags $(echo "${1#-Wl,}" | tr , ' ')" ;;
+        -Xlinker) [ $# -ge 2 ] || usage; ldflags="$ldflags $2"; shift ;;
+        -rdynamic) ldflags="$ldflags --export-dynamic" ;;
+        -pthread) ;;                    # threads are in libc.so
+        -shared) echo "leptos-c++: no shared libraries of your own yet: link the objects into the program" >&2; exit 2 ;;
+        -lm|-lpthread|-ldl|-lrt) ;;     # all in libc.so
+        -lc++|-lc++abi|-lunwind|-lstdc++|-lsupc++|-lgcc_s|-lgcc_eh|-latomic) ;;   # linked anyway
+        -lSDL2main) ;;
+        -stdlib=*|-rtlib=*|-unwindlib=*|-fuse-ld=*|-static-libstdc++|-static-libgcc) ;;
+        # libc.so finds the program's main and posix_stack_size by name.
+        -fvisibility=*|-fvisibility-inlines-hidden) ;;
+        -fPIC|-fpic|-fPIE|-fpie) ;;     # no shared libraries: no PIC (as leptos-cc)
+        -L*) libs="$libs $1" ;;
+        -l*) objects="$objects $1" ;;
+        *.c|*.cpp|*.cc|*.cxx|*.c++|*.C|*.cp|*.CPP|*.S|*.s|*.ii|*.i) # its object takes its place among the inputs (before the archives after it)
+            nsrc=$((nsrc + 1)); sources="$sources $1"; objects="$objects @src$nsrc@" ;;
+        *.o|*.a|*.obj) objects="$objects $1" ;;
+        *.so|*.so.*) objects="$objects $1" ;;
+        -h|--help) usage ;;
+        --version|-dumpversion|-dumpfullversion) exec $CXX "$1" ;;
+        -dumpmachine) echo x86_64-leptos; exit 0 ;;
+        -*) cflags="$cflags $1" ;;
+        *) echo "leptos-c++: what is '$1'? (a .cpp, .c, .S, .o or .a file, or an option)" >&2; exit 2 ;;
+    esac
+    shift
+done
+[ -n "$sources$objects" ] || usage
+
+# The flags for one source file: C++ unless it is C or assembler.
+flags_for() {
+    l=$lang
+    if [ -z "$l" ]; then
+        case $1 in
+            *.c|*.i) l=c ;;
+            *.S) l=assembler-with-cpp ;;
+            *.s) l=assembler ;;
+            *) l=c++ ;;
+        esac
+    fi
+    case $l in
+        c|c-header|cpp-output) echo "-x $l ${std} $COMMON $CINC" ;;
+        assembler|assembler-with-cpp) echo "-x $l $COMMON $CINC" ;;
+        *) if [ $own_cxx_headers = 1 ]; then echo "-x $l ${std:--std=gnu++17} $COMMON $CXXDEFS -nostdinc++ $CINC"
+           else echo "-x $l ${std:--std=gnu++17} $COMMON $CXXDEFS $CXXINC"; fi ;;
+    esac
+}
+
+objname() {
+    b=$(basename "$1")
+    echo "${b%.*}.$2"
+}
+
+compile() {     # source, output, stop flag
+    # shellcheck disable=SC2046
+    $CXX $(flags_for "$1") $cflags $3 "$1" ${2:+-o "$2"}
+}
+
+if [ $compile_only = 1 ]; then
+    if [ -n "$out" ]; then
+        set -- $sources
+        [ $# -eq 1 ] || { echo "leptos-c++: -c -o takes one source file" >&2; exit 2; }
+        compile "$1" "$out" $stop
+    elif [ "$stop" = -E ]; then
+        for s in $sources; do compile "$s" "" -E; done
+    else
+        [ "$stop" = -S ] && ext=s || ext=o
+        for s in $sources; do compile "$s" "$(objname "$s" $ext)" $stop; done
+    fi
+    exit 0
+fi
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+n=0
+for s in $sources; do
+    n=$((n + 1))
+    o="$tmp/$n-$(objname "$s" o)"
+    compile "$s" "$o" -c
+    objects=$(echo "$objects" | sed "s|@src$n@|$o|")
+done
+[ -n "$out" ] || out=a.out
+[ -f "$DK/lib/libc++.a" ] || {
+    echo "leptos-c++: libc++ is not in the devkit: run ports/libcxx/build.sh" >&2; exit 2; }
+
+lflags=
+for l in $SYSLIBS; do lflags="$lflags -l$l"; done
+# shellcheck disable=SC2086
+$LD $LDFLAGS $ldflags -o "$out" "$DK/lib/crt1.o" -L"$DK/lib" $libs $objects \
+    "$DK/lib/libc++.a" "$DK/lib/libc++abi.a" "$DK/lib/libunwind.a" \
+    --as-needed $lflags --no-as-needed $LIBGCC

@@ -12,4 +12,12 @@
 #define FIONREAD   0x541B       /* int *: bytes readable without waiting */
 #define FIONBIO    0x5421       /* const int *: non-blocking on (1) or off (0) */
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 int ioctl(int fd, unsigned long request, ...);
+
+#ifdef __cplusplus
+}
+#endif

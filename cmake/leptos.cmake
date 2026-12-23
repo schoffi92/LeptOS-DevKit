@@ -17,6 +17,11 @@ set(LEPTOS TRUE)
 get_filename_component(LEPTOS_DEVKIT "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 
 set(CMAKE_C_COMPILER "${LEPTOS_DEVKIT}/bin/leptos-cc")
+# C++: leptos-c++ (clang and libc++), once ports/libcxx/build.sh has put
+# libc++ in the devkit (docs/cpp.md).
+if(EXISTS "${LEPTOS_DEVKIT}/include/c++/v1/__config")
+    set(CMAKE_CXX_COMPILER "${LEPTOS_DEVKIT}/bin/leptos-c++")
+endif()
 set(CMAKE_EXECUTABLE_SUFFIX "")
 
 # From the name leptos-cc CMake guesses a "leptos-" tool prefix and looks

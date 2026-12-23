@@ -9,6 +9,10 @@
 #include <rat/fs.h>
 #include <rat/mount.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /* Paths are absolute ("/bin/hello"; without the leading / they count from
    the root too). The working directory is the caller's business. */
 
@@ -114,3 +118,7 @@ int64_t fs_list(uint32_t handle, uint64_t start, char name[FS_NAME_MAX], struct 
 int64_t fs_mount(const char *at, const char *server);
 int64_t fs_umount(const char *at);
 int64_t fs_mount_list(struct mount_entry *out, int max);
+
+#ifdef __cplusplus
+}
+#endif
