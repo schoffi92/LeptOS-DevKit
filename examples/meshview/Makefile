@@ -1,6 +1,6 @@
 # meshview: a viewer for MD2, OBJ and FBX models on LeptOS, drawn with
-# OpenGL 1.1. A C program (the loaders, GL, the window) running a Lua
-# script (the viewer's interface).
+# OpenGL 1.1 in an MGF window. A C program (the loaders, GL, MGF and its
+# GL view) running a Lua script (the viewer's interface).
 #
 #   make           build meshview (a LeptOS program: it runs on LeptOS, not here)
 #   make lapp      the app pack meshview.lapp, for pkg install on LeptOS
@@ -14,13 +14,13 @@ CC     := $(DEVKIT)/bin/leptos-cc
 MKPACK := $(DEVKIT)/bin/mkpack
 STRIP  ?= strip
 CFLAGS ?= -O2 -g -Wall -Wextra
-LIBS   := -lgfx -lGL -lGLU -limage -llua -lz
+LIBS   := -lmgf -lgfx -lGL -lGLU -limage -llua -lz
 
 # The pack is signed with this key if it exists (devkit docs/pack_keys.md).
 PACK_KEY ?= $(HOME)/.config/leptos/pack.key
 KEY := $(wildcard $(PACK_KEY))
 
-SRCS    := main.c lwin.c lgl.c lmesh.c mesh.c fbx.c
+SRCS    := main.c lmgf.c glview.c lgl.c lmesh.c mesh.c fbx.c
 SAMPLES := knot.obj knot.mtl checker.png flag.md2 flag.pcx house.fbx
 
 ifdef CC_WRAP

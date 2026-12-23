@@ -8,7 +8,7 @@
  *   m:draw(1, 2, 0.25, { textured = true })            -- 1/4 of the way to frame 2
  *
  * The textures are made when the mesh is loaded, in the GL context that
- * is current then (win.open makes one): PNG, JPEG, TGA, BMP, GIF, WebP
+ * is current then (parent:glview() makes one): PNG, JPEG, TGA, BMP, GIF, WebP
  * (libimage) and PCX (here, for MD2 skins).
  */
 #include <stdio.h>
@@ -159,7 +159,7 @@ static GLuint texture_from_file(const char *path, int *alpha, char *err, size_t 
 static void need_context(lua_State *L)
 {
     if (!lglGetCurrentContext())
-        luaL_error(L, "no GL context: call win.open first");
+        luaL_error(L, "no GL context: make a glview first");
 }
 
 /* Textures made in a context that is gone (the window closed, maybe

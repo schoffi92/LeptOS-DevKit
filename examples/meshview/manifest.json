@@ -6,7 +6,7 @@
   "entry": { "exec": "bin/meshview", "args": ["${pack}/share/meshview/main.lua"],
              "default_args": ["${pack}/share/meshview/samples/flag.md2"] },
   "title": "Mesh Viewer",
-  "description": "Look at MD2, OBJ and FBX models, drawn with OpenGL 1.1: textures, animations, wireframes. The viewer is a Lua script.",
+  "description": "Look at MD2, OBJ and FBX models, drawn with OpenGL 1.1 in a window of MGF widgets: textures, animations, wireframes. The viewer is a Lua script.",
   "company": "",
   "file_types": [".md2", ".obj", ".fbx"],
   "files": [

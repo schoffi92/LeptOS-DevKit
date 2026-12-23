@@ -1,17 +1,21 @@
 /*
  * meshview - a viewer for MD2, OBJ and FBX meshes, drawn with LeptOS's
- * OpenGL 1.1. The program is a small Lua host: C loads the meshes and
- * draws them (lmesh.c), and gives Lua GL (lgl.c) and a window (lwin.c);
- * the viewer itself, its interface and its keys, is the Lua script.
+ * OpenGL 1.1, in a window of MGF widgets. The program is a small Lua host:
+ * C loads the meshes and draws them (lmesh.c), and gives Lua GL (lgl.c)
+ * and MGF (lmgf.c, with a GL view of its own, glview.c); the viewer
+ * itself, its window and its keys, is the Lua script.
  *
  *   meshview <script.lua> [model files...]
  *
  * LeptOS's /bin/lua cannot load modules written in C, so the modules are
- * built into this program, with Lua itself from /lib/liblua.so.
+ * built into this program, with Lua itself from /lib/liblua.so. /bin/lua's
+ * own mgf module is part of /bin/lua, so lmgf.c gives the script the part
+ * of it the viewer uses, with the same names.
  */
 #include <stdio.h>
 #include <string.h>
 #include <gfx.h>
+#include <mgf.h>
 #include "lua.h"
 #include "lauxlib.h"
 #include "lualib.h"
@@ -42,13 +46,14 @@ int main(int argc, char **argv)
         fprintf(stderr, "usage: meshview script.lua [model...]\n");
         return 2;
     }
+    mgf_init(argc, argv);
     lua_State *L = luaL_newstate();
     if (!L) {
         fprintf(stderr, "meshview: no memory for Lua\n");
         return 1;
     }
     luaL_openlibs(L);
-    preload(L, "win", luaopen_win);
+    preload(L, "mgf", luaopen_mgf);
     preload(L, "gl", luaopen_gl);
     preload(L, "mesh", luaopen_mesh);
 

@@ -186,7 +186,7 @@ static const struct { const char *name; lua_Integer value; } constants[] = {
 static int guarded(lua_State *L)
 {
     if (!lglGetCurrentContext())
-        return luaL_error(L, "no GL context: call win.open first");
+        return luaL_error(L, "no GL context: make a glview first");
     return lua_tocfunction(L, lua_upvalueindex(1))(L);
 }
 

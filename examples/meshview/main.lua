@@ -1,77 +1,154 @@
 -- meshview: look at MD2, OBJ and FBX models, drawn with OpenGL 1.1.
 --
--- This script is the whole viewer: the toolbar, the animation bar, the
--- status line, the panels, the camera and the keys. The host program
--- (main.c) gives it three modules written in C:
---   win   the window, its events, 2D drawing over the 3D picture, dialogs
+-- This script is the whole viewer, on MGF, LeptOS's widgets: a menu bar,
+-- the 3D view, a panel beside it (the model, its animations, the view's
+-- switches) and a status bar. The host program (main.c) gives it three
+-- modules written in C:
+--   mgf   LeptOS's widgets: the part of /bin/lua's mgf module used here,
+--         with the same names (devkit lua/lua_api.md, "mgf"), and one
+--         widget of meshview's own, parent:glview(), drawn with GL
 --   gl    OpenGL 1.1 and GLU
 --   mesh  loading and drawing the models
 --
--- Mouse: left drag turns the view, right (or middle, or Shift+left) drag
--- moves it, the wheel zooms. F1 lists the keys.
+-- Mouse in the view: left drag turns it, right (or middle, or Shift+left)
+-- drag moves it, the wheel zooms. Help > Keys lists the keys.
 
-local win  = require "win"
+local mgf  = require "mgf"
 local gl   = require "gl"
 local mesh = require "mesh"
 
 local floor, min, max, abs = math.floor, math.min, math.max, math.abs
 local rad, sin, cos, tan = math.rad, math.sin, math.cos, math.tan
 
--- The window ----------------------------------------------------------------
-
-local W, H = 960, 640
-assert(win.open(W, H, "Mesh Viewer", true))
-W, H = win.size()
-
-local S  = win.fontscale()           -- text scale: 2 for the built-in font
-local LH = 8 * S                     -- a line of text
-local TOOL_H, ANIM_H, STATUS_H = LH + 14, LH + 14, LH + 10
 local FOV = 40
-
-local C = {                          -- colours
-  bar = 0x1C2028, bar2 = 0x232833, line = 0x343B48, text = 0xE6E9EF, dim = 0x8C95A5,
-  button = 0x2C3340, hover = 0x3A4456, on = 0x3D6FB6, on_text = 0xFFFFFF,
-  accent = 0x6FA8FF, warn = 0xFFB454, panel = 0x10131A,
-}
+local MESHES = ".md2,.obj,.fbx"
+local IMAGES = ".png,.jpg,.jpeg,.tga,.bmp,.pcx,.gif,.webp"
 
 -- State ---------------------------------------------------------------------
 
 local model, info, parts, anims       -- the loaded model
-local file_name = ""
-local last_dir = win.home() or "/"
+local model_path
+local last_dir                        -- where the dialogs start (nil: their choice)
 
 local view = {
   mode = "solid",                     -- solid, wire, both
   texture = true, light = true, smooth = true, normals = false,
-  grid = true, axes = false, zup = false, turn = false,
-  info = false, help = false,
+  grid = true, axes = false, zup = false, turn = false, panel = true,
 }
 local cam = { yaw = 30, pitch = 20, dist = 10, tx = 0, ty = 0, tz = 0 }
-
 local anim = { index = 1, pos = 1, playing = true, fps = 10 }
-local scrub = false
-
-local message, message_until = nil, 0
 local render_ms = 0
-local need3d, needgui = true, true
-local hits = {}                       -- clickable areas of the last drawing
-local axis_labels = {}
-local mouse = { x = -1, y = -1 }
-local drag                           -- { kind = "turn" or "move", x, y }
-local hovered                        -- the button under the pointer
+local drag                            -- { kind = "turn" or "move", x, y }
+local syncing = false                 -- setting widgets ourselves: their signals wait
+
+local function basename(p) return (p:match("([^/]+)$")) or p end
+local function dirname(p) return p:match("^(.*)/[^/]*$") or "/" end
+
+-- The window ----------------------------------------------------------------
+
+local win = assert(mgf.window("Mesh Viewer", 1000, 680, "resizable"))
+local bar = win:menubar()
+local body = win:hbox():set_margins(0):set_spacing(0)
+local glv = body:glview():set_stretch(1)     -- meshview's own widget (glview.c)
+local side = body:vbox():set_margins(8):set_size_hint(290, -1)
+local status = win:statusbar()
+
+-- The status bar: a message for a while, else the model's summary.
+local message, message_timer
+
+local function summary()
+  if not model then return "No model. File > Open, or press O." end
+  local frame = info.frames > 1 and ("   frame %d/%d"):format(floor(anim.pos), info.frames) or ""
+  return ("%s   %s   %d triangles   %d vertices   %d part%s%s   %d ms"):format(
+    basename(model_path), info.format, info.triangles, info.vertices, info.parts,
+    info.parts == 1 and "" or "s", frame, render_ms)
+end
+
+local function show_status()
+  status:message(message or summary())
+end
 
 local function say(text, seconds)
   message = text
-  message_until = win.clock() + (seconds or 4) * 1000
-  needgui = true
+  if message_timer then mgf.timer_stop(message_timer) end
+  message_timer = mgf.timer(floor((seconds or 4) * 1000), function()
+    message, message_timer = nil, nil
+    show_status()
+  end)
+  show_status()
 end
 
-local function basename(p)
-  return (p:match("([^/]+)$")) or p
+-- The panel -----------------------------------------------------------------
+
+local anim_box = side:groupbox("Animation")
+local anim_combo = anim_box:combobox()
+local anim_buttons = anim_box:hbox()
+local prev_button = anim_buttons:button("<")
+local play_button = anim_buttons:button("&Pause"):set_stretch(1)
+local next_button = anim_buttons:button(">")
+local frame_slider = anim_box:slider(1, 2, 1)
+local speed_form = anim_box:form()
+local fps_spin = speed_form:spinbox(1, 60, anim.fps)
+speed_form:row("&Speed (fps):", fps_spin)
+
+local tabs = side:tabs():set_stretch(1)
+local model_box = tabs:add("&Model")
+local model_name = model_box:label("")
+local facts = model_box:form()
+local fact = {}
+for _, k in ipairs { "Format", "Triangles", "Vertices", "Frames", "Normals",
+                     "Texcoords", "Textures", "Size", "Skin" } do
+  fact[k] = facts:label("-")
+  facts:row(k .. ":", fact[k])
+end
+model_box:separator()
+local parts_box = model_box:vbox()
+local part_labels = {}
+model_box:spacer()
+
+local view_box = tabs:add("&View")
+local mode_combo = view_box:combobox()
+for _, t in ipairs { "Solid", "Wireframe", "Solid and wireframe" } do mode_combo:add(t) end
+local MODES = { "solid", "wire", "both" }
+local checks = {}
+local CHECKS = {
+  { "texture", "&Texture", "T" }, { "light", "&Light", "L" }, { "smooth", "S&mooth shading", "S" },
+  { "normals", "&Normals", "N" }, { "grid", "&Grid", "G" }, { "axes", "&Axes", "A" },
+  { "zup", "Stands on &Z", "Z" }, { "turn", "T&urn round", "U" },
+}
+for _, c in ipairs(CHECKS) do checks[c[1]] = view_box:checkbox(c[2], view[c[1]]) end
+view_box:spacer()
+
+-- The menus -----------------------------------------------------------------
+
+local file_menu, view_menu, anim_menu, help_menu = mgf.menu(), mgf.menu(), mgf.menu(), mgf.menu()
+local items = {}                      -- view switches' menu items, by key
+local mode_items = {}
+
+-- A view switch set from anywhere: the state, its check box, its menu item.
+local function set_view(key, on)
+  view[key] = on
+  syncing = true
+  if checks[key] then checks[key]:set_checked(on) end
+  if items[key] then view_menu:set_checked(items[key], on) end
+  syncing = false
+  if key == "panel" then side:set_visible(on) end
+  glv:update()
 end
 
-local function dirname(p)
-  return p:match("^(.*)/[^/]*$") or "."
+local function set_mode(mode)
+  view.mode = mode
+  syncing = true
+  for i, m in ipairs(MODES) do
+    if m == mode then mode_combo:set_value(i) end
+    view_menu:set_checked(mode_items[m], m == mode)
+  end
+  syncing = false
+  glv:update()
+end
+
+local function cycle_mode()
+  set_mode(view.mode == "solid" and "wire" or view.mode == "wire" and "both" or "solid")
 end
 
 -- The model -----------------------------------------------------------------
@@ -80,88 +157,229 @@ local function current_anim()
   return anims and anims[anim.index]
 end
 
+local function animated()
+  return info and info.frames > 1
+end
+
 local function fit()
   if not info then return end
   cam.yaw, cam.pitch = 30, 20
   cam.tx, cam.ty, cam.tz = 0, 0, 0
   local r = info.radius > 0 and info.radius or 1
   cam.dist = r / tan(rad(FOV / 2)) * 1.15
-  need3d = true
+  glv:update()
 end
 
-local function draw_now() end         -- set below; used to show "Loading..."
+local function fmt(n)
+  if abs(n) >= 100 then return ("%.0f"):format(n) end
+  if abs(n) >= 1 then return ("%.2f"):format(n) end
+  return ("%.3g"):format(n)
+end
+
+local function show_model_facts()
+  local function set(k, v) fact[k]:set_text(v) end
+  set("Format", info.format)
+  set("Triangles", tostring(info.triangles))
+  set("Vertices", tostring(info.vertices))
+  set("Frames", tostring(info.frames))
+  set("Normals", info.file_normals and "from the file" or "made here")
+  set("Texcoords", info.texcoords and "yes" or "no")
+  set("Textures", info.textures .. (info.textures_failed > 0 and
+      (" (%d failed)"):format(info.textures_failed) or ""))
+  set("Size", ("%s x %s x %s"):format(fmt(info.max[1] - info.min[1]),
+      fmt(info.max[2] - info.min[2]), fmt(info.max[3] - info.min[3])))
+  set("Skin", info.skin and basename(info.skin) or "-")
+  model_name:set_text(basename(model_path))
+  for _, l in ipairs(part_labels) do l:destroy() end
+  part_labels = {}
+  for i, p in ipairs(parts) do
+    if i > 8 then
+      part_labels[#part_labels + 1] = parts_box:label(("... and %d more parts"):format(#parts - 8))
+      break
+    end
+    local tex = p.texture and ("  " .. basename(p.texture) .. (p.textured and "" or " (failed)")) or ""
+    part_labels[#part_labels + 1] =
+      parts_box:label(("%s  %d%s"):format(p.name ~= "" and p.name or "-", p.triangles, tex))
+  end
+end
+
+-- The animation controls follow the state.
+local function show_anim()
+  local a = current_anim()
+  anim_box:set_visible(animated() and true or false)
+  if not a then return end
+  syncing = true
+  anim_combo:set_value(anim.index)
+  frame_slider:set_range(a.first, max(a.first + 1, a.last))
+  frame_slider:set_value(floor(anim.pos))
+  play_button:set_text(anim.playing and "&Pause" or "&Play")
+  fps_spin:set_value(anim.fps)
+  syncing = false
+end
+
+local tick_timer
+local function tick()
+  local dt = 1 / 30
+  if anim.playing and animated() then
+    local a = current_anim()
+    local n = a.last - a.first + 1
+    anim.pos = anim.pos + dt * anim.fps
+    if anim.pos >= a.last + 1 then anim.pos = a.first + (anim.pos - a.first) % n end
+    syncing = true
+    frame_slider:set_value(floor(anim.pos))
+    syncing = false
+  end
+  if view.turn then cam.yaw = (cam.yaw + dt * 25) % 360 end
+  glv:update()
+end
+
+-- Redraw 30 times a second while something moves, and not otherwise.
+local function update_timer()
+  local busy = model and ((anim.playing and animated()) or view.turn)
+  if busy and not tick_timer then
+    tick_timer = mgf.timer(33, tick, true)
+  elseif not busy and tick_timer then
+    mgf.timer_stop(tick_timer)
+    tick_timer = nil
+  end
+end
 
 local function open_model(path)
-  say("Loading " .. basename(path) .. "...", 30)
-  draw_now()
-  local t0 = win.clock()
+  status:message("Loading " .. basename(path) .. "...")
+  win:repaint()
+  local t0 = os.clock()
   local m, err = mesh.load(path)
   if not m then
-    message = nil
-    win.message("Cannot open " .. basename(path) .. ":\n" .. tostring(err), "error")
-    needgui = true
+    show_status()
+    mgf.message(win, "error", "ok", "Cannot open " .. basename(path) .. ":\n" .. tostring(err))
     return false
   end
   if model then model:close() end
   model, info, parts = m, m:info(), m:parts()
-  file_name = basename(path)
+  model_path = path
   last_dir = dirname(path)
+  win:set_text(basename(path) .. " - Mesh Viewer")
   anims = { { name = "all frames", first = 1, last = info.frames } }
-  for _, a in ipairs(m:anims()) do
-    if #m:anims() > 1 or a.first ~= 1 or a.last ~= info.frames then anims[#anims + 1] = a end
+  local list = m:anims()
+  for _, a in ipairs(list) do
+    if #list > 1 or a.first ~= 1 or a.last ~= info.frames then anims[#anims + 1] = a end
   end
+  syncing = true
+  anim_combo:clear()
+  for _, a in ipairs(anims) do anim_combo:add(("%s  %d-%d"):format(a.name, a.first, a.last)) end
+  syncing = false
   anim.index = #anims > 1 and 2 or 1
   anim.pos = current_anim().first
   anim.playing = info.frames > 1
-  -- MD2 and FBX are turned to stand on y when loaded; Z is for OBJ files that stand on z
-  view.zup = false
+  set_view("zup", false)              -- MD2 and FBX stand on y once loaded; Z is for OBJ files
+  show_model_facts()
+  show_anim()
+  update_timer()
   fit()
-  local ms = floor(win.clock() - t0)
+  local ms = floor((os.clock() - t0) * 1000)
   if info.textures_failed > 0 then
     say(("%d texture(s) could not be read: %s"):format(info.textures_failed,
         info.texture_error or "?"), 8)
   elseif info.format == "MD2" and info.textures == 0 then
-    say("No skin found for this model: press K to choose one", 8)
+    say("No skin found for this model: File > Choose skin (K)", 8)
   else
     say(("Loaded in %d ms"):format(ms), 3)
   end
-  need3d = true
   return true
 end
 
 local function open_dialog()
-  local p = win.openfile(".md2,.obj,.fbx", last_dir)
+  local p = mgf.open_file(win, MESHES, last_dir)
   if p then open_model(p) end
+end
+
+local function reload()
+  if model_path then open_model(model_path) end
 end
 
 local function skin_dialog()
   if not model then return end
-  local p = win.openfile(".png,.jpg,.jpeg,.tga,.bmp,.pcx,.gif,.webp", last_dir)
+  local p = mgf.open_file(win, IMAGES, last_dir)
   if not p then return end
   local ok, err = model:settexture(p)
   if ok then
     info, parts = model:info(), model:parts()
-    view.texture = true
+    show_model_facts()
+    set_view("texture", true)
     say("Texture: " .. basename(p))
   else
-    win.message("Cannot use " .. basename(p) .. ":\n" .. tostring(err), "error")
+    mgf.message(win, "error", "ok", "Cannot use " .. basename(p) .. ":\n" .. tostring(err))
   end
-  need3d = true
 end
 
--- Layout --------------------------------------------------------------------
-
-local function animated()
-  return info and info.frames > 1
+local function save_png()
+  local p = mgf.save_file(win, ".png", last_dir)
+  if not p then return end
+  if not p:lower():match("%.png$") then p = p .. ".png" end
+  local ok, err = glv:savepng(p)
+  if ok then say("Saved " .. p) else mgf.message(win, "error", "ok", "Cannot save:\n" .. tostring(err)) end
 end
 
--- The 3D area, in window coordinates (top-left).
-local function view_rect()
-  local bottom = STATUS_H + (animated() and ANIM_H or 0)
-  return 0, TOOL_H, W, max(1, H - TOOL_H - bottom)
+-- Animation -----------------------------------------------------------------
+
+local function set_anim(i)
+  if not anims then return end
+  anim.index = (i - 1) % #anims + 1
+  anim.pos = current_anim().first
+  show_anim()
+  glv:update()
 end
 
--- 3D ------------------------------------------------------------------------
+local function play_pause()
+  if not animated() then return end
+  anim.playing = not anim.playing
+  show_anim()
+  update_timer()
+end
+
+local function step_frame(d)
+  local a = current_anim()
+  if not a or not animated() then return end
+  anim.playing = false
+  local f = floor(anim.pos) + d
+  if f > a.last then f = a.first elseif f < a.first then f = a.last end
+  anim.pos = f
+  show_anim()
+  update_timer()
+  glv:update()
+end
+
+local function speed(d)
+  anim.fps = max(1, min(60, anim.fps + d))
+  show_anim()
+end
+
+-- The camera ----------------------------------------------------------------
+
+local function orbit(dyaw, dpitch)
+  cam.yaw = (cam.yaw + dyaw) % 360
+  cam.pitch = max(-89, min(89, cam.pitch + dpitch))
+  glv:update()
+end
+
+local function zoom(f)
+  cam.dist = max(1e-4, cam.dist * f)
+  glv:update()
+end
+
+local function pan(dx, dy)
+  local _, _, _, vh = glv:geometry()
+  local s = 2 * cam.dist * tan(rad(FOV / 2)) / max(1, vh)
+  local y, p = rad(cam.yaw), rad(cam.pitch)
+  local rx, rz = cos(y), sin(y)                      -- the camera's right, in the world
+  local ux, uy, uz = sin(y) * sin(p), cos(p), -cos(y) * sin(p)   -- and its up
+  cam.tx = cam.tx - rx * dx * s + ux * dy * s
+  cam.ty = cam.ty + uy * dy * s
+  cam.tz = cam.tz - rz * dx * s + uz * dy * s
+  glv:update()
+end
+
+-- Drawing the view ----------------------------------------------------------
 
 local function nice_step(x)
   local e = 10 ^ floor(math.log(x, 10))
@@ -219,7 +437,7 @@ local function draw_grid(r, floor_y)
   gl.End()
 end
 
-local function draw_axes(len)
+local function draw_axes(len, h)
   gl.Disable(gl.LIGHTING)
   gl.Disable(gl.DEPTH_TEST)
   gl.LineWidth(2)
@@ -230,11 +448,11 @@ local function draw_axes(len)
   gl.End()
   gl.LineWidth(1)
   gl.Enable(gl.DEPTH_TEST)
-  axis_labels = {}
-  for i, a in ipairs { { "X", len, 0, 0, 0xFF7070 }, { "Y", 0, len, 0, 0x70F080 },
+  local th = mgf.text_height()
+  for _, a in ipairs { { "X", len, 0, 0, 0xFF7070 }, { "Y", 0, len, 0, 0x70F080 },
                        { "Z", 0, 0, len, 0x70A8FF } } do
     local x, y, z = gl.Project(a[2] * 1.08, a[3] * 1.08, a[4] * 1.08)
-    if x and z < 1 then axis_labels[i] = { a[1], x, H - y, a[5] } end
+    if x and z < 1 then glv:label_at(floor(x) + 3, floor(h - y) - th // 2, a[1], a[5]) end
   end
 end
 
@@ -249,15 +467,18 @@ local function frames_now()
   return f, nxt, t
 end
 
-local function render3d()
-  local vx, vy, vw, vh = view_rect()
-  gl.Viewport(0, 0, W, H)
+glv:on_draw(function(v, w, h)
+  local t0 = os.clock()
+  v:clear_labels()
+  gl.Viewport(0, 0, w, h)
   gl.ClearColor(0.07, 0.08, 0.1)
   gl.Clear(gl.COLOR_BUFFER_BIT + gl.DEPTH_BUFFER_BIT)
-  gl.Viewport(vx, H - vy - vh, vw, vh)     -- GL counts from the bottom
   background()
-  axis_labels = {}
-  if not model then return end
+  if not model then
+    local t = "Mesh Viewer: File > Open (O) to choose a model"
+    v:label_at((w - mgf.text_width(t)) // 2, h // 2 - mgf.text_height(), t, 0xC8D0DC)
+    return
+  end
 
   local r = info.radius > 0 and info.radius or 1
   gl.MatrixMode(gl.PROJECTION)
@@ -268,7 +489,7 @@ local function render3d()
   local ey = cam.ty + cam.dist * sin(p)
   local ez = cam.tz + cam.dist * cos(y) * cos(p)
   local d = math.sqrt(ex * ex + ey * ey + ez * ez)
-  gl.Perspective(FOV, vw / vh, max(d - r * 3, r * 0.002), d + r * 4)
+  gl.Perspective(FOV, w / h, max(d - r * 3, r * 0.002), d + r * 4)
   gl.MatrixMode(gl.MODELVIEW)
   gl.LoadIdentity()
   setup_light()
@@ -310,478 +531,160 @@ local function render3d()
     gl.Color(0xFFD040)
     model:drawnormals(fa, fb, ft, r * 0.04)
   end
-  if view.axes then draw_axes(r * 0.7) end
+  if view.axes then draw_axes(r * 0.7, h) end
   gl.PopMatrix()
-end
+  render_ms = floor((os.clock() - t0) * 1000 + 0.5)
+  if not message then show_status() end
+end)
 
--- 2D ------------------------------------------------------------------------
+-- Input in the view ----------------------------------------------------------
 
-local function text_w(s) return win.textwidth(s, S) end
+local function quit() win:close() end
 
-local function add_hit(x, y, w, h, action, id)
-  hits[#hits + 1] = { x = x, y = y, w = w, h = h, action = action, id = id }
-end
-
-local function inside(x, y, r)
-  return x >= r.x and x < r.x + r.w and y >= r.y and y < r.y + r.h
-end
-
-local function button(x, y, label, on, action, id)
-  local w = text_w(label) + 14
-  local h = LH + 8
-  if x + w > W - 4 then return x end   -- no room: the key still works
-  local hover = inside(mouse.x, mouse.y, { x = x, y = y, w = w, h = h })
-  win.fill(x, y, w, h, on and C.on or hover and C.hover or C.button)
-  win.text(x + 7, y + 4, label, on and C.on_text or C.text, S)
-  add_hit(x, y, w, h, action, id)
-  return x + w + 4
-end
-
-local function cycle_mode()
-  view.mode = view.mode == "solid" and "wire" or view.mode == "wire" and "both" or "solid"
-  need3d = true
-end
-
-local function toggle(key)
-  return function() view[key] = not view[key]; need3d = true end
-end
-
-local function reset() fit() end
-
-local function save_png()
-  local p = win.savefile(".png", last_dir)
-  if not p then return end
-  if not p:lower():match("%.png$") then p = p .. ".png" end
-  local x, y, w, h = view_rect()
-  local ok, err = win.savepng(p, x, y, w, h)
-  if ok then say("Saved " .. p) else win.message("Cannot save:\n" .. tostring(err), "error") end
-end
-
-local MODE_LABEL = { solid = "Solid", wire = "Wire", both = "Solid+Wire" }
-
-local function toolbar()
-  win.fill(0, 0, W, TOOL_H, C.bar)
-  win.fill(0, TOOL_H - 1, W, 1, C.line)
-  local y = (TOOL_H - LH - 8) // 2
-  local x = 6
-  x = button(x, y, "Open", false, open_dialog)
-  x = button(x, y, "Skin", false, skin_dialog)
-  x = button(x, y, "Reset", false, reset)
-  x = x + 8
-  x = button(x, y, MODE_LABEL[view.mode], view.mode ~= "solid", cycle_mode)
-  x = button(x, y, "Texture", view.texture, toggle "texture")
-  x = button(x, y, "Light", view.light, toggle "light")
-  x = button(x, y, "Smooth", view.smooth, toggle "smooth")
-  x = button(x, y, "Normals", view.normals, toggle "normals")
-  x = button(x, y, "Grid", view.grid, toggle "grid")
-  x = button(x, y, "Axes", view.axes, toggle "axes")
-  x = button(x, y, "Z up", view.zup, toggle "zup")
-  x = button(x, y, "Turn", view.turn, toggle "turn")
-  x = x + 8
-  x = button(x, y, "Info", view.info, function() view.info = not view.info end)
-  x = button(x, y, "PNG", false, save_png)
-  button(x, y, "?", view.help, function() view.help = not view.help end)
-end
-
-local function prev_anim()
-  if not anims then return end
-  anim.index = anim.index > 1 and anim.index - 1 or #anims
-  anim.pos = current_anim().first
-  need3d = true
-end
-
-local function next_anim()
-  if not anims then return end
-  anim.index = anim.index < #anims and anim.index + 1 or 1
-  anim.pos = current_anim().first
-  need3d = true
-end
-
-local function play_pause()
-  if animated() then anim.playing = not anim.playing; needgui = true end
-end
-
-local function speed(d)
-  anim.fps = max(1, min(60, anim.fps + d))
-  needgui = true
-end
-
-local slider = { x = 0, y = 0, w = 0, h = 0 }
-
-local function scrub_to(x)
-  local a = current_anim()
-  local n = a.last - a.first + 1
-  local f = (x - slider.x) / max(1, slider.w)
-  anim.pos = a.first + max(0, min(n - 1, floor(f * n)))
-  need3d = true
-end
-
-local function animbar()
-  local top = H - STATUS_H - ANIM_H
-  win.fill(0, top, W, ANIM_H, C.bar2)
-  win.fill(0, top, W, 1, C.line)
-  local y = top + (ANIM_H - LH - 8) // 2
-  local a = current_anim()
-  local x = 6
-  x = button(x, y, "<", false, prev_anim)
-  local name = ("%s  %d-%d"):format(a.name, a.first, a.last)
-  local nw = max(text_w(name), text_w("MMMMMMMMMMMM 000-000"))
-  win.text(x + 6, y + 4, name, C.text, S)
-  x = x + nw + 12
-  x = button(x, y, ">", false, next_anim)
-  x = button(x, y, anim.playing and "Pause" or "Play", anim.playing, play_pause)
-  x = button(x, y, "-", false, function() speed(-2) end)
-  local fps = ("%d fps"):format(anim.fps)
-  win.text(x + 4, y + 4, fps, C.dim, S)
-  x = x + text_w("00 fps") + 12
-  x = button(x, y, "+", false, function() speed(2) end)
-  -- the frames of this animation: click or drag to show one
-  local sx, sw = x + 10, W - x - 20
-  if sw > 40 then
-    slider = { x = sx, y = y, w = sw, h = LH + 8 }
-    win.fill(sx, y + (LH + 8) // 2 - 2, sw, 4, C.line)
-    local n = a.last - a.first + 1
-    if n <= sw // 4 then
-      for i = 0, n - 1 do
-        win.fill(sx + floor(i * sw / n), y + (LH + 8) // 2 - 5, 1, 10, C.dim)
-      end
-    end
-    local f = (anim.pos - a.first) / n
-    local kx = sx + floor(f * sw)
-    win.fill(kx - 3, y + 1, 7, LH + 6, C.accent)
-    add_hit(sx - 4, y, sw + 8, LH + 8, function(px) scrub = true; scrub_to(px) end, "slider")
-  end
-end
-
-local function statusbar()
-  local y = H - STATUS_H
-  win.fill(0, y, W, STATUS_H, C.bar)
-  win.fill(0, y, W, 1, C.line)
-  local ty = y + (STATUS_H - LH) // 2
-  local right
-  if model then
-    local fa = frames_now()
-    right = info.frames > 1 and ("frame %d/%d  %d ms"):format(fa, info.frames, render_ms)
-            or ("%d ms"):format(render_ms)
-  else
-    right = ""
-  end
-  local rw = text_w(right)
-  win.text(W - rw - 8, ty, right, C.dim, S)
-  local left
-  if message then
-    left = message
-  elseif model then
-    left = ("%s  %s  %d triangles  %d vertices  %d part%s"):format(file_name, info.format,
-      info.triangles, info.vertices, info.parts, info.parts == 1 and "" or "s")
-  else
-    left = "No model. Press O, or the Open button."
-  end
-  win.text(8, ty, left, message and C.warn or C.text, S)
-end
-
-local function fmt(n)
-  if abs(n) >= 100 then return ("%.0f"):format(n) end
-  if abs(n) >= 1 then return ("%.2f"):format(n) end
-  return ("%.3g"):format(n)
-end
-
-local function info_panel()
-  local _, vy, _, vh = view_rect()
-  local pw = min(W - 20, 40 * 4 * S + 20)
-  local px, py = W - pw - 10, vy + 10
-  local lines = {
-    { file_name, C.accent },
-    { ("Format       %s"):format(info.format) },
-    { ("Triangles    %d"):format(info.triangles) },
-    { ("Vertices     %d"):format(info.vertices) },
-    { ("Frames       %d"):format(info.frames) },
-    { ("Animations   %d"):format(math.max(0, #anims - 1)) },
-    { ("Normals      %s"):format(info.file_normals and "from the file" or "made here") },
-    { ("Tex. coords  %s"):format(info.texcoords and "yes" or "no") },
-    { ("Textures     %d%s"):format(info.textures,
-        info.textures_failed > 0 and (" (%d failed)"):format(info.textures_failed) or "") },
-    { ("Size         %s x %s x %s"):format(fmt(info.max[1] - info.min[1]),
-        fmt(info.max[2] - info.min[2]), fmt(info.max[3] - info.min[3])) },
-  }
-  if info.skin then lines[#lines + 1] = { "Skin         " .. basename(info.skin) } end
-  lines[#lines + 1] = { "" }
-  lines[#lines + 1] = { ("Parts (%d)"):format(#parts), C.accent }
-  local room = max(0, floor((vh - 20) / (LH + 4)) - #lines - 1)
-  for i, p in ipairs(parts) do
-    if i > room then
-      lines[#lines + 1] = { ("... and %d more"):format(#parts - i + 1), C.dim }
-      break
-    end
-    local tex = p.texture and ("  " .. basename(p.texture) .. (p.textured and "" or " (failed)")) or ""
-    lines[#lines + 1] = { ("   %s  %d%s"):format(p.name ~= "" and p.name or "-", p.triangles, tex),
-                          nil, p.color }
-  end
-  local ph = #lines * (LH + 4) + 16
-  win.blend(px, py, pw, ph, C.panel, 210)
-  win.fill(px, py, pw, 1, C.line)
-  for i, l in ipairs(lines) do
-    local y = py + 8 + (i - 1) * (LH + 4)
-    if l[3] then win.fill(px + 10, y + 1, LH - 2, LH - 2, l[3]) end
-    win.text(px + 10, y, l[1], l[2] or C.text, S)
-  end
-end
-
-local HELP = {
-  { "Mouse",          "" },
-  { "  Left drag",    "turn the view" },
-  { "  Right drag",   "move the view (also Shift+left, middle)" },
-  { "  Wheel",        "zoom" },
-  { "Keys",           "" },
-  { "  O / K",        "open a model / choose a skin" },
-  { "  Arrows",       "turn the view;  + -  zoom" },
-  { "  R or Home",    "reset the view" },
-  { "  W",            "solid, wireframe, both" },
-  { "  T L S N",      "texture, light, smooth, normals" },
-  { "  G A Z",        "grid, axes, model stands on Z" },
-  { "  U",            "turn the model round and round" },
-  { "  Space",        "play or pause the animation" },
-  { "  PgUp PgDn",    "previous / next animation" },
-  { "  , .",          "step a frame back / on" },
-  { "  [ ]",          "slower / faster" },
-  { "  I  P",         "model info;  save the view as PNG" },
-  { "  F1  Esc",      "this help;  quit" },
-}
-
-local function help_panel()
-  local cw = text_w("M")
-  local pw = min(W - 40, 54 * cw)
-  local ph = #HELP * (LH + 4) + 24
-  local px, py = (W - pw) // 2, max(TOOL_H + 8, (H - ph) // 2)
-  win.blend(px, py, pw, ph, C.panel, 225)
-  win.fill(px, py, pw, 2, C.accent)
-  for i, h in ipairs(HELP) do
-    local y = py + 12 + (i - 1) * (LH + 4)
-    local head = h[2] == ""
-    win.text(px + 14, y, h[1], head and C.accent or C.text, S)
-    win.text(px + 14 + 13 * cw, y, h[2], C.dim, S)
-  end
-end
-
-local function empty_hint()
-  local _, vy, _, vh = view_rect()
-  local t1 = "Mesh Viewer"
-  local t2 = "MD2, OBJ and FBX models, drawn with OpenGL 1.1"
-  local t3 = "Press O or click Open to choose a model"
-  win.text((W - win.textwidth(t1, S * 2)) // 2, vy + vh // 2 - 4 * LH, t1, C.text, S * 2)
-  win.text((W - text_w(t2)) // 2, vy + vh // 2 - LH, t2, C.dim, S)
-  win.text((W - text_w(t3)) // 2, vy + vh // 2 + LH, t3, C.accent, S)
-end
-
-local function draw_gui()
-  hits = {}
-  toolbar()
-  if animated() then animbar() end
-  statusbar()
-  for _, l in pairs(axis_labels) do win.text(floor(l[2]) + 3, floor(l[3]) - LH // 2, l[1], l[4], S) end
-  if not model then empty_hint() end
-  if model and view.info then info_panel() end
-  if view.help then help_panel() end
-end
-
-local function draw(force3d)
-  if need3d or force3d then
-    local t0 = win.clock()
-    render3d()
-    win.present()
-    render_ms = floor(win.clock() - t0 + 0.5)
-  else
-    win.present()                     -- the last picture again, under a new interface
-  end
-  draw_gui()
-  win.show()
-  need3d, needgui = false, false
-end
-
-draw_now = function() draw(true) end
-
--- Input ---------------------------------------------------------------------
-
-local function step_frame(d)
-  local a = current_anim()
-  if not a then return end
-  anim.playing = false
-  local f = floor(anim.pos) + d
-  if f > a.last then f = a.first elseif f < a.first then f = a.last end
-  anim.pos = f
-  need3d = true
-end
-
-local function orbit(dyaw, dpitch)
-  cam.yaw = (cam.yaw + dyaw) % 360
-  cam.pitch = max(-89, min(89, cam.pitch + dpitch))
-  need3d = true
-end
-
-local function zoom(f)
-  cam.dist = max(1e-4, cam.dist * f)
-  need3d = true
-end
-
-local function pan(dx, dy)
-  local _, _, _, vh = view_rect()
-  local s = 2 * cam.dist * tan(rad(FOV / 2)) / vh
-  local y, p = rad(cam.yaw), rad(cam.pitch)
-  local rx, rz = cos(y), sin(y)                      -- the camera's right, in the world
-  local ux, uy, uz = sin(y) * sin(p), cos(p), -cos(y) * sin(p)   -- and its up
-  cam.tx = cam.tx - rx * dx * s + ux * dy * s
-  cam.ty = cam.ty + uy * dy * s
-  cam.tz = cam.tz - rz * dx * s + uz * dy * s
-  need3d = true
-end
-
-local KEYS = {
-  o = open_dialog, k = skin_dialog, r = reset, w = cycle_mode,
-  t = toggle "texture", l = toggle "light", s = toggle "smooth", n = toggle "normals",
-  g = toggle "grid", a = toggle "axes", z = toggle "zup", u = toggle "turn",
-  i = function() view.info = not view.info; needgui = true end,
-  p = save_png,
+-- Keys the menus cannot name (punctuation), and the arrows; the rest go on
+-- to the menus' shortcuts.
+local VIEW_KEYS = {
   ["+"] = function() zoom(1 / 1.15) end, ["="] = function() zoom(1 / 1.15) end,
   ["-"] = function() zoom(1.15) end,
   [","] = function() step_frame(-1) end, ["."] = function() step_frame(1) end,
   ["["] = function() speed(-2) end, ["]"] = function() speed(2) end,
-  [" "] = play_pause,
 }
-
-local SCAN = {
+local VIEW_SCANCODES = {
   [0x4B] = function() orbit(-10, 0) end, [0x4D] = function() orbit(10, 0) end,
   [0x48] = function() orbit(0, -8) end, [0x50] = function() orbit(0, 8) end,
-  [0x49] = prev_anim, [0x51] = next_anim, [0x47] = reset,
-  [0x3B] = function() view.help = not view.help; needgui = true end,
+  [0x47] = fit, [0x01] = quit,                      -- Home: reset; Esc: quit
 }
 
-local running = true
-
-local function on_key(e)
-  if not e.pressed then return end
-  if e.scancode == 0x01 then                           -- Esc: close the help, else quit
-    if view.help then view.help = false; needgui = true else running = false end
-    return
-  end
-  local f = SCAN[e.scancode]
-  if not f and e.char then f = KEYS[e.char:lower()] end
-  if f then f() end
-  if view.help and e.scancode ~= 0x3B then view.help = false; needgui = true end
-end
-
-local function on_mouse(e)
-  local moved = e.x ~= mouse.x or e.y ~= mouse.y
-  mouse.x, mouse.y = e.x, e.y
-  if e.kind == "press" then
-    if view.help then view.help = false; needgui = true; return end
-    for _, h in ipairs(hits) do
-      if inside(e.x, e.y, h) then
-        if e.left then h.action(e.x) end
-        needgui = true
-        return
-      end
-    end
-    local _, vy, _, vh = view_rect()
-    if e.y >= vy and e.y < vy + vh and model then
-      local kind = (e.right or e.middle) and "move" or "turn"
-      drag = { kind = kind, x = e.x, y = e.y }
-    end
-  elseif e.kind == "release" then
-    if not (e.left or e.right or e.middle) then drag, scrub = nil, false end
-  elseif e.kind == "move" then
-    if scrub and e.left then
-      scrub_to(e.x)
-    elseif drag and (e.left or e.right or e.middle) then
+glv:on_input(function(v, e)
+  if e.type == "press" then
+    if not model then return true end
+    local move = e.button ~= 1 or e.shift
+    drag = { kind = move and "move" or "turn", x = e.x, y = e.y }
+    return true
+  elseif e.type == "move" then
+    if drag and (e.left or e.right or e.middle) then
       local dx, dy = e.x - drag.x, e.y - drag.y
       drag.x, drag.y = e.x, e.y
-      if drag.kind == "move" or e.right or e.middle then
-        pan(dx, dy)
-      else
-        orbit(dx * 0.4, dy * 0.4)
-      end
-    elseif moved then
-      local over
-      for i, h in ipairs(hits) do
-        if inside(e.x, e.y, h) then over = i; break end
-      end
-      if over ~= hovered then hovered = over; needgui = true end   -- hover highlight
-
+      if drag.kind == "move" then pan(dx, dy) else orbit(dx * 0.4, dy * 0.4) end
+      return true
     end
-  elseif e.kind == "wheel" then
-    zoom(1.12 ^ (e.wheel or 0))
+  elseif e.type == "release" then
+    if not (e.left or e.right or e.middle) then drag = nil end
+    return true
+  elseif e.type == "wheel" then
+    zoom(1.12 ^ e.wheel)
+    return true
+  elseif e.type == "key" and e.pressed then
+    local f = VIEW_SCANCODES[e.scancode]
+    if f and (e.extended or e.scancode == 0x01) then f(); return true end
+    f = e.char and not e.ctrl and not e.alt and VIEW_KEYS[e.char]
+    if f then f(); return true end
+  elseif e.type == "focus_out" then
+    drag = nil
   end
+  return false                        -- to the window: the menus' shortcuts
+end)
+
+-- The menus' items ------------------------------------------------------------
+
+file_menu:add("&Open...", "O", open_dialog)
+file_menu:add("&Reload", "F5", reload)
+file_menu:add("Choose &skin...", "K", skin_dialog)
+file_menu:add("Save the view as &PNG...", "P", save_png)
+file_menu:add_separator()
+file_menu:add("&Quit", "Ctrl+Q", quit)
+
+mode_items.solid = view_menu:add("&Solid", nil, function() set_mode("solid") end,
+                                 { checkable = true, checked = true })
+mode_items.wire = view_menu:add("&Wireframe", nil, function() set_mode("wire") end,
+                                { checkable = true })
+mode_items.both = view_menu:add("Solid an&d wireframe", nil, function() set_mode("both") end,
+                                { checkable = true })
+view_menu:add("Ne&xt drawing mode", "W", cycle_mode)
+view_menu:add_separator()
+for _, c in ipairs(CHECKS) do
+  local key = c[1]
+  items[key] = view_menu:add(c[2], c[3], function(_, on)
+    set_view(key, on)
+    if key == "turn" then update_timer() end
+  end, { checkable = true, checked = view[key] })
 end
+view_menu:add_separator()
+items.panel = view_menu:add("&Info panel", "I", function(_, on) set_view("panel", on) end,
+                            { checkable = true, checked = true })
+view_menu:add("&Reset the view", "R", fit)
 
--- Shift+left drag moves the view: the key events tell us about Shift
-local shift = false
-local base_on_mouse = on_mouse
-on_mouse = function(e)
-  if e.kind == "press" and e.left and shift then
-    base_on_mouse(e)
-    if drag then drag.kind = "move" end
-    return
-  end
-  base_on_mouse(e)
+anim_menu:add("&Play / pause", "Space", play_pause)
+anim_menu:add("P&revious animation", "PgUp", function() set_anim(anim.index - 1) end)
+anim_menu:add("&Next animation", "PgDn", function() set_anim(anim.index + 1) end)
+anim_menu:add("Frame &back   ,", nil, function() step_frame(-1) end)
+anim_menu:add("Frame &on   .", nil, function() step_frame(1) end)
+anim_menu:add("&Slower   [", nil, function() speed(-2) end)
+anim_menu:add("&Faster   ]", nil, function() speed(2) end)
+
+local KEYS_HELP = [[
+In the view:
+  Left drag: turn it.  Right or middle drag, Shift+left: move it.
+  Wheel, + and -: zoom.  Arrows: turn.  Home or R: reset.
+
+O open a model, K choose a skin, F5 reload, P save the view as PNG
+W solid, wireframe, both;  T L S N: texture, light, smooth, normals
+G A Z: grid, axes, the model stands on Z;  U turn it round
+Space play or pause;  PgUp PgDn the animation before / after
+, and . a frame back / on;  [ and ] slower / faster
+I the panel;  F1 these keys;  Esc or Ctrl+Q quit]]
+
+help_menu:add("&Keys", "F1", function() mgf.message(win, "info", "ok", KEYS_HELP) end)
+help_menu:add("&About", nil, function()
+  mgf.message(win, "info", "ok", "Mesh Viewer\n\nMD2, OBJ and FBX models, drawn with " ..
+    "LeptOS's OpenGL 1.1, in a window of MGF widgets.\nThe viewer is a Lua script; " ..
+    "formats: " .. mesh.formats .. ".")
+end)
+
+bar:add("&File", file_menu)
+bar:add("&View", view_menu)
+bar:add("&Animation", anim_menu)
+bar:add("&Help", help_menu)
+
+-- The panel's controls ----------------------------------------------------------
+
+for _, c in ipairs(CHECKS) do
+  local key = c[1]
+  checks[key]:on("changed", function(w)
+    if syncing then return end
+    set_view(key, w:checked())
+    if key == "turn" then update_timer() end
+  end)
 end
+mode_combo:set_value(1)
+mode_combo:on("changed", function(w)
+  if not syncing and w:value() then set_mode(MODES[w:value()]) end
+end)
+anim_combo:on("changed", function(w)
+  if not syncing and w:value() then set_anim(w:value()) end
+end)
+prev_button:on("clicked", function() set_anim(anim.index - 1) end)
+next_button:on("clicked", function() set_anim(anim.index + 1) end)
+play_button:on("clicked", play_pause)
+frame_slider:on("changed", function(w)
+  if syncing or not animated() then return end
+  anim.playing = false
+  anim.pos = w:value()
+  show_anim()
+  update_timer()
+  glv:update()
+end)
+fps_spin:on("changed", function(w)
+  if not syncing then anim.fps = w:value() end
+end)
 
--- Main loop -----------------------------------------------------------------
+-- Start ---------------------------------------------------------------------
 
-for i = 1, #arg do
-  if open_model(arg[i]) then break end
+anim_box:set_visible(false)
+show_status()
+glv:focus()
+for _, path in ipairs { ... } do
+  if open_model(path) then break end
 end
-
-local FRAME = 1000 / 30
-local last = win.clock()
-draw(true)
-local last_draw = win.clock()
-
-while running do
-  local busy = (model and ((anim.playing and animated()) or view.turn))
-  local timeout
-  if need3d or needgui then
-    timeout = 1                       -- take what is waiting first, then draw
-  elseif busy then
-    timeout = max(1, floor(last + FRAME - win.clock()))
-  elseif message then
-    timeout = 250
-  end
-  local e = win.wait(timeout)
-  if e.type == "close" then
-    running = false
-  elseif e.type == "key" then
-    if e.scancode == 0x2A or e.scancode == 0x36 then shift = e.pressed end
-    on_key(e)
-  elseif e.type == "mouse" then
-    on_mouse(e)
-  elseif e.type == "resize" then
-    W, H = e.width, e.height
-    need3d = true
-  elseif e.type == "focus" and not e.focused then
-    drag, scrub, shift = nil, false, false
-  end
-
-  local now = win.clock()
-  if message and now > message_until then message = nil; needgui = true end
-  if busy and now - last >= FRAME then
-    local dt = min(0.2, (now - last) / 1000)
-    last = now
-    if anim.playing and animated() and not scrub then
-      local a = current_anim()
-      anim.pos = anim.pos + dt * anim.fps
-      local n = a.last - a.first + 1
-      if anim.pos >= a.last + 1 then anim.pos = a.first + (anim.pos - a.first) % n end
-    end
-    if view.turn then cam.yaw = (cam.yaw + dt * 25) % 360 end
-    need3d = true
-  elseif not busy then
-    last = now
-  end
-  -- draw once the events are all taken (or at least every 100 ms)
-  if running and (need3d or needgui) and (e.type == "timeout" or win.clock() - last_draw > 100) then
-    draw()
-    last_draw = win.clock()
-  end
-end
-
+mgf.run()
 if model then model:close() end
-win.close()
