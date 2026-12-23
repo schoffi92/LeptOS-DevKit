@@ -75,8 +75,29 @@ and `ports/libcxx/support/` adds to `libc++abi.a` what gcc's `crtbegin.o`
 and a fuller libc would give: `__dso_handle` and `posix_memalign` (on
 `aligned_alloc`).
 
-With clang 17 or later instead of g++ 9 (`CXX=clang++`), a newer libc++
-would do: `VERSION` in `build.sh`, and the patch brought along.
+For current C++, use clang (below) rather than a newer libc++ here.
+
+## With clang: C++20 and C++23
+
+`bin/leptos-clang++` is `leptos-c++` with the devkit's own clang 23 and
+libc++ 23 (`ports/clang/build.sh`, which builds both and installs them in
+the devkit's `clang/` folder): all of C++20, most of C++23 (`<format>`,
+`<print>`, `<expected>`, `<mdspan>`, ranges with `zip`, `enumerate` and
+`to`, coroutines, `jthread`) and some of C++26. `bin/leptos-clang` is the
+same for C.
+
+```sh
+WORK=~/leptos-clang ports/clang/build.sh     # once: an hour or more
+leptos-clang++ -O2 -std=c++23 -o tool main.cpp
+cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=<devkit>/cmake/leptos.cmake -DLEPTOS_CLANG=ON
+```
+
+Arguments, linking, the stack and exceptions are as above. The two
+libc++s are separate: `leptos-c++` keeps libc++ 12 (`include/c++/v1`,
+`lib/`), and `leptos-clang++` uses `clang/leptos`. Object files from the
+two must not be mixed in one C++ program. What is missing from libc++ 23
+on LeptOS: the time zone database (`zoned_time`). `ports/clang/README.md`
+has the details.
 
 ## Tests
 

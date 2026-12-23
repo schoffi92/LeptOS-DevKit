@@ -1,0 +1,15 @@
+#!/bin/sh
+# leptos-clang++ - leptos-c++ with the devkit's clang++ and its libc++
+# (ports/clang/build.sh: clang/bin/clang++, clang/leptos) in place of this
+# machine's g++ and libc++ 12: current C++ (C++20, most of C++23 and 26).
+# The same arguments as leptos-c++ (docs/cpp.md); the program runs on LeptOS.
+#
+#   leptos-clang++ -O2 -std=c++23 -o tool main.cpp util.cpp
+#
+# Environment: LD (default ld), LEPTOS_DEVKIT (default: the folder this
+# script is in, one up).
+DK=${LEPTOS_DEVKIT:-$(cd "$(dirname "$0")/.." && pwd)}
+[ -x "$DK/clang/bin/clang++" ] || {
+    echo "leptos-clang++: clang is not in the devkit: run ports/clang/build.sh" >&2; exit 2; }
+CXX=$DK/clang/bin/clang++ LEPTOS_LIBCXX=$DK/clang/leptos LEPTOS_DEVKIT=$DK \
+    exec "$DK/bin/leptos-c++" "$@"

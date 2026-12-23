@@ -14,3 +14,5 @@ include/c++/
 # libuv, installed by ports/libuv/build.sh install
 include/uv.h
 include/uv/
+# clang, installed by ports/clang/build.sh
+/clang/

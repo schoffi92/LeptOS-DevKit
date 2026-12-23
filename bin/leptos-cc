@@ -27,7 +27,7 @@ DK=${LEPTOS_DEVKIT:-$(cd "$(dirname "$0")/.." && pwd)}
 CC=${CC:-gcc}
 # Build systems may set CC to this script (CMake does, while it tries the
 # compiler): the compiler under it is then gcc.
-case ${CC##*/} in leptos-cc*) CC=gcc ;; esac
+case ${CC##*/} in leptos-cc*|leptos-clang*) CC=gcc ;; esac
 LD=${LD:-ld}
 
 GCC_INC=$($CC -print-file-name=include)

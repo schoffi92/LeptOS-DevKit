@@ -1,6 +1,7 @@
 /*
- * <stdatomic.h> - C11 atomics, on the compiler's __atomic built-ins (gcc
- * and clang have them; tcc does not, and has no _Atomic either).
+ * <stdatomic.h> - C11 atomics, on the compiler's built-ins: gcc's __atomic
+ * ones, or with clang its __c11_atomic ones (clang's __atomic built-ins
+ * take no _Atomic objects). tcc has neither, and no _Atomic either.
  *
  * Ours, not newlib's: newlib's names int_least8_t and friends without
  * including <stdint.h>, and under gcc in C11 mode its atomic_init writes
@@ -77,9 +78,26 @@ typedef _Atomic uintmax_t          atomic_uintmax_t;
 #define ATOMIC_VAR_INIT(value) (value)
 #define kill_dependency(y) (y)
 
-#define atomic_init(obj, value) __atomic_store_n((obj), (value), __ATOMIC_RELAXED)
 #define atomic_thread_fence(order) __atomic_thread_fence(order)
 #define atomic_signal_fence(order) __atomic_signal_fence(order)
+
+#if defined(__clang__)
+#define atomic_init(obj, value) __c11_atomic_init((obj), (value))
+#define atomic_is_lock_free(obj) __c11_atomic_is_lock_free(sizeof(*(obj)))
+#define atomic_store_explicit(obj, desired, order) __c11_atomic_store((obj), (desired), (order))
+#define atomic_load_explicit(obj, order) __c11_atomic_load((obj), (order))
+#define atomic_exchange_explicit(obj, desired, order) __c11_atomic_exchange((obj), (desired), (order))
+#define atomic_compare_exchange_strong_explicit(obj, expected, desired, success, failure) \
+    __c11_atomic_compare_exchange_strong((obj), (expected), (desired), (success), (failure))
+#define atomic_compare_exchange_weak_explicit(obj, expected, desired, success, failure) \
+    __c11_atomic_compare_exchange_weak((obj), (expected), (desired), (success), (failure))
+#define atomic_fetch_add_explicit(obj, arg, order) __c11_atomic_fetch_add((obj), (arg), (order))
+#define atomic_fetch_sub_explicit(obj, arg, order) __c11_atomic_fetch_sub((obj), (arg), (order))
+#define atomic_fetch_or_explicit(obj, arg, order)  __c11_atomic_fetch_or((obj), (arg), (order))
+#define atomic_fetch_xor_explicit(obj, arg, order) __c11_atomic_fetch_xor((obj), (arg), (order))
+#define atomic_fetch_and_explicit(obj, arg, order) __c11_atomic_fetch_and((obj), (arg), (order))
+#else
+#define atomic_init(obj, value) __atomic_store_n((obj), (value), __ATOMIC_RELAXED)
 #define atomic_is_lock_free(obj) __atomic_is_lock_free(sizeof(*(obj)), (obj))
 
 #define atomic_store_explicit(obj, desired, order) __atomic_store_n((obj), (desired), (order))
@@ -94,6 +112,7 @@ typedef _Atomic uintmax_t          atomic_uintmax_t;
 #define atomic_fetch_or_explicit(obj, arg, order)  __atomic_fetch_or((obj), (arg), (order))
 #define atomic_fetch_xor_explicit(obj, arg, order) __atomic_fetch_xor((obj), (arg), (order))
 #define atomic_fetch_and_explicit(obj, arg, order) __atomic_fetch_and((obj), (arg), (order))
+#endif
 
 #define atomic_store(obj, desired) atomic_store_explicit(obj, desired, __ATOMIC_SEQ_CST)
 #define atomic_load(obj) atomic_load_explicit(obj, __ATOMIC_SEQ_CST)

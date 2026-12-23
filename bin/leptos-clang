@@ -1,0 +1,13 @@
+#!/bin/sh
+# leptos-clang - leptos-cc with the devkit's clang (ports/clang/build.sh)
+# in place of this machine's gcc: the same arguments, flags, headers and
+# libraries; the program runs on LeptOS.
+#
+#   leptos-clang -O2 -Wall -o hello hello.c
+#
+# Environment: LD (default ld), LEPTOS_DEVKIT (default: the folder this
+# script is in, one up).
+DK=${LEPTOS_DEVKIT:-$(cd "$(dirname "$0")/.." && pwd)}
+[ -x "$DK/clang/bin/clang" ] || {
+    echo "leptos-clang: clang is not in the devkit: run ports/clang/build.sh" >&2; exit 2; }
+CC=$DK/clang/bin/clang LEPTOS_DEVKIT=$DK exec "$DK/bin/leptos-cc" "$@"

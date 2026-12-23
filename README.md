@@ -7,7 +7,7 @@ from. Apps are written in Lua or in C.
 
 | Folder | What is in it |
 |---|---|
-| `bin/` | `leptos-cc` (compile and link a C program for LeptOS with this machine's gcc), `leptos-c++` (the same for C++, with libc++: `docs/cpp.md`), `lapp-new` (start an app from a template), `mkpack` (make an app pack), `packkey` (make a key to sign packs), `leptos-sim` and `leptos-sim.cmd` (run a Lua app in the simulator, on Linux or Windows) |
+| `bin/` | `leptos-cc` (compile and link a C program for LeptOS with this machine's gcc), `leptos-c++` (the same for C++, with libc++: `docs/cpp.md`), `leptos-clang` and `leptos-clang++` (the same with the devkit's own clang 23 and libc++ 23, once `ports/clang/build.sh` has built them), `lapp-new` (start an app from a template), `mkpack` (make an app pack), `packkey` (make a key to sign packs), `leptos-sim` and `leptos-sim.cmd` (run a Lua app in the simulator, on Linux or Windows) |
 | `sim/` | the LeptOS simulator, for Linux (`sim/linux`) and Windows (`sim/windows`): LeptOS's programs built for the PC, and the simulated machine's first disk (`docs/simulator.md`) |
 | `include/` | the C headers: the C library (newlib), POSIX (`leptos/`), C++'s (`c++/v1`, once `ports/libcxx/build.sh` has built libc++), LeptOS (`gfx.h`, `image.h`, `audio.h`, `audiodec.h`, `libintl.h`, `rat/`, and the rest in `lept/`), the OpenSSL subset (`openssl/`), and every other library's: libcurl, zlib, libpng, libjpeg, WebP, FreeType (`freetype2/`), Ogg and Vorbis, Lua, cJSON, libffi, Monocypher, libtcc, libgame (`lgame.h`), SDL 2 (`SDL2/`), OpenGL (`GL/`, `KHR/`), FFmpeg (`libavcodec/`, `libavformat/`, ...), dav1d (`docs/libraries.md`) |
 | `lib/` | the shared libraries of `/lib` and the start code, to link against; `lib/pkgconfig`, their pkg-config files |

@@ -1,0 +1,201 @@
+diff --git a/libcxx/include/__configuration/platform.h b/libcxx/include/__configuration/platform.h
+index ebd638e6..1fe5588b 100644
+--- a/libcxx/include/__configuration/platform.h
++++ b/libcxx/include/__configuration/platform.h
+@@ -35,7 +35,12 @@
+ #endif
+ 
+ // Need to detect which libc we're using if we're on Linux.
+-#if (defined(__linux__) || defined(__AMDGPU__) || defined(__NVPTX__)) && __has_include(<features.h>)
++#if defined(__LeptOS__)
++// LeptOS: Linux's ABI with newlib, not glibc (<features.h> is glibc's).
++// libc++ tells newlib by _NEWLIB_VERSION, which this header defines.
++#  include <_newlib_version.h>
++#  define _LIBCPP_GLIBC_PREREQ(a, b) 0
++#elif (defined(__linux__) || defined(__AMDGPU__) || defined(__NVPTX__)) && __has_include(<features.h>)
+ #  include <features.h>
+ #  if defined(__GLIBC_PREREQ)
+ #    define _LIBCPP_GLIBC_PREREQ(a, b) __GLIBC_PREREQ(a, b)
+diff --git a/libcxx/src/atomic.cpp b/libcxx/src/atomic.cpp
+index 15e06921..100ab7ac 100644
+--- a/libcxx/src/atomic.cpp
++++ b/libcxx/src/atomic.cpp
+@@ -31,7 +31,7 @@
+ #  endif
+ #endif
+ 
+-#ifdef __linux__
++#if defined(__linux__) && !defined(__LeptOS__) // LeptOS: no futex(2); the baseline
+ 
+ #  include <linux/futex.h>
+ #  include <sys/syscall.h>
+@@ -89,7 +89,7 @@ _LIBCPP_BEGIN_EXPLICIT_ABI_ANNOTATIONS
+ 
+ struct NoTimeout {};
+ 
+-#ifdef __linux__
++#if defined(__linux__) && !defined(__LeptOS__)
+ 
+ template <std::size_t _Size, class MaybeTimeout>
+ static void __platform_wait_on_address(void const* __ptr, void const* __val, MaybeTimeout maybe_timeout_ns) {
+diff --git a/libcxx/src/filesystem/operations.cpp b/libcxx/src/filesystem/operations.cpp
+index cd55b797..e4ba7306 100644
+--- a/libcxx/src/filesystem/operations.cpp
++++ b/libcxx/src/filesystem/operations.cpp
+@@ -441,8 +441,13 @@ bool __copy_file(const path& from, const path& to, copy_options options, error_c
+       return err.report(errc::bad_file_descriptor);
+ 
+     // Set the permissions and truncate the file we opened.
++#if defined(__LeptOS__) // no fchmod: by the path
++    if (::chmod(to.c_str(), from_stat.st_mode & 07777) == -1)
++      return err.report(capture_errno());
++#else
+     if (detail::posix_fchmod(to_fd, from_stat, m_ec))
+       return err.report(m_ec);
++#endif
+     if (detail::posix_ftruncate(to_fd, 0, m_ec))
+       return err.report(m_ec);
+   }
+@@ -573,7 +578,11 @@ path __current_path(error_code* ec) {
+   Deleter deleter = &::free;
+ #else
+   errno     = 0; // Note: POSIX mandates that modifying `errno` is thread-safe.
++#  if defined(__LeptOS__) // no pathconf: no limit given
++  long size = -1;
++#  else
+   auto size = ::pathconf(".", _PC_PATH_MAX);
++#  endif
+   if (size == -1) {
+     if (errno != 0) {
+       return err.report(capture_errno(), "call to pathconf failed");
+@@ -755,7 +764,7 @@ void __permissions(const path& p, perms prms, perm_options opts, error_code* ec)
+   }
+   const auto real_perms = static_cast<detail::ModeT>(prms & perms::mask);
+ 
+-#if defined(AT_SYMLINK_NOFOLLOW) && defined(AT_FDCWD)
++#if defined(AT_SYMLINK_NOFOLLOW) && defined(AT_FDCWD) && !defined(__LeptOS__) // LeptOS: no fchmodat
+   const int flags = set_sym_perms ? AT_SYMLINK_NOFOLLOW : 0;
+   if (detail::fchmodat(AT_FDCWD, p.c_str(), real_perms, flags) == -1) {
+     return err.report(detail::get_last_error());
+@@ -819,7 +828,7 @@ bool __remove(const path& p, error_code* ec) {
+ //
+ // The second implementation is used on platforms where `openat()` & friends are available,
+ // and it threads file descriptors through recursive calls to avoid such race conditions.
+-#if defined(_LIBCPP_WIN32API) || defined(__MVS__)
++#if defined(_LIBCPP_WIN32API) || defined(__MVS__) || defined(__LeptOS__) // LeptOS: no openat
+ #  define REMOVE_ALL_USE_DIRECTORY_ITERATOR
+ #endif
+ 
+diff --git a/libcxx/src/filesystem/posix_compat.h b/libcxx/src/filesystem/posix_compat.h
+index ddd99d8a..038ab67a 100644
+--- a/libcxx/src/filesystem/posix_compat.h
++++ b/libcxx/src/filesystem/posix_compat.h
+@@ -458,7 +458,7 @@ inline int symlink_file(const char* oldname, const char* newname) { return ::sym
+ inline int symlink_dir(const char* oldname, const char* newname) { return ::symlink(oldname, newname); }
+ using ::chdir;
+ using ::fchmod;
+-#  if defined(AT_SYMLINK_NOFOLLOW) && defined(AT_FDCWD)
++#  if defined(AT_SYMLINK_NOFOLLOW) && defined(AT_FDCWD) && !defined(__LeptOS__)
+ using ::fchmodat;
+ #  endif
+ using ::fstat;
+diff --git a/libcxx/src/regex.cpp b/libcxx/src/regex.cpp
+index 9d7d1699..817a4a2c 100644
+--- a/libcxx/src/regex.cpp
++++ b/libcxx/src/regex.cpp
+@@ -306,22 +306,31 @@ struct classnames {
+   regex_traits<char>::char_class_type mask_;
+ };
+ 
++// newlib's ctype masks are chars; where char is signed (x86), _B (0200) is
++// negative, and does not narrow into char_class_type: the same bits, by
++// way of unsigned char.
++#if _LIBCPP_LIBC_NEWLIB
++#  define _LIBCPP_REGEX_CLASS(m) static_cast<regex_traits<char>::char_class_type>(static_cast<unsigned char>(m))
++#else
++#  define _LIBCPP_REGEX_CLASS(m) m
++#endif
++
+ const classnames ClassNames[] = {
+-    {"alnum", ctype_base::alnum},
+-    {"alpha", ctype_base::alpha},
+-    {"blank", ctype_base::blank},
+-    {"cntrl", ctype_base::cntrl},
+-    {"d", ctype_base::digit},
+-    {"digit", ctype_base::digit},
+-    {"graph", ctype_base::graph},
+-    {"lower", ctype_base::lower},
+-    {"print", ctype_base::print},
+-    {"punct", ctype_base::punct},
+-    {"s", ctype_base::space},
+-    {"space", ctype_base::space},
+-    {"upper", ctype_base::upper},
++    {"alnum", _LIBCPP_REGEX_CLASS(ctype_base::alnum)},
++    {"alpha", _LIBCPP_REGEX_CLASS(ctype_base::alpha)},
++    {"blank", _LIBCPP_REGEX_CLASS(ctype_base::blank)},
++    {"cntrl", _LIBCPP_REGEX_CLASS(ctype_base::cntrl)},
++    {"d", _LIBCPP_REGEX_CLASS(ctype_base::digit)},
++    {"digit", _LIBCPP_REGEX_CLASS(ctype_base::digit)},
++    {"graph", _LIBCPP_REGEX_CLASS(ctype_base::graph)},
++    {"lower", _LIBCPP_REGEX_CLASS(ctype_base::lower)},
++    {"print", _LIBCPP_REGEX_CLASS(ctype_base::print)},
++    {"punct", _LIBCPP_REGEX_CLASS(ctype_base::punct)},
++    {"s", _LIBCPP_REGEX_CLASS(ctype_base::space)},
++    {"space", _LIBCPP_REGEX_CLASS(ctype_base::space)},
++    {"upper", _LIBCPP_REGEX_CLASS(ctype_base::upper)},
+     {"w", regex_traits<char>::__regex_word},
+-    {"xdigit", ctype_base::xdigit}};
++    {"xdigit", _LIBCPP_REGEX_CLASS(ctype_base::xdigit)}};
+ 
+ struct use_strcmp {
+   bool operator()(const collationnames& x, const char* y) const { return strcmp(x.elem_, y) < 0; }
+diff --git a/libunwind/src/AddressSpace.hpp b/libunwind/src/AddressSpace.hpp
+index 3711189f..ba183620 100644
+--- a/libunwind/src/AddressSpace.hpp
++++ b/libunwind/src/AddressSpace.hpp
+@@ -24,7 +24,8 @@
+ #include "Registers.hpp"
+ 
+ #ifndef _LIBUNWIND_USE_DLADDR
+-  #if !(defined(_LIBUNWIND_IS_BAREMETAL) || defined(_WIN32) || defined(_AIX))
++  #if !(defined(_LIBUNWIND_IS_BAREMETAL) || defined(_WIN32) || defined(_AIX) || \
++        defined(__LeptOS__))
+     #define _LIBUNWIND_USE_DLADDR 1
+   #else
+     #define _LIBUNWIND_USE_DLADDR 0
+@@ -117,7 +118,35 @@ extern char __exidx_end;
+ #elif defined(_LIBUNWIND_USE_DL_ITERATE_PHDR) ||                               \
+       defined(_LIBUNWIND_USE_DL_UNWIND_FIND_EXIDX)
+ 
++#if defined(__LeptOS__)
++// LeptOS's libc has no dl_iterate_phdr. libc++, libc++abi and libunwind are
++// static there, so all C++ code is in the program, and the program's own
++// program headers (the ELF header at __ehdr_start, from the linker) are
++// enough: one "module", not relocated (no PIE).
++#include <elf.h>
++#define ElfW(type) Elf64_##type
++struct dl_phdr_info {
++  ElfW(Addr) dlpi_addr;
++  const char *dlpi_name;
++  const ElfW(Phdr) *dlpi_phdr;
++  ElfW(Half) dlpi_phnum;
++};
++extern "C" const ElfW(Ehdr) __ehdr_start __attribute__((weak, visibility("hidden")));
++static int dl_iterate_phdr(int (*callback)(struct dl_phdr_info *, size_t, void *),
++                           void *data) {
++  if (&__ehdr_start == nullptr)
++    return 0;
++  struct dl_phdr_info info;
++  info.dlpi_addr = 0;
++  info.dlpi_name = "";
++  info.dlpi_phdr = reinterpret_cast<const ElfW(Phdr) *>(
++      reinterpret_cast<const char *>(&__ehdr_start) + __ehdr_start.e_phoff);
++  info.dlpi_phnum = __ehdr_start.e_phnum;
++  return callback(&info, sizeof(info), data);
++}
++#else
+ #include <link.h>
++#endif
+ 
+ #endif
+ 

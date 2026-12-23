@@ -16,16 +16,20 @@
 # parts of them it uses. The program runs on LeptOS, not on this machine.
 #
 # libc++ comes from ports/libcxx/build.sh, which installs it in the devkit
-# (include/c++/v1, lib/libc++.a, lib/libc++abi.a, lib/libunwind.a).
+# (include/c++/v1, lib/libc++.a, lib/libc++abi.a, lib/libunwind.a). With
+# clang, bin/leptos-clang++ runs this script with clang's own libc++
+# (ports/clang/build.sh).
 #
-# Environment: CXX (default g++), LD (default ld),
+# Environment: CXX (default g++), LD (default ld), LEPTOS_LIBCXX (the
+# folder holding include/c++/v1 and lib/libc++.a; default: the devkit),
 # LEPTOS_DEVKIT (default: the folder this script is in, one up).
 set -e
 
 DK=${LEPTOS_DEVKIT:-$(cd "$(dirname "$0")/.." && pwd)}
 CXX=${CXX:-}
 # Build systems may set CXX to this script: the compiler under it is g++.
-case ${CXX##*/} in leptos-c++*|leptos-cc*|"") CXX=g++ ;; esac
+case ${CXX##*/} in leptos-c++*|leptos-cc*|leptos-clang*|"") CXX=g++ ;; esac
+CXXLIB=${LEPTOS_LIBCXX:-$DK}
 LD=${LD:-ld}
 
 CC_INC=$($CXX -print-file-name=include)      # stddef.h, stdarg.h... the compiler's own
@@ -39,7 +43,7 @@ COMMON="-m64 -fno-pic -fno-pie -fno-stack-protector \
  -ffunction-sections -fdata-sections -nostdinc -U_FORTIFY_SOURCE \
  -D_POSIX_TIMERS=200809L -D_POSIX_MONOTONIC_CLOCK=200809L -D__LeptOS__"
 CINC="-isystem $DK/include/leptos -isystem $DK/include -isystem $CC_INC -isystem $DK/include/SDL2"
-CXXINC="-nostdinc++ -isystem $DK/include/c++/v1 $CINC"
+CXXINC="-nostdinc++ -isystem $CXXLIB/include/c++/v1 $CINC"
 # LeptOS's headers are C11: in C++, its _Static_assert is static_assert
 # (as newlib's sys/cdefs.h has it, which not every header includes).
 CXXDEFS="-D_Static_assert=static_assert"
@@ -165,12 +169,12 @@ for s in $sources; do
     objects=$(echo "$objects" | sed "s|@src$n@|$o|")
 done
 [ -n "$out" ] || out=a.out
-[ -f "$DK/lib/libc++.a" ] || {
-    echo "leptos-c++: libc++ is not in the devkit: run ports/libcxx/build.sh" >&2; exit 2; }
+[ -f "$CXXLIB/lib/libc++.a" ] || {
+    echo "leptos-c++: no libc++ in $CXXLIB/lib: run ports/libcxx/build.sh (or, for clang, ports/clang/build.sh)" >&2; exit 2; }
 
 lflags=
 for l in $SYSLIBS; do lflags="$lflags -l$l"; done
 # shellcheck disable=SC2086
 $LD $LDFLAGS $ldflags -o "$out" "$DK/lib/crt1.o" -L"$DK/lib" $libs $objects \
-    "$DK/lib/libc++.a" "$DK/lib/libc++abi.a" "$DK/lib/libunwind.a" \
+    "$CXXLIB/lib/libc++.a" "$CXXLIB/lib/libc++abi.a" "$CXXLIB/lib/libunwind.a" \
     --as-needed $lflags --no-as-needed $LIBGCC
