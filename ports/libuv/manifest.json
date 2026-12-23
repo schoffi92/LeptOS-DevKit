@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "name": "uv-tests",
+  "version": "1.53.0",
+  "type": "native-app",
+  "entry": { "exec": "bin/uv_run_tests", "args": [] },
+  "terminal": true,
+  "title": "libuv tests",
+  "description": "libuv 1.53's own test suite, for checking libuv on this machine. Run it in a folder holding test/fixtures (ports/libuv/README.md).",
+  "company": "The libuv project (LeptOS port)",
+  "files": [
+    { "path": "bin/uv_run_tests", "mode": "0755", "uid": 0, "gid": 0 },
+    { "path": "share/uv-tests/test/fixtures/empty_file", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "share/uv-tests/test/fixtures/load_error.node", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "share/uv-tests/test/fixtures/lorem_ipsum.txt", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "share/uv-tests/test/fixtures/one_file/one_file", "mode": "0644", "uid": 0, "gid": 0 }
+  ],
+  "permissions": [],
+  "needs": []
+}
