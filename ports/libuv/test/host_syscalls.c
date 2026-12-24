@@ -1,9 +1,10 @@
 /* host_syscalls.c - LeptOS's system calls, as libuv's LeptOS code uses
  * them, for running that code on Linux (run_host_tests.sh). Only what
- * leptos.c, process.c and core.c ask for.
+ * leptos.c, process.c and core.c ask for, and the posix_spawn attribute
+ * of LeptOS's own that process.c uses.
  */
 #include <errno.h>
-#include <signal.h>
+#include <spawn.h>
 #include <stdint.h>
 #include <string.h>
 #include <sys/sysinfo.h>
@@ -19,16 +20,6 @@ long uv__leptos_syscall(long n, long a, long b) {
 
   (void) b;
   switch (n) {
-  case SYS_KILL:              /* end it, whatever the signal */
-    if (kill((pid_t) a, SIGKILL) == 0)
-      return 0;
-    return errno == EPERM ? RAT_EPERM : RAT_ENOPROC;
-
-  case SYS_PARENT:            /* is it there? */
-    if (kill((pid_t) a, 0) == 0 || errno == EPERM)
-      return 1;
-    return RAT_ENOPROC;
-
   case SYS_PROCSTAT:
     st = (struct rat_procstat*) a;
     if (sysinfo(&si))
@@ -50,4 +41,12 @@ long uv__leptos_syscall(long n, long a, long b) {
   default:
     return RAT_EINVAL;
   }
+}
+
+
+/* LeptOS: the child acts for uid/gid, and only root may ask. Here, as
+ * for an unprivileged process: only one's own ids. */
+int posix_spawnattr_setuser_np(posix_spawnattr_t* attr, uid_t uid, gid_t gid) {
+  (void) attr;
+  return uid == getuid() && gid == getgid() ? 0 : EPERM;
 }

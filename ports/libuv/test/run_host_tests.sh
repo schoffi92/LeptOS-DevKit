@@ -1,9 +1,8 @@
 #!/bin/sh
 # run_host_tests.sh - libuv's test suite on Linux with the LeptOS code paths
 # compiled in (__LeptOS__, the poll(2) backend, posix_spawn only, one-way
-# stdio pipes, children reaped by polling waitpid, uv_kill on SYS_KILL),
-# next to the same suite on unpatched libuv. host_syscalls.c stands in for
-# LeptOS's system calls.
+# stdio pipes), next to the same suite on unpatched libuv. host_syscalls.c
+# stands in for LeptOS's system calls.
 #
 #   ports/libuv/test/run_host_tests.sh [test ...]
 #

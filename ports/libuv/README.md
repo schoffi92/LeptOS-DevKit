@@ -32,24 +32,26 @@ programs and the library agree on the loop's layout.
   at pipes and terminals every 20 ms: a pipe or a terminal is seen within
   20 ms, a socket at once.
 - **Child processes**: `posix_spawn` only (there is no `fork`), with file
-  actions and no attributes.
-  - `cwd` is set by `chdir` in the parent around the spawn. For that
-    moment, relative paths in the program's other threads see it.
-  - No `SIGCHLD` comes, so while there are children the loop wakes every
-    20 ms to ask `waitpid`, and calls their exit callbacks.
+  actions and attributes, as libuv does on macOS: the child starts with
+  every signal at its default and none blocked.
+  - `cwd` is set by `chdir` in the parent around the spawn (LeptOS's
+    `posix_spawn` has no `addchdir`). For that moment, relative paths in
+    the program's other threads see it.
+  - Children are reaped on `SIGCHLD`, as on Linux.
   - stdio pipes are pipes, one way each (LeptOS has no `socketpair`). A
     pipe asked for both ways (Node asks so for all three) goes into the
     child for stdin and out of it for the rest. No `ipc` pipes.
   - A file named without a slash is looked for on `$PATH`, then where
     LeptOS's `posix_spawnp` looks (`/bin/<name>`, `/apps/<name>/bin/<name>`).
   - Ignored stdio is `/dev/null`, or left closed where there is none.
-  - `UV_PROCESS_SETUID`/`SETGID` give `UV_EPERM` unless they name the
-    program's own ids, as for an unprivileged Unix process;
-    `UV_PROCESS_DETACHED` needs nothing.
-- **`uv_kill`** ends another process (`SYS_KILL`), whichever signal is
-  asked for: LeptOS signals stay inside a process. The exit callback still
-  reports the signal that was sent. Signal 0 asks whether the process is
-  there. A signal for the program itself is raised as usual.
+  - `UV_PROCESS_DETACHED` starts the child in a session and process group
+    of its own (`POSIX_SPAWN_SETSID`).
+  - `UV_PROCESS_SETUID`/`SETGID` go to LeptOS's
+    `posix_spawnattr_setuser_np`: only root may ask, others get
+    `UV_EPERM`.
+- **Signals** are the kernel's: `uv_kill` and `uv_process_kill` send them
+  to other processes (a negative pid to a process group), and `uv_signal_t`
+  hears signals from other processes and from the terminal.
 - **Networking**: IPv4 TCP and UDP. No IPv6, multicast, Unix-domain
   sockets (`uv_pipe_bind`/`uv_pipe_connect` fail), or passing handles
   between processes. `uv_interface_addresses` gives `lo` and, once netd has
@@ -74,17 +76,16 @@ programs and the library agree on the loop's layout.
 | `include/uv/unix.h` | `uv/posix.h` for `__LeptOS__`, before `__linux__`; no `O_DIRECT` |
 | `src/unix/leptos.c` | new: system information, `uv_exepath` from `argv[0]`, the system calls, stand-ins for what libc lacks (`gethostname`, `pathconf`, `fchmod`, ...) |
 | `src/unix/leptos-include/` | new: `sys/un.h`, `net/if.h`, and the constants libuv names that LeptOS's `sys/socket.h` and `netinet/in.h` leave out; only while building libuv |
-| `src/unix/process.c` | the spawning, reaping, pipes and `uv_kill` above; the `fork` path left out |
-| `src/unix/posix-poll.c` | waking to reap children |
-| `src/unix/core.c`, `fs.c`, `tcp.c`, `tty.c`, `src/strscpy.c` | `statvfs`, `utimensat`, times-only `getrusage`, no priorities or rlimits, no `ifaddrs` or `ptsname`, copyfile's mode by path |
+| `src/unix/process.c` | the spawning and pipes above; the `fork` path left out |
+| `src/unix/core.c`, `fs.c`, `tcp.c`, `tty.c`, `posix-poll.c`, `src/strscpy.c` | `statvfs`, `utimensat`, times-only `getrusage`, no priorities or rlimits, no `ifaddrs` or `ptsname`, copyfile's mode by path, a variable gcc 9 thinks unset |
 | `test/` | the runner on `posix_spawn`, a 1 MiB stack, no file limits |
 
 ## Tests
 
 **On Linux**, `test/run_host_tests.sh` builds libuv twice: unpatched, and
 with the LeptOS code paths compiled in (`__LeptOS__`, the poll backend,
-spawning, pipes, reaping and `uv_kill` as on LeptOS; `test/host_syscalls.c`
-stands in for the system calls). It runs every test in both and lists the
+spawning and pipes as on LeptOS; `test/host_syscalls.c` stands in for the
+system calls and LeptOS's `posix_spawnattr_setuser_np`). It runs every test in both and lists the
 ones whose result differs.
 
 **On LeptOS**, install `uv-tests.lapp` and run the tests from a folder you

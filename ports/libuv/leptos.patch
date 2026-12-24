@@ -257,16 +257,13 @@ index 06a6986..fbb724e 100644
  #ifdef __linux__
      /* fchmod() on CIFS shares always fails with EPERM unless the share is
 diff --git a/src/unix/internal.h b/src/unix/internal.h
-index f557f94..5ac1c0b 100644
+index f557f94..d29a3fe 100644
 --- a/src/unix/internal.h
 +++ b/src/unix/internal.h
-@@ -404,7 +404,27 @@ void uv__udp_close(uv_udp_t* handle);
- void uv__udp_finish_close(uv_udp_t* handle);
- FILE* uv__open_file(const char* path);
+@@ -406,6 +406,26 @@ FILE* uv__open_file(const char* path);
  int uv__search_path(const char* prog, char* buf, size_t* buflen);
--void uv__wait_children(uv_loop_t* loop);
-+int uv__wait_children(uv_loop_t* loop);
-+
+ void uv__wait_children(uv_loop_t* loop);
+ 
 +#if defined(__LeptOS__)
 +/* A LeptOS system call (<rat/abi.h>), for what libc does not offer. */
 +long uv__leptos_syscall(long n, long a, long b);
@@ -286,9 +283,10 @@ index f557f94..5ac1c0b 100644
 +int uv__leptos_getgrgid_r(gid_t gid, struct group* grp, char* buf,
 +                          size_t buflen, struct group** result);
 +#endif
- 
++
  /* random */
  int uv__random_devurandom(void* buf, size_t buflen);
+ int uv__random_getrandom(void* buf, size_t buflen);
 diff --git a/src/unix/leptos-include/net/if.h b/src/unix/leptos-include/net/if.h
 new file mode 100644
 index 0000000..31469a4
@@ -966,231 +964,63 @@ index 0000000..1946074
 +  return err;
 +}
 diff --git a/src/unix/posix-poll.c b/src/unix/posix-poll.c
-index 5b7d75c..520dd40 100644
+index 5b7d75c..3b911ab 100644
 --- a/src/unix/posix-poll.c
 +++ b/src/unix/posix-poll.c
-@@ -131,6 +131,13 @@ static void uv__pollfds_del(uv_loop_t* loop, int fd) {
- }
- 
- 
-+#if defined(__LeptOS__)
-+/* No SIGCHLD on LeptOS: while there are children, poll() wakes at least
-+ * this often (milliseconds) to ask waitpid about them. LeptOS's poll()
-+ * itself looks at pipes and terminals every 20 ms. */
-+#define UV__LEPTOS_REAP_MS 20
-+#endif
-+
- void uv__io_poll(uv_loop_t* loop, int timeout) {
-   uv__loop_internal_fields_t* lfields;
-   sigset_t* pset;
-@@ -145,11 +152,18 @@ void uv__io_poll(uv_loop_t* loop, int timeout) {
+@@ -145,7 +145,7 @@ void uv__io_poll(uv_loop_t* loop, int timeout) {
    int have_signals;
    struct pollfd* pe;
    int fd;
 -  int user_timeout;
 +  int user_timeout = 0;  /* (set before use; gcc 9 cannot see it) */
    int reset_timeout;
-+  int poll_timeout;
-+  int reaped;
  
    if (loop->nfds == 0) {
-     assert(uv__queue_empty(&loop->watcher_queue));
-+#if defined(__LeptOS__)
-+    /* Children to wait for are something to wait on: poll() of no
-+     * descriptors sleeps until the reaping deadline. */
-+    if (uv__queue_empty(&loop->process_handles))
-+#endif
-     return;
-   }
- 
-@@ -195,10 +209,32 @@ void uv__io_poll(uv_loop_t* loop, int timeout) {
-    * our caller then we need to loop around and poll() again.
-    */
-   for (;;) {
--    uv__io_poll_prepare(loop, pset, timeout);
--    nfds = poll(loop->poll_fds, (nfds_t)loop->poll_fds_used, timeout);
-+    poll_timeout = timeout;
-+    reaped = 0;
-+#if defined(__LeptOS__)
-+    if (!uv__queue_empty(&loop->process_handles) &&
-+        (poll_timeout == -1 || poll_timeout > UV__LEPTOS_REAP_MS))
-+      poll_timeout = UV__LEPTOS_REAP_MS;
-+#endif
-+    uv__io_poll_prepare(loop, pset, poll_timeout);
-+    nfds = poll(loop->poll_fds, (nfds_t)loop->poll_fds_used, poll_timeout);
-     uv__io_poll_check(loop, pset);
- 
-+#if defined(__LeptOS__)
-+    /* Exit callbacks run here, as kqueue's do. */
-+    if (!uv__queue_empty(&loop->process_handles))
-+      reaped = uv__wait_children(loop);
-+    if (nfds == 0 && reaped == 0 && poll_timeout != timeout) {
-+      /* Only the reaping deadline passed: wait on. */
-+      if (timeout == -1)
-+        continue;
-+      goto update_timeout;
-+    }
-+#endif
-+
-+    if (nfds == 0 && reaped != 0)
-+      return;  /* Exit callbacks ran: the loop should cycle. */
-+
-     if (nfds == 0) {
-       if (reset_timeout != 0) {
-         timeout = user_timeout;
-@@ -299,7 +335,7 @@ void uv__io_poll(uv_loop_t* loop, int timeout) {
-     if (have_signals != 0)
-       return;  /* Event loop should cycle now so don't poll again. */
- 
--    if (nevents != 0)
-+    if (nevents != 0 || reaped != 0)
-       return;
- 
-     if (timeout == 0)
 diff --git a/src/unix/process.c b/src/unix/process.c
-index 5d8d6fa..78288e9 100644
+index 5d8d6fa..ca1a957 100644
 --- a/src/unix/process.c
 +++ b/src/unix/process.c
-@@ -78,6 +78,59 @@ extern char **environ;
+@@ -34,6 +34,10 @@
+ #include <unistd.h>
+ #include <fcntl.h>
+ #include <spawn.h>
++#if defined(UV__LEPTOS_HOST_TEST)
++/* LeptOS's <spawn.h> has it; on Linux the test provides it. */
++int posix_spawnattr_setuser_np(posix_spawnattr_t*, uid_t, gid_t);
++#endif
+ #include <paths.h>
+ #include <dlfcn.h>
+ 
+@@ -78,6 +82,14 @@ extern char **environ;
  # include "zos-base.h"
  #endif
  
-+#if defined(__LeptOS__)
-+/* LeptOS (no fork, no SIGCHLD, posix_spawn without attributes):
-+ * - Children are started by posix_spawn only, with file actions and no
-+ *   attributes; options->cwd by chdir() in the parent around the spawn.
-+ * - No SIGCHLD comes: uv__io_poll (posix-poll.c) calls uv__wait_children
-+ *   every few milliseconds while there are children.
-+ * - stdio pipes are pipe()s, one way each (no socketpair).
-+ * - uv_kill ends another process with SYS_KILL, whatever the signal.
++/* On LeptOS (no fork, no socketpair):
++ * - Children are started by posix_spawn only, with file actions and
++ *   attributes; options->cwd by chdir() in the parent around the spawn
++ *   (LeptOS's posix_spawn has no addchdir).
++ * - stdio pipes are pipe()s, one way each.
++ * SIGCHLD, kill() and sessions are the kernel's, as on Linux.
 + */
-+# include <rat/abi.h>
-+
-+/* The signals uv_kill ended children with: LeptOS's waitpid has only exit
-+ * codes, and the exit callback should still hear of the signal. A few
-+ * recent ones, by pid; taken when the child is reaped, dropped when a new
-+ * child gets the pid. */
-+static pthread_mutex_t uv__leptos_kills_lock = PTHREAD_MUTEX_INITIALIZER;
-+static struct {
-+  pid_t pid;
-+  int signum;
-+} uv__leptos_kills[16];
-+static unsigned int uv__leptos_kills_next;
-+
-+static void uv__leptos_note_kill(pid_t pid, int signum) {
-+  unsigned int i;
-+
-+  pthread_mutex_lock(&uv__leptos_kills_lock);
-+  for (i = 0; i < ARRAY_SIZE(uv__leptos_kills); i++)
-+    if (uv__leptos_kills[i].pid == pid)
-+      break;
-+  if (i == ARRAY_SIZE(uv__leptos_kills))
-+    i = uv__leptos_kills_next++ % ARRAY_SIZE(uv__leptos_kills);
-+  uv__leptos_kills[i].pid = pid;
-+  uv__leptos_kills[i].signum = signum;
-+  pthread_mutex_unlock(&uv__leptos_kills_lock);
-+}
-+
-+static int uv__leptos_take_kill(pid_t pid) {
-+  unsigned int i;
-+  int signum;
-+
-+  signum = 0;
-+  pthread_mutex_lock(&uv__leptos_kills_lock);
-+  for (i = 0; i < ARRAY_SIZE(uv__leptos_kills); i++)
-+    if (uv__leptos_kills[i].pid == pid) {
-+      signum = uv__leptos_kills[i].signum;
-+      uv__leptos_kills[i].pid = 0;
-+      break;
-+    }
-+  pthread_mutex_unlock(&uv__leptos_kills_lock);
-+  return signum;
-+}
-+#endif
 +
  #ifdef UV_HAVE_KQUEUE
  #include <sys/event.h>
  #else
-@@ -85,7 +138,9 @@ extern char **environ;
- #endif
- 
- static uv_once_t posix_spawn_init_once = UV_ONCE_INIT;
-+#if !defined(__LeptOS__)
- static int posix_spawn_can_use_setsid;
-+#endif
- static volatile int posix_spawn_works;
- 
- static struct uv__posix_spawn_fncs_s {
-@@ -94,7 +149,7 @@ static struct uv__posix_spawn_fncs_s {
-   } file_actions;
- } posix_spawn_fncs;
- 
--#ifdef UV_USE_SIGCHLD
-+#if defined(UV_USE_SIGCHLD) && !defined(__LeptOS__)  /* LeptOS: no SIGCHLD */
- static void uv__chld(uv_signal_t* handle, int signum) {
-   assert(signum == SIGCHLD);
-   uv__wait_children(handle->loop);
-@@ -121,8 +176,9 @@ int uv__process_init(uv_loop_t* loop) {
- #endif
- 
- 
--void uv__wait_children(uv_loop_t* loop) {
-+int uv__wait_children(uv_loop_t* loop) {
-   uv_process_t* process;
-+  int reaped;
-   int exit_status;
-   int term_signal;
-   int status;
-@@ -133,6 +189,7 @@ void uv__wait_children(uv_loop_t* loop) {
-   struct uv__queue* h;
- 
-   uv__queue_init(&pending);
-+  reaped = 0;
- 
-   h = &loop->process_handles;
-   q = uv__queue_head(h);
-@@ -169,7 +226,17 @@ void uv__wait_children(uv_loop_t* loop) {
- 
-     assert(pid == process->pid);
-     process->flags |= UV_HANDLE_ESRCH; /* pid is no longer valid (or unique) */
-+#if defined(__LeptOS__)
-+    /* LeptOS's waitpid has only exit codes: if uv_kill ended the child,
-+     * report the signal (WTERMSIG). */
-+    {
-+      int signum = uv__leptos_take_kill(pid);
-+      if (signum > 0 && signum < 0x7f)
-+        status = signum;
-+    }
-+#endif
-     process->status = status;
-+    reaped++;
-     uv__queue_remove(&process->queue);
-     uv__queue_insert_tail(&pending, &process->queue);
-   }
-@@ -198,6 +265,7 @@ void uv__wait_children(uv_loop_t* loop) {
-     process->exit_cb(process, exit_status, term_signal);
-   }
-   assert(uv__queue_empty(&pending));
-+  return reaped;
- }
- 
- /*
-@@ -213,6 +281,7 @@ void uv__wait_children(uv_loop_t* loop) {
+@@ -213,6 +225,7 @@ void uv__wait_children(uv_loop_t* loop) {
   * defaults differ wildly between platforms (8 KiB on macOS, ~208 KiB on Linux)
   * and a smaller buffer means more wake-ups per bulk transfer over stdio.
   */
-+#if !defined(__LeptOS__)  /* sockets and attributes: not on LeptOS */
++#if !defined(__LeptOS__)  /* socketpair: not on LeptOS */
  static void uv__process_stdio_bufsize(int fd, int opt, int size) {
    socklen_t len;
    int cur;
-@@ -224,9 +293,29 @@ static void uv__process_stdio_bufsize(int fd, int opt, int size) {
+@@ -224,9 +237,29 @@ static void uv__process_stdio_bufsize(int fd, int opt, int size) {
    if (cur < size)
      setsockopt(fd, SOL_SOCKET, opt, &size, sizeof(size));
  }
 +#endif
- 
- 
--static int uv__process_init_stdio(uv_stdio_container_t* container, int fds[2]) {
++
++
 +#if defined(__LeptOS__)
 +/* A LeptOS pipe goes one way. Which way the child's end of stdio pipe
 + * `index` goes: the one way asked for, or, when both or neither are,
@@ -1206,15 +1036,16 @@ index 5d8d6fa..78288e9 100644
 +  return index == 0;
 +}
 +#endif
-+
-+
+ 
+ 
+-static int uv__process_init_stdio(uv_stdio_container_t* container, int fds[2]) {
 +static int uv__process_init_stdio(uv_stdio_container_t* container,
 +                                  int fds[2],
 +                                  int index) {
    int mask;
    int fd;
    int ret;
-@@ -245,6 +334,24 @@ static int uv__process_init_stdio(uv_stdio_container_t* container, int fds[2]) {
+@@ -245,6 +278,24 @@ static int uv__process_init_stdio(uv_stdio_container_t* container, int fds[2]) {
      if (container->data.stream->type != UV_NAMED_PIPE)
        return UV_EINVAL;
      else {
@@ -1239,7 +1070,7 @@ index 5d8d6fa..78288e9 100644
        ret = uv_socketpair(SOCK_STREAM, 0, fds, 0, 0);
  
        if (ret == 0)
-@@ -252,6 +359,7 @@ static int uv__process_init_stdio(uv_stdio_container_t* container, int fds[2]) {
+@@ -252,6 +303,7 @@ static int uv__process_init_stdio(uv_stdio_container_t* container, int fds[2]) {
            uv__process_stdio_bufsize(fds[i], SO_RCVBUF, size);
            uv__process_stdio_bufsize(fds[i], SO_SNDBUF, size);
          }
@@ -1247,7 +1078,7 @@ index 5d8d6fa..78288e9 100644
      }
  
      return ret;
-@@ -277,7 +385,8 @@ static int uv__process_init_stdio(uv_stdio_container_t* container, int fds[2]) {
+@@ -277,7 +329,8 @@ static int uv__process_init_stdio(uv_stdio_container_t* container, int fds[2]) {
  
  
  static int uv__process_open_stream(uv_stdio_container_t* container,
@@ -1257,7 +1088,7 @@ index 5d8d6fa..78288e9 100644
    int flags;
    int err;
  
-@@ -292,10 +401,18 @@ static int uv__process_open_stream(uv_stdio_container_t* container,
+@@ -292,10 +345,18 @@ static int uv__process_open_stream(uv_stdio_container_t* container,
    uv__nonblock(pipefds[0], 1);
  
    flags = 0;
@@ -1276,7 +1107,7 @@ index 5d8d6fa..78288e9 100644
  
    return uv__stream_open(container->data.stream, pipefds[0], flags);
  }
-@@ -307,6 +424,7 @@ static void uv__process_close_stream(uv_stdio_container_t* container) {
+@@ -307,6 +368,7 @@ static void uv__process_close_stream(uv_stdio_container_t* container) {
  }
  
  
@@ -1284,7 +1115,7 @@ index 5d8d6fa..78288e9 100644
  static void uv__write_int(int fd, int val) {
    ssize_t n;
  
-@@ -462,6 +580,9 @@ static void uv__process_child_init(const uv_process_options_t* options,
+@@ -462,6 +524,9 @@ static void uv__process_child_init(const uv_process_options_t* options,
  }
  
  
@@ -1294,32 +1125,30 @@ index 5d8d6fa..78288e9 100644
  #if defined(__APPLE__)
  static void uv__spawn_init_can_use_setsid(void) {
    int which[] = {CTL_KERN, KERN_OSRELEASE};
-@@ -523,7 +644,7 @@ static void uv__spawn_init_posix_spawn(void) {
- #ifdef __APPLE__
-   /* Init feature detection for POSIX_SPAWN_SETSID flag. */
-   uv__spawn_init_can_use_setsid();
--#elif POSIX_SPAWN_SETSID != 0
-+#elif POSIX_SPAWN_SETSID != 0 && !defined(__LeptOS__)
-   /* Otherwise, if SETSID is defined, we can use it
-    * (added in glibc 2.26 circa 2017). */
-   posix_spawn_can_use_setsid = 1;
-@@ -532,6 +653,7 @@ static void uv__spawn_init_posix_spawn(void) {
- }
+@@ -546,12 +611,22 @@ static int uv__spawn_set_posix_spawn_attrs(
+   }
  
- 
-+#if !defined(__LeptOS__)  /* sockets and attributes: not on LeptOS */
- static int uv__spawn_set_posix_spawn_attrs(
-     posix_spawnattr_t* attrs,
-     const uv_process_options_t* options) {
-@@ -603,6 +725,7 @@ error:
-   (void) posix_spawnattr_destroy(attrs);
-   return err;
- }
+   if (options->flags & (UV_PROCESS_SETUID | UV_PROCESS_SETGID)) {
++#if defined(__LeptOS__)
++    /* The child acts for uid/gid: only root may ask (EPERM otherwise). */
++    err = posix_spawnattr_setuser_np(
++        attrs,
++        (options->flags & UV_PROCESS_SETUID) ? options->uid : getuid(),
++        (options->flags & UV_PROCESS_SETGID) ? options->gid : getgid());
++    if (err != 0)
++      goto error;
++#else
+     /* kauth_cred_issuser currently requires exactly uid == 0 for these
+      * posixspawn_attrs (set_groups_np, setuid_np, setgid_np), which deviates
+      * from the normal specification of setuid (which also uses euid), and they
+      * are also undocumented syscalls, so we do not use them. */
+     err = ENOSYS;
+     goto error;
 +#endif
+   }
  
- 
- static int uv__spawn_set_posix_spawn_file_actions(
-@@ -622,6 +745,7 @@ static int uv__spawn_set_posix_spawn_file_actions(
+   /* Set flags for spawn behavior
+@@ -622,6 +697,7 @@ static int uv__spawn_set_posix_spawn_file_actions(
    }
  
    /* Set the current working directory if requested */
@@ -1327,7 +1156,7 @@ index 5d8d6fa..78288e9 100644
    if (options->cwd != NULL) {
      if (posix_spawn_fncs.file_actions.addchdir == NULL) {
        err = ENOSYS;
-@@ -632,6 +756,7 @@ static int uv__spawn_set_posix_spawn_file_actions(
+@@ -632,6 +708,7 @@ static int uv__spawn_set_posix_spawn_file_actions(
      if (err != 0)
        goto error;
    }
@@ -1335,7 +1164,7 @@ index 5d8d6fa..78288e9 100644
  
    /* Do not return ENOSYS after this point, as we may mutate pipes. */
  
-@@ -679,6 +804,12 @@ static int uv__spawn_set_posix_spawn_file_actions(
+@@ -679,6 +756,12 @@ static int uv__spawn_set_posix_spawn_file_actions(
          continue;
        else {
          /* If ignored, redirect to (or from) /dev/null, */
@@ -1348,7 +1177,7 @@ index 5d8d6fa..78288e9 100644
          err = posix_spawn_file_actions_addopen(
            actions,
            fd,
-@@ -841,10 +972,68 @@ static int uv__spawn_resolve_and_spawn(const uv_process_options_t* options,
+@@ -841,10 +924,69 @@ static int uv__spawn_resolve_and_spawn(const uv_process_options_t* options,
  
    if (seen_eacces)
      return EACCES;
@@ -1372,24 +1201,25 @@ index 5d8d6fa..78288e9 100644
 +    int (*pipes)[2],
 +    pid_t* pid) {
 +  posix_spawn_file_actions_t actions;
++  posix_spawnattr_t attrs;
 +  char saved_cwd[PATH_MAX];
 +  int err;
 +
-+  /* A LeptOS process cannot change who it acts for: as for an unprivileged
-+   * Unix process, only its own ids may be asked for. A LeptOS child has no
-+   * session to leave, so UV_PROCESS_DETACHED needs nothing. */
-+  if ((options->flags & UV_PROCESS_SETUID) && options->uid != getuid())
-+    return UV_EPERM;
-+  if ((options->flags & UV_PROCESS_SETGID) && options->gid != getgid())
-+    return UV_EPERM;
++  /* Signals back to their defaults and unblocked in the child; a new
++   * session for UV_PROCESS_DETACHED; uid/gid (root only). */
++  err = uv__spawn_set_posix_spawn_attrs(&attrs, options);
++  if (err != 0)
++    return UV__ERR(err);
 +
 +  /* This may mutate pipes. */
 +  err = uv__spawn_set_posix_spawn_file_actions(&actions,
 +                                               options,
 +                                               stdio_count,
 +                                               pipes);
-+  if (err != 0)
++  if (err != 0) {
++    (void) posix_spawnattr_destroy(&attrs);
 +    return UV__ERR(err);
++  }
 +
 +  /* The lock keeps libuv's other threads from opening descriptors while
 +   * the child takes its own; and the working directory is the process's
@@ -1402,8 +1232,7 @@ index 5d8d6fa..78288e9 100644
 +  }
 +
 +  if (err == 0) {
-+    /* LeptOS's posix_spawn takes no attributes (ENOSYS for any). */
-+    err = uv__spawn_resolve_and_spawn(options, NULL, &actions, pid);
++    err = uv__spawn_resolve_and_spawn(options, &attrs, &actions, pid);
 +    if (options->cwd != NULL && chdir(saved_cwd))
 +      abort();  /* We would carry on in the child's directory. */
 +  }
@@ -1411,13 +1240,14 @@ index 5d8d6fa..78288e9 100644
 +  uv_rwlock_wrunlock(&loop->cloexec_lock);
 +
 +  (void) posix_spawn_file_actions_destroy(&actions);
++  (void) posix_spawnattr_destroy(&attrs);
 +  return UV__ERR(err);
 +}
 +#else
  static int uv__spawn_and_init_child_posix_spawn(
      uv_loop_t* loop,
      const uv_process_options_t* options,
-@@ -897,8 +1086,10 @@ error:
+@@ -897,8 +1039,10 @@ error:
     * already destroyed, only the happy path requires cleanup */
    return UV__ERR(err);
  }
@@ -1428,7 +1258,7 @@ index 5d8d6fa..78288e9 100644
  static int uv__spawn_and_init_child_fork(const uv_process_options_t* options,
                                           int stdio_count,
                                           int (*pipes)[2],
-@@ -939,6 +1130,7 @@ static int uv__spawn_and_init_child_fork(const uv_process_options_t* options,
+@@ -939,6 +1083,7 @@ static int uv__spawn_and_init_child_fork(const uv_process_options_t* options,
    /* Fork succeeded, in the parent process */
    return 0;
  }
@@ -1436,7 +1266,7 @@ index 5d8d6fa..78288e9 100644
  
  static int uv__spawn_and_init_child(
      uv_loop_t* loop,
-@@ -946,6 +1138,15 @@ static int uv__spawn_and_init_child(
+@@ -946,6 +1091,15 @@ static int uv__spawn_and_init_child(
      int stdio_count,
      int (*pipes)[2],
      pid_t* pid) {
@@ -1452,7 +1282,7 @@ index 5d8d6fa..78288e9 100644
    int signal_pipe[2] = { -1, -1 };
    int status;
    int err;
-@@ -1028,6 +1229,7 @@ static int uv__spawn_and_init_child(
+@@ -1028,6 +1182,7 @@ static int uv__spawn_and_init_child(
    uv__close_nocheckstdio(signal_pipe[0]);
  
    return err;
@@ -1460,7 +1290,7 @@ index 5d8d6fa..78288e9 100644
  }
  #endif /* ISN'T TARGET_OS_TV || TARGET_OS_WATCH */
  
-@@ -1084,12 +1286,12 @@ int uv_spawn(uv_loop_t* loop,
+@@ -1084,7 +1239,7 @@ int uv_spawn(uv_loop_t* loop,
    }
  
    for (i = 0; i < options->stdio_count; i++) {
@@ -1469,23 +1299,7 @@ index 5d8d6fa..78288e9 100644
      if (err)
        goto error;
    }
- 
--#ifdef UV_USE_SIGCHLD
-+#if defined(UV_USE_SIGCHLD) && !defined(__LeptOS__)  /* LeptOS: no SIGCHLD */
-   uv_signal_start(&loop->child_watcher, uv__chld, SIGCHLD);
- #endif
- 
-@@ -1124,6 +1326,9 @@ int uv_spawn(uv_loop_t* loop,
-     loop->nfds++;
- #endif
- 
-+#if defined(__LeptOS__)
-+    (void) uv__leptos_take_kill(pid);  /* a signal for an earlier owner */
-+#endif
-     process->pid = pid;
-     process->exit_cb = options->exit_cb;
-     uv__queue_insert_tail(&loop->process_handles, &process->queue);
-@@ -1131,7 +1336,7 @@ int uv_spawn(uv_loop_t* loop,
+@@ -1131,7 +1286,7 @@ int uv_spawn(uv_loop_t* loop,
    }
  
    for (i = 0; i < options->stdio_count; i++) {
@@ -1494,46 +1308,6 @@ index 5d8d6fa..78288e9 100644
      if (err == 0)
        continue;
  
-@@ -1176,6 +1381,30 @@ int uv_process_kill(uv_process_t* process, int signum) {
- 
- 
- int uv_kill(int pid, int signum) {
-+#if defined(__LeptOS__)
-+  long r;
-+
-+  /* A signal for oneself is raised here, as kill() would. Another process
-+   * can only be ended (SYS_KILL), whichever signal is asked for; signal 0
-+   * asks whether it is there. */
-+  if (signum < 0 || signum >= NSIG)
-+    return UV_EINVAL;
-+  if (pid == getpid())
-+    return signum == 0 ? 0 : (raise(signum) ? UV__ERR(errno) : 0);
-+  if (pid <= 0)
-+    return UV_ENOSYS;  /* no process groups */
-+
-+  if (signum == 0)
-+    r = uv__leptos_syscall(SYS_PARENT, pid, 0);
-+  else
-+    r = uv__leptos_syscall(SYS_KILL, pid, 0);
-+  if (r >= 0) {
-+    if (signum != 0)
-+      uv__leptos_note_kill(pid, signum);
-+    return 0;
-+  }
-+  return r == RAT_EPERM ? UV_EPERM : UV_ESRCH;
-+#endif
-   if (kill(pid, signum)) {
- #if defined(__MVS__)
-     /* EPERM is returned if the process is a zombie. */
-@@ -1196,7 +1425,7 @@ void uv__process_close(uv_process_t* handle) {
-    * user will be wise and cleanup later. */
-   uv__queue_remove(&handle->queue);
-   uv__handle_stop(handle);
--#ifdef UV_USE_SIGCHLD
-+#if defined(UV_USE_SIGCHLD) && !defined(__LeptOS__)
-   if (uv__queue_empty(&handle->loop->process_handles))
-     uv_signal_stop(&handle->loop->child_watcher);
- #endif
 diff --git a/src/unix/tcp.c b/src/unix/tcp.c
 index aa81c16..8ec4290 100644
 --- a/src/unix/tcp.c

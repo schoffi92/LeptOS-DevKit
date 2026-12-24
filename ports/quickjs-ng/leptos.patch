@@ -105,7 +105,7 @@ index 635ed27..efaf3f5 100644
  {
      int optind = 1;
 diff --git a/quickjs-libc.c b/quickjs-libc.c
-index 42d7f03..795d69f 100644
+index 42d7f03..f6e5594 100644
 --- a/quickjs-libc.c
 +++ b/quickjs-libc.c
 @@ -65,6 +65,9 @@
@@ -134,21 +134,23 @@ index 42d7f03..795d69f 100644
  
  /* exec(args[, options]) -> exitcode */
  static JSValue js_os_exec(JSContext *ctx, JSValueConst this_val,
-@@ -3748,6 +3753,52 @@ static JSValue js_os_exec(JSContext *ctx, JSValueConst this_val,
+@@ -3748,6 +3753,66 @@ static JSValue js_os_exec(JSContext *ctx, JSValueConst this_val,
  
      }
  
 +#if defined(__LeptOS__)
-+    /* LeptOS has no fork: start the program with posix_spawn. That can't
-+       change the child's user, group or groups, and LeptOS has no
++    /* LeptOS has no fork: start the program with posix_spawn. uid and gid
++       go to LeptOS's posix_spawnattr_setuser_np (root only); there are no
++       supplementary groups. LeptOS has no
 +       posix_spawn_file_actions_addchdir_np, so cwd is done by changing
 +       the parent's directory around the spawn. */
-+    if (uid != -1 || gid != -1 || ngroups != -1) {
-+        JS_ThrowTypeError(ctx, "exec: uid, gid and groups are not supported on LeptOS");
++    if (ngroups != -1) {
++        JS_ThrowTypeError(ctx, "exec: groups are not supported on LeptOS");
 +        goto exception;
 +    }
 +    {
 +        posix_spawn_file_actions_t fa;
++        posix_spawnattr_t attr, *attrp = NULL;
 +        char old_cwd[JS__PATH_MAX];
 +        const char *prog = file ? file : exec_argv[0];
 +        pid_t child;
@@ -169,10 +171,22 @@ index 42d7f03..795d69f 100644
 +            if (std_fds[i] != i)
 +                posix_spawn_file_actions_adddup2(&fa, std_fds[i], i);
 +        }
-+        if (use_path)
-+            err = posix_spawnp(&child, prog, &fa, NULL, (char **)exec_argv, envp);
-+        else
-+            err = posix_spawn(&child, prog, &fa, NULL, (char **)exec_argv, envp);
++        err = 0;
++        if (uid != -1 || gid != -1) {
++            posix_spawnattr_init(&attr);
++            attrp = &attr;
++            err = posix_spawnattr_setuser_np(&attr,
++                                             uid != -1 ? (uid_t)uid : getuid(),
++                                             gid != -1 ? (gid_t)gid : getgid());
++        }
++        if (err == 0) {
++            if (use_path)
++                err = posix_spawnp(&child, prog, &fa, attrp, (char **)exec_argv, envp);
++            else
++                err = posix_spawn(&child, prog, &fa, attrp, (char **)exec_argv, envp);
++        }
++        if (attrp)
++            posix_spawnattr_destroy(attrp);
 +        posix_spawn_file_actions_destroy(&fa);
 +        if (cwd && chdir(old_cwd) < 0) {
 +            /* the child is started; the parent stays in cwd */
@@ -187,7 +201,7 @@ index 42d7f03..795d69f 100644
  #if !defined(EMSCRIPTEN) && !defined(__wasi__)
      // should happen pre-fork because it calls dlsym()
      // and that's not an async-signal-safe function
-@@ -3802,6 +3853,7 @@ static JSValue js_os_exec(JSContext *ctx, JSValueConst this_val,
+@@ -3802,6 +3867,7 @@ static JSValue js_os_exec(JSContext *ctx, JSValueConst this_val,
              ret = execve(file, (char **)exec_argv, envp);
          _exit(127);
      }
@@ -195,7 +209,7 @@ index 42d7f03..795d69f 100644
      /* parent */
      if (block_flag) {
          for(;;) {
-@@ -4411,6 +4463,8 @@ void js_std_set_worker_new_context_func(JSContext *(*func)(JSRuntime *rt))
+@@ -4411,6 +4477,8 @@ void js_std_set_worker_new_context_func(JSContext *(*func)(JSRuntime *rt))
  #define OS_PLATFORM "wasi"
  #elif defined(__GNU__)
  #define OS_PLATFORM "hurd"

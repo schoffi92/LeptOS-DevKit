@@ -23,8 +23,10 @@
 # this file corrects what is different. sys.platform will be "linux".
 #
 # The other options:
-#   --disable-shared        LeptOS has no shared libraries of your own yet
-#                           (leptos-cc refuses -shared): one static binary.
+#   --disable-shared        one static binary, with every module in it: the
+#                           simplest pack. (leptos-cc -shared now makes
+#                           shared objects, so extension modules as .so in
+#                           the pack's lib/ would load too; not tried.)
 #   --disable-ipv6          only AF_INET works (<sys/socket.h>).
 #   --without-mimalloc      mimalloc wants madvise, which libc lacks.
 #   --without-system-*      use the copies of mpdecimal and expat in CPython.
@@ -81,15 +83,17 @@ ac_cv_have_lchflags=no
 # with OSError until it is patched to use posix_spawn.
 ac_cv_func_fork=no
 ac_cv_func_vfork=no
-# posixmodule.c's os.posix_spawn calls posix_spawnattr_setflags, _setpgroup,
-# _setsigmask and _setsigdefault, none of which libc has: the link would
-# fail. The subprocess patch calls posix_spawn from C itself.
-ac_cv_func_posix_spawn=no
-ac_cv_func_posix_spawnp=no
+# posix_spawn and posix_spawnp are found by linking: libc has them with the
+# attributes posixmodule.c's os.posix_spawn uses (setflags, setpgroup,
+# setsigmask, setsigdefault, POSIX_SPAWN_SETSID), so os.posix_spawn works
+# and the subprocess patch can call it.
 
 # configure finds every other function by linking, and the ones libc lacks
-# (*at calls, sigaltstack, alarm/setitimer, fchmod, setsid, dirfd, ...) come
-# out as "no" by themselves.
+# (*at calls, sigaltstack, fchmod, dirfd, getrlimit, ...) come out as "no"
+# by themselves. Signals are the kernel's: sigaction, sigprocmask,
+# sigwaitinfo, alarm/setitimer, kill of other processes, setsid/setpgid
+# and tcsetpgrp are there, so the signal module is complete but for
+# sigaltstack (faulthandler keeps to the main stack).
 
 # --- Modules that cannot be built (configure would wrongly try) --------------
 py_cv_module__ssl=n/a           # openssl/ is a client subset over Mbed TLS:

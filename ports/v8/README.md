@@ -45,9 +45,10 @@ builtins and the startup snapshot are most of it.
   V8's own threads get 2 MiB (LeptOS's default, 256 KiB, is less than V8's
   `--stack-size`). A program embedding V8 must define
   `extern "C" const size_t posix_stack_size = 8 * 1024 * 1024;` itself.
-- **No profiler samples, no crash dumps.** LeptOS's signals have no
-  `SA_SIGINFO` or `ucontext`: `--prof` and the CPU profiler record no
-  samples, and a crash prints no stack.
+- **No profiler samples, no crash dumps.** LeptOS's signals have
+  `SA_SIGINFO` now, but no `ucontext_t` (the handler's third argument is
+  LeptOS's own `struct rat_sigcontext`) and no `backtrace()`: `--prof`
+  and the CPU profiler record no samples, and a crash prints no stack.
 - **d8's `os.system`** needs `fork`, which LeptOS does not have.
 
 ## What the patch changes
