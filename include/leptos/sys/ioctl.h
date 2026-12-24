@@ -17,12 +17,4 @@
 #define TIOCNOTTY  0x5422       /* the session gives the terminal up */
 #define TIOCGSID   0x5429       /* pid_t *: the terminal's session */
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 int ioctl(int fd, unsigned long request, ...);
-
-#ifdef __cplusplus
-}
-#endif

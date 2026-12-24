@@ -79,6 +79,8 @@
  * PTY_NOTIFY do not apply to them (RAT_EINVAL): a pipe is not a terminal.
  */
 #define PTY_PIPE_ATOMIC 512         /* PIPE_BUF */
+#define PTY_MAX_CANON   255         /* a typed line (ptyd's LINE_MAX, less its newline) */
+#define PTY_MAX_INPUT   4096        /* bytes typed and not read yet (ptyd's RING) */
 
 #define PTY_DATA_MAX 1024           /* bytes per read or write call */
 
@@ -92,6 +94,9 @@
 #define PTY_ICRNL   0x0100          /* iflag */
 #define PTY_OPOST   0x0001          /* oflag */
 #define PTY_ONLCR   0x0004
+#define PTY_B38400  0x000F          /* cflag: the line speed (stored only) */
+#define PTY_CS8     0x0030          /*   8-bit characters */
+#define PTY_CREAD   0x0080          /*   receiver on */
 #define PTY_NOFLSH  0x0080
 #define PTY_TOSTOP  0x0100
 #define PTY_VINTR   0               /* cc */
@@ -124,11 +129,20 @@ enum pty_op {
     PTY_GETSID  = 14,   /* handle -> the session (RAT_ENOENT: none) */
     PTY_NOTTY   = 15,   /* handle (slave): the caller's session gives the
                            terminal up */
+    PTY_FIFO    = 16,   /* volume, inode (a named pipe, FS_TYPE_FIFO), flags
+                           PTY_FIFO_WRITE or not, PTY_NOWAIT -> handle: the
+                           read or write end of the FIFO's pipe. Its two
+                           ends meet here: a reader waits for a writer and
+                           the other way round. PTY_NOWAIT: a reader gets
+                           its end at once, a writer with no reader
+                           RAT_ENXIO. The pipe goes when the last end
+                           closes, and its bytes with it */
 };
 
 #define PTY_NOWAIT 1                /* pty_request.flags */
 #define PTY_FORCE  2                /* a background writer that ignores or
                                        blocks SIGTTOU: do it anyway */
+#define PTY_FIFO_WRITE 4            /* PTY_FIFO: the write end */
 
 /* = struct termios, plus the window size. */
 struct pty_attr {
@@ -144,6 +158,7 @@ struct pty_request {
     uint32_t flags;                 /* PTY_READ: PTY_NOWAIT */
     uint64_t pid;                   /* PTY_GRANT */
     struct pty_attr attr;           /* PTY_SETATTR */
+    uint64_t volume, inode;         /* PTY_FIFO: which named pipe */
 };
 
 struct pty_reply {

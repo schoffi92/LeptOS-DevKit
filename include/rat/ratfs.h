@@ -47,6 +47,11 @@
  *      version 8 image reads as version 9 unchanged (a clean volume with
  *      small files); the server writes 9 into it when it mounts it to
  *      write.
+ *  10  named pipes: a new inode type (RATFS_FIFO) with no data -- its bytes
+ *      go through the pty service. Nothing else changes: a version 9 image
+ *      reads as version 10, and the server writes 10 into it when it
+ *      mounts it to write (an older server then refuses it, rather than
+ *      mistake a FIFO for something else).
  *
  * Optional metadata journal (version-neutral): a filesystem may reserve a
  * journal region between the inode table and the data area, named by the
@@ -60,7 +65,7 @@
 #include <stdint.h>
 
 #define RATFS_MAGIC          "RATFS01"     /* 8 bytes with the 0 */
-#define RATFS_VERSION        9
+#define RATFS_VERSION        10
 #define RATFS_OLDEST_VERSION 8             /* v8 widened directory entries: reformat */
 #define RATFS_SECTOR_SIZE    512           /* the superblock fits in one sector */
 #define RATFS_MAX_BLOCK_SIZE 4096
@@ -149,6 +154,7 @@ enum ratfs_type {
     RATFS_FILE    = 1,
     RATFS_DIR     = 2,
     RATFS_SYMLINK = 3,          /* data is the target path (v6) */
+    RATFS_FIFO    = 4,          /* a named pipe: no data (v10) */
 };
 
 /* Mode bits (the same values as POSIX). Each class has r (4), w (2) and
@@ -157,6 +163,9 @@ enum ratfs_type {
 #define RATFS_MODE_STICKY  01000           /* directory: only an entry's owner
                                               (or the directory's, or root)
                                               may delete it, as in /tmp */
+#define RATFS_MODE_SETUID  04000           /* file: runs as its owner (exec,
+                                              root volume only) */
+#define RATFS_MODE_SETGID  02000           /* file: runs with its group */
 #define RATFS_MODE_DEFAULT 0755            /* what a v4 inode becomes */
 
 /* One file or directory. Its name is in the directory that holds it. */

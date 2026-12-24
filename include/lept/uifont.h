@@ -2,10 +2,6 @@
 
 #include "gfx.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 /*
  * Apply the user's chosen appearance font to a window, so an app or dialog
  * draws in the same font as the rest of the desktop. It reads the font path
@@ -18,7 +14,3 @@ extern "C" {
  * native programs and POSIX ones (through libgfx.so) can both use it.
  */
 int gfx_default_font(struct gfx_window *w, struct gfx_font *storage);
-
-#ifdef __cplusplus
-}
-#endif

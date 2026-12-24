@@ -69,27 +69,69 @@ struct winsize {
 #define PARODD  0x0200
 #define HUPCL   0x0400
 #define CLOCAL  0x0800
+#define IXANY   0x0800      /* c_iflag: flow control (stored, no effect) */
+#define IXOFF   0x1000
+#define ECHOK   0x0020      /* c_lflag: echo a newline after the kill char */
+
+/* Line speeds, in the low bits of c_cflag (Linux's values). A pty has no
+   line: the speed is stored and reported, and changes nothing. */
+#define CBAUD   0x000F
+#define B0      0           /* "hang up" */
+#define B50     1
+#define B75     2
+#define B110    3
+#define B134    4
+#define B150    5
+#define B200    6
+#define B300    7
+#define B600    8
+#define B1200   9
+#define B1800   10
+#define B2400   11
+#define B4800   12
+#define B9600   13
+#define B19200  14
+#define B38400  15
 
 /* c_cc indexes */
 #define VINTR   0
 #define VQUIT   1
 #define VERASE  2
+#define VKILL   3
 #define VEOF    4
 #define VTIME   5
 #define VMIN    6
+#define VSTART  8
+#define VSTOP   9
 #define VSUSP   10
+#define VEOL    11
 
 /* tcsetattr: when the change applies (all the same here: at once) */
 #define TCSANOW   0
 #define TCSADRAIN 1
 #define TCSAFLUSH 2
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+/* tcflush: which queue to empty */
+#define TCIFLUSH  0
+#define TCOFLUSH  1
+#define TCIOFLUSH 2
+
+/* tcflow: suspend or restart output or input */
+#define TCOOFF    0
+#define TCOON     1
+#define TCIOFF    2
+#define TCION     3
 
 int tcgetattr(int fd, struct termios *t);
 int tcsetattr(int fd, int when, const struct termios *t);
+speed_t cfgetispeed(const struct termios *t);
+speed_t cfgetospeed(const struct termios *t);
+int cfsetispeed(struct termios *t, speed_t speed);
+int cfsetospeed(struct termios *t, speed_t speed);
+int tcdrain(int fd);
+int tcflow(int fd, int action);
+int tcflush(int fd, int queue);
+int tcsendbreak(int fd, int duration);
 int tcgetwinsize(int fd, struct winsize *w);
 #include <sys/types.h>
 pid_t tcgetsid(int fd);
@@ -97,7 +139,3 @@ int tcsetwinsize(int fd, const struct winsize *w);
 
 /* Raw mode in one call: no lines, no echo, no output processing. */
 void cfmakeraw(struct termios *t);
-
-#ifdef __cplusplus
-}
-#endif

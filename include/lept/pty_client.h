@@ -10,15 +10,15 @@
 #include <stdint.h>
 #include <rat/pty.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 int64_t pty_create(uint32_t *master, uint32_t *slave);
 
 /* A pipe between processes (see PTY_PIPE): its read and write ends, read
    and written with pty_read/pty_write, granted and closed like the rest. */
 int64_t pty_pipe(uint32_t *read_end, uint32_t *write_end);
+/* An end of the named pipe (volume, inode): the write end or the read end.
+   Waits for the other side unless nowait (then a writer with no reader
+   gets RAT_ENXIO). */
+int64_t pty_fifo(uint64_t volume, uint64_t inode, int write, int nowait, uint32_t *end);
 
 /* At most PTY_DATA_MAX bytes per call. A slave read waits for input (one
    line in canonical mode); a master read never waits (RAT_EAGAIN). 0 is
@@ -49,7 +49,3 @@ int64_t pty_notify(uint32_t handle);
 /* The resize count (pty_reply.winch) in the pty service's last reply: after
    a read or getattr, how many times that pty's rows/cols have changed. */
 uint32_t pty_last_winch(void);
-
-#ifdef __cplusplus
-}
-#endif

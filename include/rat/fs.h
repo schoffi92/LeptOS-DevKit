@@ -110,6 +110,10 @@ enum fs_op {
                          writes out everything, marks the volume clean,
                          removes its mount, answers 0, gives up its claim on
                          the device and ends (disks unmount). */
+    FS_MKFIFO   = 24, /* path, mode -> stat fields: a named pipe (FIFO).
+                         Opening it opens nothing here: the client meets
+                         the other end at the pty service (rat/pty.h,
+                         PTY_FIFO). RatFS and ext2; others: RAT_EINVAL */
 };
 
 #define FS_TIME_NOW  0xFFFFFFFFFFFFFFFFull     /* FS_UTIMES: the current time */
@@ -123,8 +127,8 @@ enum fs_op {
 
 #define FS_KEEP 0xFFFFFFFFu         /* FS_CHOWN: leave this id as it is */
 
-enum fs_type { FS_TYPE_FILE = 1, FS_TYPE_DIR = 2, FS_TYPE_SYMLINK = 3 };
-    /* = RATFS_FILE, RATFS_DIR, RATFS_SYMLINK */
+enum fs_type { FS_TYPE_FILE = 1, FS_TYPE_DIR = 2, FS_TYPE_SYMLINK = 3, FS_TYPE_FIFO = 4 };
+    /* = RATFS_FILE, RATFS_DIR, RATFS_SYMLINK, RATFS_FIFO */
 
 struct fs_request {
     uint32_t op;

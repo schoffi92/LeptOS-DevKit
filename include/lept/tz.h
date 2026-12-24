@@ -3,10 +3,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 /*
  * Time zones (docs/settings.md, "Date and Time").
  *
@@ -80,7 +76,3 @@ struct intl_time;
    language and 12/24 hours too (the locale file): a program that chose
    its language itself passes 0. 0, or -1 if there is no clock. */
 int tz_clock_now(struct intl_time *it, int follow_locale);
-
-#ifdef __cplusplus
-}
-#endif

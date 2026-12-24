@@ -15,7 +15,7 @@ for a command that failed. Quote file names you put in a command line:
 | `gfx` | 1.9 | windows, drawing, mouse and keyboard, game pads, fonts, images, screenshots, system dialogs, notifications |
 | `zip` | 1.0 | reading zip archives (and `.epub` files) |
 | `sys` | 1.5 | directories, the home directory, the user's language and translations, the clipboard, the modules there are |
-| `audio` | 1.2 | playing sound; decoding sound files; a level meter and spectrum; internet radio |
+| `audio` | 1.3 | playing sound; decoding sound files; a level meter and spectrum; internet radio; an equalizer |
 | `mgf` | 1.0 | widgets (MGF, LeptOS's toolkit): buttons, fields, lists, trees, menus, dialogs, Qt Designer forms |
 | `game` | 1.0 | for games: achievements, stats, saves, time played (libgame) |
 | `app` | 1.0 | what every app needs: its name and files, data and settings folders, saved settings, translations, timers, an optional window loop |
@@ -93,7 +93,8 @@ What each version added:
   gfx 1.7: `gfx.screenshot` and `img:savepng`. gfx 1.8: game pads
   (`gfx.pads`, `gfx.pad`, `gfx.rumble`). gfx 1.9: `gfx.notify`.
 - audio 1.1: `audio.load` (sound files) and `audio.levels`. audio 1.2:
-  `audio.radio` and `audio.resolve` (internet radio).
+  `audio.radio` and `audio.resolve` (internet radio). audio 1.3:
+  `audio.eq` (a 10-band equalizer).
 - sys 1.1: `sys.lang`. sys 1.2: `sys.gettext`. sys 1.3: `sys.dir`. sys 1.4:
   `sys.clipboard`, `sys.setclipboard`.
 - term 1.1: `term.keys`: keys with Shift, Ctrl and Alt, the F-keys.
@@ -430,6 +431,36 @@ between its events, as it does from a file.
 A station sending AAC or Opus is refused ("format not supported"). A
 connection that drops after sound came is tried again up to three times.
 A radio cannot pause or seek: close it, and open it again to go on live.
+
+### Equalizer (1.3)
+
+`audio.eq(rate, channels)` makes a 10-band graphic equalizer for the
+16-bit sound `d:read` and `r:read` give and `s:write` takes. The bands
+are at 31, 62, 125, 250 and 500 Hz, 1, 2, 4, 8 and 16 kHz: the lowest a
+low shelf (everything below it), the highest a high shelf, the others
+peaks an octave wide. Each is a biquad filter (Robert Bristow-Johnson's
+"Audio EQ Cookbook"), worked in double precision; the results are held
+to 16 bits, so a boost too loud clips instead of wrapping round.
+
+| Function | Returns |
+|---|---|
+| `audio.eq(rate, channels)` | an equalizer, all at 0 dB. `rate` 8000..192000, `channels` 1 or 2 |
+| `e:set(gains, preamp)` | `gains`: up to 10 numbers in dB, low to high, each held to -12..12 (missing ones are 0); `preamp` in dB, -12..12, added to all of it. Takes effect from the next `process` |
+| `e:process(samples)` | the samples filtered, a string of the same length. With everything at 0 dB the same string, untouched (it costs nothing) |
+| `e:reset()` | forgets the past samples: after a seek or between tracks, so no click carries over |
+| `e:response(freqs)` | `{ dB, ... }`: what the settings do at each frequency in `freqs`, preamp included. For drawing the curve |
+| `e:bands()` | `{ 31, 62, ... 16000 }`, the bands' frequencies in Hz |
+
+A band at or above 45% of the rate cannot be heard there and is left out
+(16 kHz at 22050 Hz). Boosting adds loudness that may clip: a preamp of
+minus the largest boost keeps the loudest part as it was (the Jukebox's
+Auto).
+
+```lua
+local e = audio.eq(info.rate, info.channels)
+e:set({ 6, 4, 2, 0, 0, 0, 0, 2, 4, 6 }, -6)       -- more bass and treble
+s:write(e:process(d:read(s:space())))
+```
 
 ```lua
 local r = assert(audio.radio("https://example.org/stream.mp3"))

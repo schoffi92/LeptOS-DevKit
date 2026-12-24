@@ -71,7 +71,7 @@ The right-click menu:
   Update, and Network, Date and Time, Users and Disks as they come
   (`settings.md`).
 - **Lock** — the lock screen.
-- **Logout** — after asking. The login sound plays backwards.
+- **Logout** — after asking.
 - **Restart**, **Shutdown** — after asking.
 
 ## Sticks and discs

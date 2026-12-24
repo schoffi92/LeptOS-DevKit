@@ -255,7 +255,8 @@ into the kernel's milliseconds again after every wake-up.
 - **Sharing between processes.** `PTHREAD_PROCESS_SHARED` gives
   `ENOTSUP`, `sem_init` with `pshared` gives `ENOSYS`, and named semaphores
   (`sem_open`) give `ENOSYS`: futexes are per process.
-- **`fork`.** There is none, so `pthread_atfork` only says yes.
+- **`fork`** goes on with the calling thread only, as POSIX says; the
+  `pthread_atfork` handlers run around it (`posix.md`, "POSIX.1-1990").
 
 ### An example
 

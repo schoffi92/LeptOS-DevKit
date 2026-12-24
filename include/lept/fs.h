@@ -9,10 +9,6 @@
 #include <rat/fs.h>
 #include <rat/mount.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 /* Paths are absolute ("/bin/hello"; without the leading / they count from
    the root too). The working directory is the caller's business. */
 
@@ -25,6 +21,8 @@ struct fs_stat {
     uint64_t size;
     uint32_t nlink;             /* its names (hard links); 1 on RatFS */
     uint64_t atime, mtime, ctime;   /* seconds since 1970; 0 on RatFS */
+    uint64_t volume;            /* the filesystem it is on: its server's pid
+                                   (with inode: this file and no other) */
 };
 
 /* What fs_statfs says about the filesystem that holds a path. */
@@ -52,6 +50,7 @@ int64_t fs_stat(const char *path, struct fs_stat *st);
 int64_t fs_fstat(uint32_t handle, struct fs_stat *st);
 
 int64_t fs_mkdir(const char *path, uint32_t mode);   /* returns the inode number */
+int64_t fs_mkfifo(const char *path, uint32_t mode);  /* a named pipe -> its inode */
 int64_t fs_chmod(const char *path, uint32_t mode);
 int64_t fs_chown(const char *path, uint32_t uid, uint32_t gid);    /* FS_KEEP: unchanged */
 
@@ -118,7 +117,3 @@ int64_t fs_list(uint32_t handle, uint64_t start, char name[FS_NAME_MAX], struct 
 int64_t fs_mount(const char *at, const char *server);
 int64_t fs_umount(const char *at);
 int64_t fs_mount_list(struct mount_entry *out, int max);
-
-#ifdef __cplusplus
-}
-#endif

@@ -161,6 +161,65 @@ enum rat_syscall {
                                the time is up (~0: never; 0: only look),
                                RAT_EINTR if another signal's handler must
                                run */
+    SYS_FORK        = 54,   /* fork(): a copy of the caller, its memory
+                               shared copy-on-write, only the calling
+                               thread; suspended until resume(pid) ->
+                               the child's pid (in the child, once
+                               resumed: 0). RAT_EPERM for a driver */
+    SYS_EXEC        = 55,   /* exec(&rat_exec): the caller runs another
+                               program, as the same process. Returns only
+                               on failure (nothing changed then):
+                               RAT_EINVAL not a program, RAT_ENOSPC out of
+                               memory, RAT_EPERM for a driver. With a
+                               set-ID grant (SYS_SETID_GRANT) for the
+                               image, the new program runs with its IDs */
+    SYS_GETIDS      = 56,   /* getids(&rat_ids): the real, effective and
+                               saved user and group IDs -> 0 */
+    SYS_SETIDS      = 57,   /* setids(RAT_SET_*, id) -> 0: POSIX's setuid,
+                               setgid, seteuid, setegid (rules there);
+                               RAT_EPERM when not allowed */
+    SYS_SETID_GRANT = 58,   /* setid_grant(&rat_setid_grant): root only.
+                               Process pid's next exec, if its image lies
+                               in a read-only mapping of shared memory
+                               object `shm` (which the caller made), takes
+                               these effective (and saved) IDs: the
+                               set-user-ID helper's answer (sudod) -> 0 */
+};
+
+/* SYS_GETIDS: who a process is. The effective IDs are what every
+   permission check uses (services learn them, SYS_GETCRED returns them);
+   the real ones say who started it; the saved ones what a set-user-ID
+   program may return to. */
+struct rat_ids {
+    uint32_t ruid, euid, suid;
+    uint32_t rgid, egid, sgid;
+    uint32_t secure;        /* 1: this program was started set-ID (a
+                               grant applied at its exec or spawn): its
+                               environment is its caller's, so startup
+                               believes none of the POSIX layer's own
+                               variables in it (Linux's AT_SECURE) */
+    uint32_t reserved;
+};
+
+/* SYS_SETIDS operations. */
+#define RAT_SET_UID  1          /* setuid: root sets all three user IDs;
+                                   others set the effective one to their
+                                   real or saved one */
+#define RAT_SET_GID  2          /* setgid: the same for the group IDs (a
+                                   process whose effective user is root
+                                   sets all three) */
+#define RAT_SET_EUID 3          /* seteuid: only the effective user ID */
+#define RAT_SET_EGID 4          /* setegid: only the effective group ID */
+
+#define RAT_NO_ID 0xFFFFFFFFu   /* rat_setid_grant: this ID stays (never
+                                   a real ID: SYS_SETCRED/SETIDS refuse it) */
+
+struct rat_setid_grant {
+    uint64_t pid;
+    uint64_t shm;           /* the shared memory object holding the image */
+    uint32_t uid, gid;      /* the new effective IDs, or RAT_NO_ID */
+    uint64_t size;          /* the file's size: the image is the whole
+                               object's mapping from its start, this long */
 };
 
 /* SYS_PROCCTL operations. pid 0 is the caller. A process group is the
@@ -333,6 +392,10 @@ enum rat_error {
                            next); reply: the client gave up its call */
     RAT_EBACKGROUND = -29,  /* a background process group used its terminal:
                            the C library sends SIGTTIN / SIGTTOU (rat/pty.h) */
+    RAT_EDEADLK = -30,  /* waiting would never end: the other side waits
+                           for us (a record lock, rat/lock.h) */
+    RAT_ENXIO   = -31,  /* nobody at the other end (a FIFO opened to write
+                           without waiting, with no reader) */
 };
 
 /* Messages with this sender come from the kernel itself. No process can
@@ -464,6 +527,34 @@ struct rat_spawn {
    may ask (it could become anyone anyway); the child never runs, not even
    for a moment, as root. This is how init starts a user's programs. */
 #define RAT_SPAWN_AS 2
+
+/*
+ * exec: the calling process runs another program. The kernel builds the
+ * new address space completely first -- the program, its stack with the
+ * command line, the shared memory to keep -- and only then lets go of the
+ * old one: on any failure the caller goes on as it was. Then the other
+ * threads end, the shared memory not kept is unmapped, caught signals go
+ * back to their default actions (ignored ones stay ignored; the blocked
+ * set and pending signals stay), and the program starts in the calling
+ * thread. What stays: the pid, parent, children, group and session, the
+ * identity, the timers, the open handles in the services (they are the
+ * process's, not the program's).
+ */
+#define RAT_EXEC_KEEP 4
+
+struct rat_exec {
+    uint64_t image;         /* the ELF file's bytes, as for spawn */
+    uint64_t image_size;
+    uint64_t name;          /* 0-terminated, at most 15 characters */
+    uint64_t args;          /* the command line and environment, as for */
+    uint64_t args_size;     /* spawn (required here: argc at least 1) */
+    uint64_t argc;
+    uint64_t envc;
+    /* Shared memory mappings that stay where they are (0: none): the C
+       library keeps the open file descriptions it shares with other
+       processes this way. */
+    uint64_t keep[RAT_EXEC_KEEP];
+};
 
 #define RAT_ARGS_MAX  4096  /* bytes of argument and environment strings */
 #define RAT_ARGC_MAX  64
