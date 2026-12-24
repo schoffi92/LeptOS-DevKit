@@ -84,6 +84,10 @@ struct winsize {
 #define TCSADRAIN 1
 #define TCSAFLUSH 2
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 int tcgetattr(int fd, struct termios *t);
 int tcsetattr(int fd, int when, const struct termios *t);
 int tcgetwinsize(int fd, struct winsize *w);
@@ -93,3 +97,7 @@ int tcsetwinsize(int fd, const struct winsize *w);
 
 /* Raw mode in one call: no lines, no echo, no output processing. */
 void cfmakeraw(struct termios *t);
+
+#ifdef __cplusplus
+}
+#endif

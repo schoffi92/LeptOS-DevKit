@@ -51,7 +51,7 @@ CXXDEFS="-D_Static_assert=static_assert"
 # assembler file without a .note.GNU-stack section would ask for.
 LDFLAGS="-nostdlib -z max-page-size=0x1000 -z separate-code -z now -z relro -z noexecstack --hash-style=sysv \
  -Ttext-segment=0x400000 -dynamic-linker /lib/ld.so --gc-sections --eh-frame-hdr -u main"
-SYSLIBS="avdevice avfilter avformat avcodec swscale swresample avutil dav1d SDL2 GLU GL curl freetype png tcc ffi monocypher mgf game image webpdemux webpmux webp sharpyuv audiodec vorbisfile vorbisenc vorbis ogg tls jpeg z cjson lua gfx intl c"
+SYSLIBS="avdevice avfilter avformat avcodec swscale swresample avutil dav1d SDL2 GLU GL curl freetype png tcc ffi monocypher mgf game daemon image webpdemux webpmux webp sharpyuv audiodec vorbisfile vorbisenc vorbis ogg tls jpeg z cjson lua gfx intl c"
 
 usage() {
     echo "usage: leptos-c++ [clang options] [-c] [-o out] file.cpp... [-lname...]" >&2
@@ -92,14 +92,14 @@ while [ $# -gt 0 ]; do
         -Xlinker) [ $# -ge 2 ] || usage; ldflags="$ldflags $2"; shift ;;
         -rdynamic) ldflags="$ldflags --export-dynamic" ;;
         -pthread) ;;                    # threads are in libc.so
-        -shared) echo "leptos-c++: no shared libraries of your own yet: link the objects into the program" >&2; exit 2 ;;
+        -shared) echo "leptos-c++: no C++ shared objects: libc++ is built without -fPIC, so it cannot go into one. Link the objects into the program (or make the shared object in C, with leptos-cc -shared)" >&2; exit 2 ;;
         -lm|-lpthread|-ldl|-lrt) ;;     # all in libc.so
         -lc++|-lc++abi|-lunwind|-lstdc++|-lsupc++|-lgcc_s|-lgcc_eh|-latomic) ;;   # linked anyway
         -lSDL2main) ;;
         -stdlib=*|-rtlib=*|-unwindlib=*|-fuse-ld=*|-static-libstdc++|-static-libgcc) ;;
         # libc.so finds the program's main and posix_stack_size by name.
         -fvisibility=*|-fvisibility-inlines-hidden) ;;
-        -fPIC|-fpic|-fPIE|-fpie) ;;     # no shared libraries: no PIC (as leptos-cc)
+        -fPIC|-fpic|-fPIE|-fpie) ;;     # programs only: no PIC (as leptos-cc)
         -L*) libs="$libs $1" ;;
         -l*) objects="$objects $1" ;;
         *.c|*.cpp|*.cc|*.cxx|*.c++|*.C|*.cp|*.CPP|*.S|*.s|*.ii|*.i) # its object takes its place among the inputs (before the archives after it)
@@ -174,6 +174,20 @@ done
 
 lflags=
 for l in $SYSLIBS; do lflags="$lflags -l$l"; done
+
+# A library of the pack's own named (a .so file, or an -l that is not one
+# of LeptOS's): RUNPATH $ORIGIN/../lib, as leptos-cc gives (libraries.md).
+own=0
+for l in $objects; do
+    case $l in
+        *.so|*.so.*) own=1 ;;
+        -l*) case " $SYSLIBS c++ c++abi unwind " in *" ${l#-l} "*) ;; *) own=1 ;; esac ;;
+    esac
+done
+case " $ldflags " in *" -rpath "*|*" -rpath="*|*" -R "*) ;; *)
+    [ $own = 1 ] && ldflags="$ldflags -rpath \$ORIGIN/../lib" ;;
+esac
+
 # shellcheck disable=SC2086
 $LD $LDFLAGS $ldflags -o "$out" "$DK/lib/crt1.o" -L"$DK/lib" $libs $objects \
     "$CXXLIB/lib/libc++.a" "$CXXLIB/lib/libc++abi.a" "$CXXLIB/lib/libunwind.a" \

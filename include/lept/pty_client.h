@@ -10,6 +10,10 @@
 #include <stdint.h>
 #include <rat/pty.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 int64_t pty_create(uint32_t *master, uint32_t *slave);
 
 /* A pipe between processes (see PTY_PIPE): its read and write ends, read
@@ -45,3 +49,7 @@ int64_t pty_notify(uint32_t handle);
 /* The resize count (pty_reply.winch) in the pty service's last reply: after
    a read or getattr, how many times that pty's rows/cols have changed. */
 uint32_t pty_last_winch(void);
+
+#ifdef __cplusplus
+}
+#endif

@@ -1,0 +1,5 @@
+# Text stays LF on every checkout: the scripts and patches run in a Unix
+# shell (WSL, Linux), and a CR breaks their #! lines and patch hunks.
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.bat text eol=crlf

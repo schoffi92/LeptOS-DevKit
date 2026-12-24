@@ -39,6 +39,10 @@ once libc++ is in the devkit: `project(x CXX)` just works.
   it uses (a program with iostreams, threads, regex and filesystem is
   about 850 KB, before `strip`). No `-lstdc++` and no `-lc++` are needed;
   `leptos-c++` adds them.
+- **Programs only.** `leptos-cc -shared` makes shared objects (Lua C
+  modules, a pack's own libraries), but `leptos-c++ -shared` does not:
+  libc++ is built without `-fPIC`, so it cannot go into a shared object.
+  A C++ program can still use a pack's C libraries (`lib/libx.so`).
 - **The stack.** A program starts on 16 KiB unless it says otherwise
   (`docs/threads.md`). iostreams and `std::regex` want more: define
   `extern "C" const size_t posix_stack_size = 1024 * 1024;` in the program.
