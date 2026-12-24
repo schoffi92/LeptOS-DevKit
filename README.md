@@ -13,7 +13,7 @@ from. Apps are written in Lua or in C.
 | `lib/` | the shared libraries of `/lib` and the start code, to link against; `lib/pkgconfig`, their pkg-config files |
 | `cmake/` | `leptos.cmake`, a CMake toolchain file |
 | `lua/` | the Lua documentation, Markdown and HTML: the modules (`lua_api.md`) and writing a Lua app (`lua-apps.md`) |
-| `docs/` | the other documents, Markdown and HTML: getting started, the simulator, C apps, C++ (`cpp.md`), the libraries (with pkg-config and CMake), LeptOS compared with Linux and Windows, the C API, the pack manifest, pack keys, TinyCC on LeptOS, form dialogs, file types, threads, SDL 2, OpenGL, FFmpeg, screenshots, the desktop's keys, game pads, making and porting games, daemons, shared libraries (a pack's own, library packs) |
+| `docs/` | the other documents, Markdown and HTML: getting started, the simulator, C apps, C++ (`cpp.md`), the libraries (with pkg-config and CMake), LeptOS compared with Linux and Windows, the C API, the pack manifest, pack keys, TinyCC on LeptOS, form dialogs, file types, threads, SDL 2, OpenGL, FFmpeg, screenshots, the desktop's keys, game pads, making and porting games, daemons, shared libraries (a pack's own, library packs), POSIX on LeptOS compared with macOS, FreeBSD and Linux (`posix.md`) |
 | `templates/` | small apps to start from: `c-console`, `c-libapp` (a program with a shared library of its own), `c-window`, `c-mgf`, `c-opengl`, `c-game`, `c-daemon`, `lua-app` (a Lua app in parts, with tests), `lua-cmodule` (a Lua app with a C module), `lua-window`, `lua-mgf`, `lua-terminal`, `lua-game` |
 
 Start with `docs/getting-started.md` (or open `docs/getting-started.html`
