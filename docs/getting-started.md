@@ -25,10 +25,14 @@ The Lua modules are in `lua/lua_api.md`; the C libraries in
 |---|---|
 | `lua-window` | a Lua script with a window: a button, a count, keys |
 | `lua-terminal` | a Lua script in a Terminal window, reading every key |
+| `lua-app` | a Lua app in parts (`main.lua`, `src/`), on `require "app"`, with unit tests (`make test`) |
+| `lua-cmodule` | a Lua app with a module of its own written in C (`lib/lua/fast.so`) |
 | `c-window` | the same window app in C |
 | `lua-mgf` | a notepad in Lua on MGF, LeptOS's widgets: menus, an editor, file dialogs |
 | `c-mgf` | the same notepad in C (`docs/mgf.md`) |
 | `c-console` | a C program in a Terminal window |
+| `c-libapp` | a C program with a shared library of its own, in the pack's `lib/` (`libraries.md`) |
+| `c-daemon` | a daemon in C, run by the service manager (`docs/daemons.md`) |
 | `c-opengl` | a C program drawing with OpenGL 1.1 in an SDL 2 window |
 | `lua-game` | a game in Lua: catch the falling stars, with keys or a pad, achievements and a best score (`docs/porting-games.md`) |
 | `c-game` | the same game in C, on SDL 2 and libgame |

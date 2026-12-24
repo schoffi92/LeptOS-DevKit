@@ -5,6 +5,10 @@
 #   leptos-cc -o hello hello.c                 a program
 #   leptos-cc -O2 -Wall -o paint main.c draw.c -lgfx
 #   leptos-cc -c util.c                        an object file only
+#   leptos-cc -shared -o lib/lua/vec.so vec.c  a shared object: a Lua C
+#                                              module (dlopen'ed by Lua)
+#   leptos-cc -shared -o lib/libgreet.so greet.c   a library of the pack's own
+#   leptos-cc -o bin/hello main.c lib/libgreet.so  a program that needs it
 #
 # Arguments are gcc's: -c, -o, -O, -g, -W..., -D, -I, -std=..., .c/.o/.a
 # files, -l and -L, and what build systems add: -MD/-MT/-MF (dependency
@@ -19,6 +23,18 @@
 # LeptOS (it starts through /lib/ld.so),
 # not on this machine.
 #
+# -shared makes a shared object instead, compiled position-independent
+# (-fPIC; give it yourself to objects made with -c first), named by its
+# file (the soname: -o lib/libgreet.so records libgreet.so; -Wl,-soname,x
+# chooses another). It is a Lua C module (lua_api.md, "C modules"),
+# dlopen'ed by its path, or a library of the pack's own (libraries.md,
+# "A pack's own libraries"): a program that names one (lib/libgreet.so,
+# or -L lib -lgreet) records RUNPATH $ORIGIN/../lib, and a library that
+# names one $ORIGIN, unless -Wl,-rpath gives another. ld.so (/lib/ld.so)
+# then finds it in the pack's lib/: only in the program's own pack, so
+# a pack's program, bin/<name>, and its lib/ folder. The system's
+# libraries come from /lib.
+#
 # Environment: CC (default gcc), LD (default ld), LEPTOS_DEVKIT (default:
 # the folder this script is in, one up).
 set -e
@@ -27,7 +43,7 @@ DK=${LEPTOS_DEVKIT:-$(cd "$(dirname "$0")/.." && pwd)}
 CC=${CC:-gcc}
 # Build systems may set CC to this script (CMake does, while it tries the
 # compiler): the compiler under it is then gcc.
-case ${CC##*/} in leptos-cc*|leptos-clang*) CC=gcc ;; esac
+case ${CC##*/} in leptos-cc*) CC=gcc ;; esac
 LD=${LD:-ld}
 
 GCC_INC=$($CC -print-file-name=include)
@@ -41,7 +57,7 @@ CFLAGS="-std=gnu11 -m64 -fno-pic -fno-pie -fno-stack-protector -fno-asynchronous
  -isystem $DK/include/leptos -isystem $DK/include -isystem $GCC_INC -isystem $DK/include/SDL2"
 LDFLAGS="-nostdlib -z max-page-size=0x1000 -z separate-code -z now -z relro --hash-style=sysv \
  -Ttext-segment=0x400000 -dynamic-linker /lib/ld.so --gc-sections -u main"
-SYSLIBS="avdevice avfilter avformat avcodec swscale swresample avutil dav1d SDL2 GLU GL curl freetype png tcc ffi monocypher mgf game image webpdemux webpmux webp sharpyuv audiodec vorbisfile vorbisenc vorbis ogg tls jpeg z cjson lua gfx intl c"
+SYSLIBS="avdevice avfilter avformat avcodec swscale swresample avutil dav1d SDL2 GLU GL curl freetype png tcc ffi monocypher mgf game daemon image webpdemux webpmux webp sharpyuv audiodec vorbisfile vorbisenc vorbis ogg tls jpeg z cjson lua gfx intl c"
 
 usage() {
     echo "usage: leptos-cc [gcc options] [-c] [-o out] file.c... [-lname...]" >&2
@@ -49,13 +65,13 @@ usage() {
 }
 
 out=
+shared=0
 compile_only=0
 stop=-c
 cflags=
 ldflags=
 sources=
 objects=
-nsrc=0
 libs=
 tmp=
 
@@ -73,15 +89,11 @@ while [ $# -gt 0 ]; do
         -Xlinker) [ $# -ge 2 ] || usage; ldflags="$ldflags $2"; shift ;;
         -rdynamic) ldflags="$ldflags --export-dynamic" ;;
         -pthread) ;;                    # threads are in libc.so
-        -shared) echo "leptos-cc: no shared libraries of your own yet: link the objects into the program" >&2; exit 2 ;;
+        -shared) shared=1 ;;
         -lm|-lpthread|-ldl|-lrt) ;;     # all in libc.so: nothing to add
         -lSDL2main) ;;                  # SDL 2 needs no main of its own here
-        # libc.so finds the program's main and posix_stack_size by name, so
-        # they must not be hidden; and a program has nothing else to hide.
-        -fvisibility=*|-fvisibility-inlines-hidden) ;;
         -l*|-L*) libs="$libs $1" ;;
-        *.c) # its object takes its place among the inputs (before the archives after it)
-            nsrc=$((nsrc + 1)); sources="$sources $1"; objects="$objects @src$nsrc@" ;;
+        *.c) sources="$sources $1" ;;
         *.o|*.a|*.obj) objects="$objects $1" ;;
         *.so|*.so.*) libs="$libs $1" ;;
         -h|--help) usage ;;
@@ -110,6 +122,31 @@ if [ $compile_only = 1 ]; then
     exit 0
 fi
 
+[ $shared = 1 ] && cflags="-fPIC $cflags"   # after CFLAGS' -fno-pic: it wins
+
+# A library of one's own named (a .so file, -L, or an -l that is not one
+# of LeptOS's): the pack's lib/ goes in the RUNPATH, beside a program
+# (bin/../lib) or a library ($ORIGIN). A shared object is called by its
+# file's name.
+own=0
+for l in $libs; do
+    case $l in
+        -l*) case " $SYSLIBS " in *" ${l#-l} "*) ;; *) own=1 ;; esac ;;
+        *) own=1 ;;
+    esac
+done
+case " $ldflags " in *" -rpath "*|*" -rpath="*|*" -R "*) ;; *)
+    if [ $own = 1 ]; then
+        if [ $shared = 1 ]; then ldflags="$ldflags -rpath \$ORIGIN"
+        else ldflags="$ldflags -rpath \$ORIGIN/../lib"; fi
+    fi ;;
+esac
+if [ $shared = 1 ]; then
+    case " $ldflags " in *" -soname "*|*" -soname="*|*" -h "*) ;; *)
+        [ -n "$out" ] && ldflags="$ldflags -soname $(basename "$out")" ;;
+    esac
+fi
+
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 n=0
@@ -117,12 +154,18 @@ for s in $sources; do
     n=$((n + 1))
     o="$tmp/$n-$(basename "${s%.c}").o"
     $CC $CFLAGS $cflags -c "$s" -o "$o"
-    objects=$(echo "$objects" | sed "s|@src$n@|$o|")
+    objects="$objects $o"
 done
 [ -n "$out" ] || out=a.out
 
 lflags=
 for l in $SYSLIBS; do lflags="$lflags -l$l"; done
+if [ $shared = 1 ]; then
+    # shellcheck disable=SC2086
+    $LD -shared -nostdlib --hash-style=sysv -z max-page-size=0x1000 -z now -z relro --gc-sections \
+        $ldflags -o "$out" $objects -L"$DK/lib" $libs --as-needed $lflags --no-as-needed "$LIBGCC"
+    exit 0
+fi
 # shellcheck disable=SC2086
 $LD $LDFLAGS $ldflags -o "$out" "$DK/lib/crt1.o" $objects -L"$DK/lib" $libs \
     --as-needed $lflags --no-as-needed "$LIBGCC"

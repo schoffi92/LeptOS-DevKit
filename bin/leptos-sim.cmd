@@ -4,6 +4,9 @@ rem (docs/simulator.md): leptos-sim's Windows twin, for cmd and PowerShell.
 rem
 rem   leptos-sim [options] myapp.lapp     the pack, as `make lapp` makes it
 rem   leptos-sim [options] folder         an app's folder laid out as in its pack
+rem   leptos-sim [options] -- program [args]   a program on the simulated
+rem                                       LeptOS (lua --test /apps/myapp, with
+rem                                       --mount myapp.lapp)
 rem
 rem Options as leptos-sim's: --as UID, --lang CODE, --screen WxH, --scale N,
 rem --mount F, --driver PROGRAM, --test SCRIPT, --fresh. The simulated
@@ -25,6 +28,7 @@ set "APP="
 :next
 if "%~1"=="" goto run
 if /i "%~1"=="--fresh" (set "FRESH=1" & shift & goto next)
+if "%~1"=="--" goto program
 if /i "%~1"=="--test" goto test
 if /i "%~1"=="--mount" goto mount
 if /i "%~1"=="--as" goto pair
@@ -36,6 +40,19 @@ if /i "%~x1"==".lapp" goto lapp
 if exist "%~f1\manifest.json" goto folder
 echo leptos-sim: "%~1" is neither a .lapp nor an app's folder 1>&2
 exit /b 2
+
+:program
+shift
+if "%~1"=="" goto run
+set "ARGS=%ARGS% --"
+:program_arg
+if "%~1"=="" goto have_program
+set "ARGS=%ARGS% "%~1""
+shift
+goto program_arg
+:have_program
+set "APP=1"
+goto run
 
 :lapp
 if exist "%~f1" goto lapp_ok
@@ -87,7 +104,7 @@ goto next
 
 :run
 if defined APP goto have_app
-echo usage: leptos-sim [options] myapp.lapp ^| folder 1>&2
+echo usage: leptos-sim [options] myapp.lapp ^| folder ^| -- program [args] 1>&2
 exit /b 2
 :have_app
 rem The disk: the devkit's root, copied on the first run, and again when

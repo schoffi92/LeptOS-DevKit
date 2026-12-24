@@ -41,6 +41,10 @@
 #define SUDO_RUN    1               /* run args[] (see flags) */
 #define SUDO_RESUME 2               /* resume a SUDO_ON_PTY child (pid) */
 #define SUDO_PASSWD 3               /* change the caller's own password (args) */
+#define SUDO_CHECK  4               /* is pid a SUDO_ON_PTY child waiting for
+                                       client to resume it? (ptyd asks, before
+                                       it lets client grant its pty to pid,
+                                       which is not client's own child) */
 
 #define SUDO_ON_PTY 1               /* flags: run on the caller's pty */
 
@@ -50,7 +54,8 @@ struct sudo_request {
     uint32_t flags;                 /* SUDO_RUN: SUDO_ON_PTY or 0 */
     uint32_t pty;                   /* SUDO_ON_PTY: the caller's pty slave
                                        handle, for the program's stdin/out */
-    uint64_t pid;                   /* SUDO_RESUME: the suspended child */
+    uint64_t pid;                   /* SUDO_RESUME, SUDO_CHECK: the suspended child */
+    uint64_t client;                /* SUDO_CHECK: the process that would resume it */
     char args[SUDO_ARGS_MAX];       /* argc 0-terminated strings, in a row;
                                        args[0] is the program's absolute path */
 };

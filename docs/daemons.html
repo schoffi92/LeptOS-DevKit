@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Daemons and the service manager</title>
+<style>
+body { font: 16px/1.5 system-ui, sans-serif; max-width: 52em; margin: 2em auto; padding: 0 1em;
+       color: #1d2330; background: #fbfbf8; }
+h1, h2, h3 { line-height: 1.2; margin-top: 1.6em; }
+h1 { border-bottom: 2px solid #d8a43a; padding-bottom: .2em; }
+code { font: 14px/1.4 ui-monospace, monospace; background: #eef0f3; padding: 0 .25em; border-radius: 3px; }
+pre { background: #1e2430; color: #e8eaee; padding: .8em 1em; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; color: inherit; padding: 0; }
+table { border-collapse: collapse; margin: 1em 0; }
+th, td { border: 1px solid #cfd4dc; padding: .3em .6em; text-align: left; vertical-align: top; }
+th { background: #eef0f3; }
+blockquote { border-left: 4px solid #cfd4dc; margin-left: 0; padding-left: 1em; color: #4a5160; }
+a { color: #2a5d9b; }
+nav { font-size: 14px; color: #6a7180; }
+</style>
+</head>
+<body>
+<nav><a href="../README.html">LeptOS devkit</a></nav>
+<h1 id="daemons-and-the-service-manager">Daemons and the service manager</h1>
+<p>A daemon is a program that runs in the background with no window: a server, a watcher, something done on a timer. On LeptOS the service manager, <code>svcd</code>, starts the system's daemons at boot, keeps them running, and stops, pauses and resumes them when asked. A daemon can be written in C (with <code>libdaemon</code>) or in Lua (with <code>require &quot;daemon&quot;</code>), and ships as a <code>.lapp</code> pack of type <code>native-daemon</code> or <code>lua-daemon</code>.</p>
+<pre><code>service                         what is there, and its state
+sudo pkg install /ticker.lapp   install a daemon pack: it starts
+sudo service pause ticker       on_pause, then frozen
+sudo service resume ticker      on_resume, and it goes on
+service log ticker              what it wrote (root: sudo)</code></pre>
+<p>Settings &gt; Services does the same with buttons (<code>settings.md</code>).</p>
+<h2 id="services">Services</h2>
+<p>Each file <code>/etc/services.d/&lt;name&gt;.conf</code> is one service, named after the file:</p>
+<pre><code># /etc/services.d/hello.conf
+app = hello                 # a daemon pack ... or
+exec = /sbin/foo -v         # ... a program, with its arguments
+args = --quiet              # more arguments (after the manifest&#x27;s)
+user = jack                 # who it runs as (root if not given)
+enable = yes                # start it at boot (yes, or no: by hand)
+restart = on-failure        # no, on-failure (the default), always
+after = netd-up other       # start these services first
+stop_timeout = 5            # seconds between SIGTERM and SIGKILL</code></pre>
+<table><thead><tr><th>Key</th><th>What it is</th></tr></thead><tbody><tr><td><code>app</code></td><td>An installed pack of type <code>native-daemon</code> or <code>lua-daemon</code>: svcd asks regd where it is mounted and runs its <code>entry</code> (below).</td></tr><tr><td><code>exec</code></td><td>Instead of <code>app</code>: a program by its full path, with arguments.</td></tr><tr><td><code>args</code></td><td>More arguments, after the manifest's (or <code>exec</code>'s).</td></tr><tr><td><code>user</code></td><td>The account it runs as, from <code>/etc/passwd</code>; <code>root</code> if left out. Its <code>HOME</code> and <code>USER</code> are that account's.</td></tr><tr><td><code>enable</code></td><td><code>yes</code>: started at boot (and when the file appears). <code>no</code>: only by <code>service start</code>.</td></tr><tr><td><code>restart</code></td><td>When it ends by itself: <code>no</code> (leave it), <code>on-failure</code> (start it again if it ended with a non-zero status or a signal) or <code>always</code>.</td></tr><tr><td><code>after</code></td><td>Services started before this one, by name, separated by spaces.</td></tr><tr><td><code>stop_timeout</code></td><td>Seconds from SIGTERM to SIGKILL when it is stopped (5).</td></tr></tbody></table>
+<p>Like init's launch list, a file is believed only if root alone can change it (and the directory), and so is the program it names. Writing one needs root, and so does <code>service reload</code>, which reads the directory again: a new file starts (if enabled), a removed one stops and goes, a changed one takes effect at its next start.</p>
+<p><code>pkg install</code> writes the file for a daemon pack (see "Packs" below), so by hand is only needed for a program that is not a pack.</p>
+<h2 id="states">States</h2>
+<table><thead><tr><th>State</th><th>Meaning</th></tr></thead><tbody><tr><td>stopped</td><td>Not running, and nothing to do.</td></tr><tr><td>starting</td><td>Waiting for its <code>after</code> services, or for its restart delay.</td></tr><tr><td>running</td><td>Running (the pid is shown).</td></tr><tr><td>stopping</td><td>SIGTERM sent; SIGKILL after <code>stop_timeout</code>.</td></tr><tr><td>paused</td><td>Stopped by SIGTSTP (frozen) until resumed.</td></tr><tr><td>failed</td><td>It could not start (no such pack, a refused program, no log), it ended with an error and <code>restart = no</code>, or it ended five times within a minute. <code>service status NAME</code> says why.</td></tr></tbody></table>
+<p>A daemon that ends by itself is started again as <code>restart</code> says, after 1, 2, 4 ... up to 32 seconds; five ends within a minute and it is failed until started again by hand.</p>
+<h2 id="what-a-daemon-gets">What a daemon gets</h2>
+<ul><li>Its own process group (and so its own signals: stopping and pausing reach every process it started).</li><li>Standard input <code>/dev/null</code>; standard output and error appended to <code>/var/log/services/&lt;name&gt;.log</code> (mode 0640, root's), which also gets a line from svcd at each start, pause, resume and end. A log over 512 KiB is kept as <code>.log.1</code> at the next start.</li><li>An environment of <code>PATH=/bin:/sbin</code>, <code>HOME</code>, <code>USER</code>, <code>LEPT_SERVICE</code> (the service's name) and, for a pack, <code>LEPT_APP</code> and <code>LEPT_APP_DIR</code> (the pack's name and mount point).</li><li>Signals from svcd: SIGTERM to stop, SIGTSTP to pause, SIGCONT to resume, SIGKILL after <code>stop_timeout</code> if it has not ended.</li></ul>
+<p>A plain program (no libdaemon) works too: SIGTERM ends it, SIGTSTP stops it at once, SIGCONT continues it.</p>
+<h2 id="the-service-command">The service command</h2>
+<pre><code>service [list]                 every service: state, pid, at boot, restarts
+service status NAME            one, in full (why it failed, too)
+service start NAME             start it (root)
+service stop NAME              stop it, and wait until it has ended (root)
+service restart NAME           stop, then start (root)
+service pause NAME             SIGTSTP: on_pause, then frozen (root)
+service resume NAME            SIGCONT: it goes on, on_resume (root)
+service enable NAME            start it at boot: &quot;enable = yes&quot; in its file (root)
+service disable NAME           not at boot: &quot;enable = no&quot; (root)
+service reload                 read /etc/services.d again (root)
+service log NAME [-n LINES]    the end of its log (20 lines; root)</code></pre>
+<p>Anyone may list; changes and logs are root's (<code>sudo service ...</code>). The exit status is 0, 1 (refused or failed) or 2 (wrong use). A change that worked ends with the line <code>service: done</code>, which Settings looks for.</p>
+<h2 id="pausing">Pausing</h2>
+<p>Pausing is "a callback, then frozen": svcd sends SIGTSTP, a libdaemon daemon runs its <code>on_pause</code> and then stops itself (SIGSTOP), and svcd sees it stopped (<code>waitpid</code> with <code>WUNTRACED</code>) and calls it paused. A frozen process uses no CPU and its timers do not run. Resuming sends SIGCONT; the daemon goes on and runs <code>on_resume</code>.</p>
+<p>A pause that arrives before the daemon's loop has started (while its <code>on_start</code>, or a Lua script's top level, is still running) only freezes it: the callbacks are for a daemon that is up. Tests that pause a daemon wait for a line that <code>on_start</code> logs first.</p>
+<h2 id="a-daemon-in-c-libdaemon">A daemon in C: libdaemon</h2>
+<p><code>/lib/libdaemon.so</code> (<code>&lt;ldaemon.h&gt;</code>) is a daemon's main loop. It turns svcd's signals into calls of the daemon's functions, always from the loop, never from a signal handler, so they may do anything:</p>
+<pre><code>#include &lt;ldaemon.h&gt;
+
+static void beat(void *ud) { ldaemon_log(&quot;still here&quot;); }
+
+static int start(void *ud)
+{
+    ldaemon_every(60000, beat, ud);
+    return 0;                       /* non-zero: the daemon ends with it */
+}
+
+int main(void)
+{
+    struct ldaemon_events ev = { .on_start = start };
+    return ldaemon_run(&amp;ev, NULL);
+}</code></pre>
+<table><thead><tr><th>Function</th><th>What it does</th></tr></thead><tbody><tr><td><code>ldaemon_run(ev, ud)</code></td><td>The loop: <code>on_start</code> first, then events, timers and watched descriptors until a stop. Returns the exit status: <code>on_start</code>'s if it failed, else <code>ldaemon_quit</code>'s (0 after a stop).</td></tr><tr><td><code>ev-&gt;on_start</code>, <code>on_stop</code>, <code>on_pause</code>, <code>on_resume</code></td><td>The four events; any may be NULL. <code>on_stop</code> runs on SIGTERM (or SIGINT), then <code>ldaemon_run</code> returns.</td></tr><tr><td><code>ldaemon_every(ms, fn, ud)</code>, <code>ldaemon_after(ms, fn, ud)</code></td><td>A repeating or one-shot timer; its id (&gt; 0), or -1 (at most 32).</td></tr><tr><td><code>ldaemon_cancel(id)</code></td><td>Stop a timer.</td></tr><tr><td><code>ldaemon_watch(fd, events, fn, ud)</code>, <code>ldaemon_unwatch(fd)</code></td><td>Call <code>fn(fd, revents, ud)</code> when a socket, pipe or terminal is ready (<code>POLLIN</code>, <code>POLLOUT</code>); at most 16.</td></tr><tr><td><code>ldaemon_quit(status)</code></td><td>End the loop after the current call (<code>on_stop</code> is not called).</td></tr><tr><td><code>ldaemon_log(fmt, ...)</code></td><td>A line in the log: <code>2026-12-22 18:01:02 &lt;text&gt;</code> (UTC).</td></tr><tr><td><code>ldaemon_name()</code></td><td>The service's name (<code>LEPT_SERVICE</code>), or <code>&quot;&quot;</code> when run by hand.</td></tr></tbody></table>
+<p><code>ldaemon_run</code> blocks SIGTERM, SIGINT, SIGTSTP and SIGCONT and takes them with <code>sigtimedwait</code>. A program the daemon starts inherits that blocked set: give it <code>POSIX_SPAWN_SETSIGMASK</code> with an empty set, or it cannot be stopped by these signals.</p>
+<p>Run by hand, a libdaemon program works the same: Ctrl+C stops it, Ctrl+Z pauses it, <code>fg</code> resumes it. The example is <code>ticker</code> (<code>src/user/apps/ticker/ticker.c</code>, the <code>/ticker.lapp</code> pack); the devkit's template is <code>c-daemon</code> (<code>lapp-new c-daemon mydaemon</code>); <code>leptos-cc</code> links libdaemon itself.</p>
+<h2 id="a-daemon-in-lua-require-daemon">A daemon in Lua: require "daemon"</h2>
+<pre><code>local daemon = require &quot;daemon&quot;
+
+local function tick() daemon.log(&quot;tick&quot;) end
+
+function daemon.on_start()  daemon.every(10000, tick) end
+function daemon.on_pause()  daemon.log(&quot;pausing&quot;)     end
+function daemon.on_resume() daemon.log(&quot;resumed&quot;)     end
+function daemon.on_stop()   daemon.log(&quot;bye&quot;)         end</code></pre>
+<p>The script only defines what it wants. svcd runs a <code>lua-daemon</code> pack's script as <code>/bin/lua --daemon &lt;pack&gt; &lt;script&gt; &lt;args&gt;</code>: Lua checks the manifest's <code>lua</code> needs (without asking: a problem is logged and it does not start), runs the script, then starts the loop when the script has ended.</p>
+<table><thead><tr><th>Name</th><th>What it is</th></tr></thead><tbody><tr><td><code>daemon.on_start</code>, <code>on_stop</code>, <code>on_pause</code>, <code>on_resume</code></td><td>The events; any left out means "nothing to do". <code>on_start</code> returning <code>false</code> or raising an error ends the daemon with status 1 (and so <code>failed</code> with <code>restart = no</code>).</td></tr><tr><td><code>daemon.every(ms, fn)</code>, <code>daemon.after(ms, fn)</code></td><td>A repeating or one-shot timer; returns its id.</td></tr><tr><td><code>daemon.cancel(id)</code></td><td>Stop a timer.</td></tr><tr><td><code>daemon.log(...)</code></td><td>A time-stamped line in the log: the values with <code>tostring</code>, between spaces.</td></tr><tr><td><code>daemon.name()</code></td><td>The service's name (<code>&quot;&quot;</code> by hand).</td></tr><tr><td><code>daemon.quit([status])</code></td><td>End the loop (<code>on_stop</code> is not called).</td></tr><tr><td><code>daemon.run()</code></td><td>The loop, for a script run by hand (<code>lua myd.lua</code>); once.</td></tr></tbody></table>
+<p>The callbacks run one at a time from libdaemon's loop. An error in one (other than <code>on_start</code>) is logged, <code>on_pause failed: script.lua:12: ...</code>, and the daemon goes on. A field that is not a function is logged too.</p>
+<p>The module's version is 1.0: a pack asks for it as <code>&quot;modules&quot;: { &quot;daemon&quot;: &quot;1.0&quot; }</code>. It is not in the simulator, which has no service manager. The example is <code>lticker</code> (<code>src/packs/lticker/lticker.lua</code>, the <code>/lticker.lapp</code> pack).</p>
+<h2 id="packs">Packs</h2>
+<p>A daemon ships as a pack like an app (<a href="manifest.html"><code>manifest.md</code></a>), of type <code>native-daemon</code> (a program, <code>entry.exec</code>) or <code>lua-daemon</code> (a script for the system's Lua, <code>entry.script</code>, and a <code>lua</code> block), with a <code>service</code> object for its file in <code>/etc/services.d</code>:</p>
+<pre><code>&quot;type&quot;: &quot;native-daemon&quot;,
+&quot;entry&quot;: { &quot;exec&quot;: &quot;bin/ticker&quot;, &quot;args&quot;: [&quot;--every&quot;, &quot;5&quot;] },
+&quot;service&quot;: { &quot;user&quot;: &quot;guest&quot;, &quot;enable&quot;: true, &quot;restart&quot;: &quot;on-failure&quot; },</code></pre>
+<table><thead><tr><th><code>service</code> key</th><th>Default</th><th>Written as</th></tr></thead><tbody><tr><td><code>user</code></td><td><code>&quot;root&quot;</code></td><td><code>user = </code></td></tr><tr><td><code>enable</code></td><td><code>true</code></td><td><code>enable = yes</code> or <code>no</code></td></tr><tr><td><code>restart</code></td><td><code>&quot;on-failure&quot;</code></td><td><code>restart = </code> (<code>no</code>, <code>on-failure</code>, <code>always</code>)</td></tr><tr><td><code>after</code></td><td>none</td><td><code>after = </code> (names separated by spaces)</td></tr></tbody></table>
+<p><code>pkg install</code> installs the pack, writes <code>/etc/services.d/&lt;name&gt;.conf</code> (beginning <code># written by pkg install</code>), and asks svcd to reload: an enabled daemon starts at once. A file already there is kept (a reinstall does not overwrite your edits; <code>service restart</code> runs the new version). <code>pkg remove</code> deletes pkg's file, waits for svcd to stop the daemon, then removes the pack; a file you wrote yourself is kept and the service only stopped.</p>
+<p><code>applaunch</code> refuses daemon packs (they are not started from a desktop), and <code>mkpack</code> checks them: a <code>native-daemon</code> must have its <code>entry.exec</code> in the pack, a <code>lua-daemon</code> its script and <code>lua</code> block, and not bundle <code>bin/lua</code>.</p>
+<h2 id="limits">Limits</h2>
+<ul><li>System daemons only: a service runs as the account in its file, chosen by root. Daemons of a user's own (started at login, stopped at logout) are not done.</li><li>At most 48 services; names up to 31 characters.</li><li><code>after</code> orders the starts; it does not wait until a service is ready, only until it is running.</li><li>No socket activation, no watchdog, no dependencies between stops.</li></ul>
+<h2 id="tests">Tests</h2>
+<p><code>svctest</code> (the <code>tests</code> pack, at boot) checks a start as a user, stop, each restart policy, SIGKILL after the timeout, enable and disable, the log, pause and resume of a plain program and of a libdaemon one, <code>pkg install</code> and <code>pkg remove</code> of the ticker pack, and the Lua daemons: <code>lticker</code>'s lifecycle, an <code>on_start</code> returning false (failed, logged), and an <code>on_pause</code> error that the daemon survives. <code>posixtest</code> checks sudo on a terminal, which Settings &gt; Services relies on.</p>
+</body>
+</html>

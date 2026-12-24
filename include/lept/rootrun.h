@@ -2,10 +2,6 @@
 
 #include <stddef.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 /*
  * root_run: a POSIX GUI program runs a command as root and reads what it
  * says (the settings panels: docs/settings.md, "How a panel is made").
@@ -31,7 +27,3 @@ int root_run(char *const argv[], char *out, size_t cap);
    `out`. A secret goes this way rather than in argv: sudo's prompt and
    log, and ps, show the arguments. */
 int root_run_input(char *const argv[], const char *input, char *out, size_t cap);
-
-#ifdef __cplusplus
-}
-#endif

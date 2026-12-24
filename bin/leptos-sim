@@ -5,6 +5,11 @@
 #   leptos-sim [options] myapp.lapp     the pack, as `make lapp` makes it
 #   leptos-sim [options] folder         an app's folder laid out as in its
 #                                       pack (manifest.json, share/...)
+#   leptos-sim [options] -- program [args...]
+#                                       a program on the simulated LeptOS,
+#                                       such as lua --test /apps/myapp with
+#                                       --mount myapp.lapp (make test); its
+#                                       exit status is leptos-sim's
 #
 # Options (the simulator's own, passed on):
 #   --as UID          the user (default 1000, jack)
@@ -66,6 +71,13 @@ while [ $# -gt 0 ]; do
         --mount)
             [ $# -ge 2 ] && [ -e "$2" ] || { echo "leptos-sim: --mount needs a pack or folder" >&2; exit 2; }
             add --mount; add "$(winpath "$(abs "$2")")"; shift ;;
+        --)
+            shift
+            [ $# -ge 1 ] || { echo "leptos-sim: -- needs a program" >&2; exit 2; }
+            add --
+            for p in "$@"; do add "$p"; done
+            set_app=1
+            break ;;
         -h|--help) sed -n '2,/^set -e/p' "$0" | sed -e '/^set -e/d' -e 's/^# \{0,1\}//'; exit 0 ;;
         *.lapp)
             [ -f "$1" ] || { echo "leptos-sim: no such pack: $1" >&2; exit 1; }
@@ -76,7 +88,7 @@ while [ $# -gt 0 ]; do
     esac
     shift
 done
-[ $set_app = 1 ] || { echo "usage: leptos-sim [options] myapp.lapp | folder (leptos-sim --help)" >&2; exit 2; }
+[ $set_app = 1 ] || { echo "usage: leptos-sim [options] myapp.lapp | folder | -- program [args] (leptos-sim --help)" >&2; exit 2; }
 
 # The disk: the devkit's root, copied on the first run, and again when the
 # devkit changes (or --fresh).

@@ -9,15 +9,7 @@
 #include_next <sys/stat.h>
 
 #if !defined(__SPU__) && !defined(__rtems__) && !defined(__CYGWIN__)
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 int lstat(const char *__restrict __path, struct stat *__restrict __buf);
-
-#ifdef __cplusplus
-}
-#endif
 #endif
 
 /* Special tv_nsec values for futimens and utimensat: newlib defines them

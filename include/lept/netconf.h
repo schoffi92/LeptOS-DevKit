@@ -21,10 +21,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 #define NETCONF_PATH "/etc/network"
 
 #define NETCONF_DHCP   0
@@ -60,8 +56,4 @@ void netconf_ip_text(uint32_t ip, char *out);
    -1 if cap is too small. */
 int netconf_format(const struct netconf *c, char *out, size_t cap);
 
-
-#ifdef __cplusplus
-}
-#endif
 #endif

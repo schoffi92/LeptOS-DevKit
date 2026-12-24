@@ -11,13 +11,10 @@
 #define TIOCSWINSZ 0x5414       /* const struct winsize *: set it */
 #define FIONREAD   0x541B       /* int *: bytes readable without waiting */
 #define FIONBIO    0x5421       /* const int *: non-blocking on (1) or off (0) */
-
-#ifdef __cplusplus
-extern "C" {
-#endif
+#define TIOCSCTTY  0x540E       /* a session leader takes the terminal */
+#define TIOCGPGRP  0x540F       /* pid_t *: the foreground process group */
+#define TIOCSPGRP  0x5410       /* const pid_t *: tcsetpgrp */
+#define TIOCNOTTY  0x5422       /* the session gives the terminal up */
+#define TIOCGSID   0x5429       /* pid_t *: the terminal's session */
 
 int ioctl(int fd, unsigned long request, ...);
-
-#ifdef __cplusplus
-}
-#endif

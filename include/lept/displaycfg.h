@@ -20,10 +20,6 @@
  */
 #include <stdint.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 struct display_settings {
     int width, height;              /* 0 x 0: none set */
     int lock_after;                 /* minutes, 0 = never (0..DISPLAY_LOCK_MAX) */
@@ -42,7 +38,3 @@ int display_settings_save(const char *path, const struct display_settings *s);
    sets none), or a negative RAT_E* (RAT_EPERM: not the session's user;
    RAT_EINVAL: a mode the display cannot show). */
 int display_settings_apply(const struct display_settings *s);
-
-#ifdef __cplusplus
-}
-#endif

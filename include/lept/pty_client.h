@@ -10,10 +10,6 @@
 #include <stdint.h>
 #include <rat/pty.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 int64_t pty_create(uint32_t *master, uint32_t *slave);
 
 /* A pipe between processes (see PTY_PIPE): its read and write ends, read
@@ -33,6 +29,13 @@ int64_t pty_write(uint32_t handle, const void *buf, size_t len);
 
 int64_t pty_getattr(uint32_t handle, struct pty_attr *attr);
 int64_t pty_setattr(uint32_t handle, const struct pty_attr *attr);
+/* With pty_request.flags (PTY_FORCE: a background caller that ignores or
+   blocks SIGTTOU). */
+int64_t pty_write_flags(uint32_t handle, const void *buf, size_t len, uint32_t flags);
+int64_t pty_setattr_flags(uint32_t handle, const struct pty_attr *attr, uint32_t flags);
+/* Job control (PTY_SESSION, SETCTTY, SETPGRP, GETPGRP, GETSID, NOTTY):
+   pid is the session leader or process group; the answer, or RAT_E*. */
+int64_t pty_ctl(uint32_t op, uint32_t handle, uint64_t pid, uint32_t flags);
 int64_t pty_grant(uint32_t handle, uint64_t pid);
 int64_t pty_close(uint32_t handle);
 
@@ -42,7 +45,3 @@ int64_t pty_notify(uint32_t handle);
 /* The resize count (pty_reply.winch) in the pty service's last reply: after
    a read or getattr, how many times that pty's rows/cols have changed. */
 uint32_t pty_last_winch(void);
-
-#ifdef __cplusplus
-}
-#endif

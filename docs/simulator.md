@@ -49,7 +49,21 @@ An app's folder instead of a pack also runs (`leptos-sim myfolder`). The
 folder has to be laid out as the pack is: `manifest.json`, with every file
 at the path its `"files"` list gives (`share/<name>/main.lua`, ...). Then
 an edited script is used on the next run, with no `make lapp` between.
-The templates keep their scripts at the top, so `make run` uses the pack.
+The lua-window template keeps its scripts at the top, so `make run` uses
+the pack.
+
+## Running a program
+
+After `--`, a program and its arguments run on the simulated LeptOS
+instead of an app, with no window needed; its exit status is
+`leptos-sim`'s. With `--mount`, a pack is there for it at `/apps/<name>`:
+
+    leptos-sim --as 1000 --mount notes.lapp -- lua --test /apps/notes
+
+That is what the lua-app template's `make test` does: its unit tests
+(`tests/*.lua`, `lua_api.md`, "test"), with a line for each case and an
+exit status of 0 only if all passed. A program runs as root unless
+`--as` says otherwise.
 
 ## The simulated machine's disk
 

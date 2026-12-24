@@ -1,0 +1,18 @@
+{
+  "format": 1,
+  "name": "myapp",
+  "version": "1.0",
+  "type": "lua-app",
+  "entry": { "script": "main.lua", "args": [] },
+  "lua": { "version": "5.5", "modules": { "gfx": "1.0", "app": "1.0" } },
+  "title": "My App",
+  "description": "A Lua app in parts, made from the devkit's lua-app template.",
+  "company": "",
+  "files": [
+    { "path": "main.lua", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "src/tally.lua", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "tests/tally_test.lua", "mode": "0644", "uid": 0, "gid": 0 }
+  ],
+  "permissions": [],
+  "needs": []
+}

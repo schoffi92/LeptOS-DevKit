@@ -24,10 +24,6 @@
 #include <stddef.h>
 #include "xml.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 #define UF_MAX_FIELDS   96
 #define UF_MAX_ITEMS    320
 #define UF_MAX_LAYOUTS  96
@@ -79,6 +75,8 @@ struct uf_field {
     int langs;                  /* QComboBox leptos=languages: the installed languages
                                    (formdlg fills the items; the value is a locale code) */
     int line;
+    int width;                  /* QListWidget, QPlainTextEdit: minimumSize's width
+                                   (Designer pixels; 0 = automatic) */
 };
 
 enum uf_item_type {
@@ -155,8 +153,4 @@ const char *uf_prop(const struct xml_node *n, const char *name);
    the length, or -1 if `out` was too small (it is then cut off). */
 int uf_fill(char *out, size_t cap, const char *tmpl, const char *const *kv);
 
-
-#ifdef __cplusplus
-}
-#endif
 #endif

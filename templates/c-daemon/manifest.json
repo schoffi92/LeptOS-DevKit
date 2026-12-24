@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "name": "myapp",
+  "version": "1.0",
+  "type": "native-daemon",
+  "entry": { "exec": "bin/myapp", "args": [] },
+  "service": { "user": "guest", "enable": true, "restart": "on-failure" },
+  "title": "My App",
+  "description": "A daemon, made from the devkit's c-daemon template.",
+  "company": "",
+  "files": [
+    { "path": "bin/myapp", "mode": "0755", "uid": 0, "gid": 0 }
+  ],
+  "permissions": [],
+  "needs": []
+}

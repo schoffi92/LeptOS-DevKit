@@ -113,13 +113,98 @@ enum rat_syscall {
                                RAT_ENOPROC if there is no such process. For
                                servers: a handle grant goes only to the
                                caller's own child */
+    SYS_CRASH       = 43,   /* crash(op, buffer, length), root only:
+                               RAT_CRASH_READ -> the crash record from the
+                               last boot, its length (0: none), up to length
+                               bytes copied; RAT_CRASH_FORGET -> 0, it is
+                               saved; RAT_CRASH_PANIC: a test panic,
+                               RAT_CRASH_FAULT: a test page fault in the
+                               kernel; neither returns */
+    SYS_HWINFO      = 44,   /* hwinfo(kind, index, buffer, length), root
+                               only: the machine as the kernel knows it
+                               (rat/hwinfo.h) -> the item's size, up to
+                               length bytes copied; RAT_ENOENT past the
+                               last */
+
+    /* Signals (rat/signal.h, docs/signals.md). */
+    SYS_SIGACTION   = 45,   /* sigaction(sig, &new or 0, &old or 0): this
+                               process's action for sig -> 0. SIGKILL and
+                               SIGSTOP keep theirs (RAT_EINVAL) */
+    SYS_SIGPROCMASK = 46,   /* sigprocmask(how, set): the calling thread's
+                               blocked set, RAT_SIG_BLOCK / UNBLOCK /
+                               SETMASK -> the set before (SIGKILL and
+                               SIGSTOP are never blocked) */
+    SYS_SIGPENDING  = 47,   /* sigpending() -> the signals waiting for this
+                               thread or its process */
+    SYS_SIGSUSPEND  = 48,   /* sigsuspend(set): block only set, wait for a
+                               signal that runs a handler -> RAT_EINTR once it
+                               has run (the old set is back) */
+    SYS_SIGRETURN   = 49,   /* sigreturn(): from a handler, through its
+                               restorer: the registers and the blocked set
+                               as the frame says. Never returns */
+    SYS_SIGSEND     = 50,   /* sigsend(pid, sig): send a signal -- to your
+                               own processes (same uid) or, for root, any;
+                               sig 0 only checks -> 0, RAT_ENOPROC / EPERM.
+                               pid as a signed number: -g the group g, 0
+                               our own group, -1 every process we may
+                               signal but init, drivers and ourselves */
+    SYS_ITIMER      = 51,   /* itimer(&rat_itimer new or 0, &old or 0): this
+                               process's real-time timer, SIGALRM when it
+                               runs out (alarm, setitimer) -> 0 */
+    SYS_PROCCTL     = 52,   /* procctl(op, pid, arg): process groups and
+                               sessions, the parent, and a suspended
+                               child's signals (RAT_PROC_* below) */
+    SYS_SIGWAIT     = 53,   /* sigwait(set, &rat_siginfo or 0, timeout_ms):
+                               wait for one of set (blocked, as a rule) to
+                               be pending for this thread or its process,
+                               and take it -> the signal; RAT_EAGAIN when
+                               the time is up (~0: never; 0: only look),
+                               RAT_EINTR if another signal's handler must
+                               run */
 };
+
+/* SYS_PROCCTL operations. pid 0 is the caller. A process group is the
+   processes sharing a pgid (a shell's job); a session the groups sharing
+   a sid (a login, or a terminal). A spawned child starts in its parent's
+   group and session; a process the kernel starts leads its own. */
+#define RAT_PROC_GETPGID   0    /* -> pgid */
+#define RAT_PROC_SETPGID   1    /* (pid: us or a child of ours, in our
+                                   session; arg: an existing group of the
+                                   session, or 0 / pid itself: a new one) */
+#define RAT_PROC_GETSID    2    /* -> sid */
+#define RAT_PROC_SETSID    3    /* (pid: us, or a child not started yet):
+                                   a new session and group, led by it ->
+                                   sid; RAT_EPERM if it leads a group */
+#define RAT_PROC_GETPPID   4    /* -> the parent's pid (1 once it has gone) */
+#define RAT_PROC_SIGDEFAULT 5   /* (a child not started yet, arg: a set):
+                                   those signals back to their default */
+#define RAT_PROC_SIGMASK   6    /* (a child not started yet, arg: a set):
+                                   the blocked set it starts with */
+#define RAT_PROC_TKILL     7    /* (pid: a thread id of our own process,
+                                   arg: a signal, 0 only checks): to that
+                                   thread (pthread_kill) */
+
+/* SYS_CRASH operations (the kernel's crash.c; crashsave). */
+#define RAT_CRASH_READ   0
+#define RAT_CRASH_FORGET 1
+#define RAT_CRASH_PANIC  2
+#define RAT_CRASH_FAULT  3
+#define RAT_CRASH_MAX    (16 * 1024)    /* a record is at most this long */
 
 /* receive's timeout for "only if a message is already there". */
 #define RAT_RECEIVE_POLL (~0ull)
 
 /* SYS_WAIT flags */
 #define RAT_WAIT_NOHANG 1           /* RAT_EAGAIN instead of waiting */
+#define RAT_WAIT_STATUS 2           /* a POSIX wait status instead of the code
+                                       (exit code << 8, or the signal that
+                                       ended it, 0x7f | sig << 8 for a stop,
+                                       0xffff for a continue); pid 0: pid << 16
+                                       | status */
+#define RAT_WAIT_UNTRACED 4         /* also report a child that stopped */
+#define RAT_WAIT_CONTINUED 8        /* also report one that was continued */
+#define RAT_WAIT_PGROUP 16          /* pid is a process group (0: ours): any
+                                       child in it, answered as for pid 0 */
 
 
 /* mprotect's protections. Pages are always readable (x86 cannot have
@@ -166,6 +251,7 @@ struct rat_procinfo {
 };
 
 #define RAT_PROC_SUSPENDED 1
+#define RAT_PROC_STOPPED   2    /* stopped by SIGSTOP and friends */
 
 /* procstat's argument: a buffer to fill (input), and the totals the kernel
    writes back (output). The process array is capped at RAT_PROCSTAT_MAX;
@@ -243,6 +329,10 @@ enum rat_error {
     RAT_EMLINK  = -25,  /* the file has as many links as it can have */
     RAT_EBUSY   = -26,  /* in use by another process (a claimed device) */
     RAT_EPIPE   = -27,  /* a write into a pipe nobody reads any more */
+    RAT_EINTR   = -28,  /* a signal came while it waited (its handler runs
+                           next); reply: the client gave up its call */
+    RAT_EBACKGROUND = -29,  /* a background process group used its terminal:
+                           the C library sends SIGTTIN / SIGTTOU (rat/pty.h) */
 };
 
 /* Messages with this sender come from the kernel itself. No process can
@@ -260,6 +350,14 @@ enum rat_error {
 /* Kernel -> a process that called watch(pid): that process has ended.
    data holds its pid (uint64_t). */
 #define RAT_MSG_EXITED 0x1002
+
+/* Kernel -> a server: a signal came for a client whose call it holds
+   (accepted, not yet answered). data: the client's tid, then its pid
+   (uint64_t each). The client still waits: if the call is only waiting
+   (for input, say), answer it now with the protocol's "interrupted"
+   answer (RAT_EINTR); else ignore this and answer as usual. Reply with
+   RAT_REPLY_TO_THREAD | tid. */
+#define RAT_MSG_CANCEL 0x1003
 
 /* The user who may do anything (in the filesystem, and change identities). */
 #define RAT_ROOT_UID 0

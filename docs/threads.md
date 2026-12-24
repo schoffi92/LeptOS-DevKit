@@ -159,7 +159,8 @@ libraries. The layout is the x86-64 one ("variant II"):
 - A library whose thread-locals do not fit in the room left, or need an
   alignment above 16 bytes (the thread pointer's), cannot be `dlopen`ed.
   It can still be needed from the start (a `DT_NEEDED` entry), where
-  there is no limit.
+  there is no limit. Lua C modules (`lua_api.md`) are `dlopen`ed, so
+  theirs share the 2 KiB.
 
 `libc.so` and `libGL.so` (its current context) have thread-locals; SDL
 `dlopen`s `libGL.so.1` when a program first asks for OpenGL.
@@ -188,8 +189,11 @@ libraries. The layout is the x86-64 one ("variant II"):
   any of them.
 
 `stdin`, `stdout` and `stderr` are the same streams in every thread
-(newlib 4.6 always does this), and `signal()` handlers are shared:
-`pthread_create` points every thread's table at the main thread's.
+(newlib 4.6 always does this), and signal actions are the process's.
+Each thread has its own blocked set (`pthread_sigmask`; a new thread
+starts with its creator's), `pthread_kill` sends to one thread, `raise`
+to the calling one, and `sigwait` lets one thread take signals that every
+thread blocks (`docs/signals.md`, "Threads").
 
 After changing newlib's build, delete the user build directory: `-MMD`
 does not track headers found through `-isystem` (newlib's, and
@@ -251,8 +255,6 @@ into the kernel's milliseconds again after every wake-up.
 - **Sharing between processes.** `PTHREAD_PROCESS_SHARED` gives
   `ENOTSUP`, `sem_init` with `pshared` gives `ENOSYS`, and named semaphores
   (`sem_open`) give `ENOSYS`: futexes are per process.
-- **Signals for other threads.** `pthread_kill` works only on the calling
-  thread (newlib's `raise`); `pthread_sigmask` blocks nothing.
 - **`fork`.** There is none, so `pthread_atfork` only says yes.
 
 ### An example

@@ -77,9 +77,46 @@ target_link_libraries(viewer PkgConfig::DEPS)
 ```
 
 CMake's own `find_package(SDL2)`, `find_package(ZLIB)` and the like may
-work too, but pkg-config is what the devkit is checked with. Programs
-only: LeptOS has no shared libraries of your own yet (`-shared` is
-refused). Put the program into a pack as usual (`c-apps.md`).
+work too, but pkg-config is what the devkit is checked with. Put the
+program into a pack as usual (`c-apps.md`).
+
+`leptos-cc -shared` makes a shared object of your own, compiled with
+`-fPIC` (give `-fPIC` yourself to objects made with `-c` first) and named
+by its file (`-o lib/libgreet.so`: the soname `libgreet.so`;
+`-Wl,-soname,x` chooses another). It is either a Lua C module, which Lua
+`dlopen`s by its path (`lua/lua_api.md`, "C modules"), or a library of
+your pack's own.
+
+## A pack's own libraries
+
+A program may need a library that is not one of LeptOS's: put it in the
+pack's `lib/` folder. `lapp-new c-libapp <name>` starts such an app:
+
+```
+libsrc/greet.c   ->  lib/libmyapp.so     leptos-cc -shared -o libmyapp.so libsrc/*.c
+main.c           ->  bin/myapp           leptos-cc -Ilibsrc -o myapp main.c libmyapp.so
+```
+
+When a program names a library of your own (a `.so` file, `-L`, or an
+`-l` that is not LeptOS's), `leptos-cc` gives it the RUNPATH
+`$ORIGIN/../lib`: "the `lib/` beside my `bin/`". A shared object that
+names one gets `$ORIGIN`: its own folder. `-Wl,-rpath,...` replaces
+either. On LeptOS, `ld.so` looks there before `/lib`, and only inside the
+program's own pack (`/apps/<name>/`), which `pkg` installed read-only. A
+RUNPATH that leads out of the pack is not looked in, and a program that
+is not in a pack (one you copied to your home folder) finds only
+`/lib`'s libraries. `dlopen("libgreet.so")`, by its bare name, looks the
+same way.
+
+A library several apps share goes in a library pack instead
+(`"type": "library"`): `pkg install` puts it in `/lib`, and each app lists
+it in its manifest's `needs` (`docs/manifest.md`, "Library packs").
+
+List the library in the manifest's `files` (mode `"0644"`). `mkpack`
+checks that every library each program and library in the pack needs is
+either LeptOS's or in the pack where its RUNPATH points; one that is
+neither is a warning, an error with `--strict` (the template packs with
+`--strict`).
 
 ## What leptos-cc takes
 

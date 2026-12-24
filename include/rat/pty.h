@@ -22,8 +22,9 @@
  *   ECHO        typed characters are shown (written back to the master).
  *   ICRNL       Enter (\r) arrives as \n.
  *   OPOST+ONLCR output \n becomes \r\n (a terminal needs both).
- *   ISIG        Ctrl-C throws away the line being typed (there are no
- *               signals yet that could stop the program).
+ *   ISIG        Ctrl-C, Ctrl-\ and Ctrl-Z send SIGINT, SIGQUIT and SIGTSTP
+ *               to the foreground process group (see below), and throw
+ *               away what was typed and not read yet (unless NOFLSH).
  *
  * Ends are reached through handles, as in the filesystem server: numbered
  * per process, looked up by (caller pid, number), copied to a suspended
@@ -45,6 +46,26 @@
  * When all master handles are closed, slave reads return 0 (end of file)
  * and writes RAT_EIO; when all slave handles are closed and the output is
  * read, master reads return 0.
+ */
+
+/*
+ * Job control. A terminal may belong to a session (rat/abi.h's
+ * SYS_PROCCTL): the terminal window says so for the program it starts
+ * (PTY_SESSION, from the master end), or a session leader takes a
+ * terminal that has none (PTY_SETCTTY, from a slave end: TIOCSCTTY).
+ * One process group of the session is in the foreground (PTY_SETPGRP:
+ * tcsetpgrp; at first the leader's). Then:
+ *   - ISIG's keys signal the foreground group, and a resize (rows, cols
+ *     in PTY_SETATTR) sends it SIGWINCH;
+ *   - a process of the session in another group, a background job, that
+ *     reads, or writes with TOSTOP, or sets the attributes, is answered
+ *     RAT_EBACKGROUND: the C library then sends SIGTTIN / SIGTTOU to its
+ *     group (which stops it), or, if it ignores or blocks that signal,
+ *     reads fail (EIO) and writes go on (asking again with PTY_FORCE);
+ *   - when the last master end closes (the window is gone), the session
+ *     leader and the foreground group get SIGHUP (and SIGCONT).
+ * A slave read that waits is answered RAT_EINTR when a signal handler of
+ * the reader must run (the kernel's RAT_MSG_CANCEL).
  */
 
 /*
@@ -71,11 +92,15 @@
 #define PTY_ICRNL   0x0100          /* iflag */
 #define PTY_OPOST   0x0001          /* oflag */
 #define PTY_ONLCR   0x0004
+#define PTY_NOFLSH  0x0080
+#define PTY_TOSTOP  0x0100
 #define PTY_VINTR   0               /* cc */
+#define PTY_VQUIT   1
 #define PTY_VERASE  2
 #define PTY_VEOF    4
 #define PTY_VTIME   5
 #define PTY_VMIN    6
+#define PTY_VSUSP   10
 
 enum pty_op {
     PTY_CREATE  = 1,    /* -> handle = master end, handle2 = slave end */
@@ -88,9 +113,22 @@ enum pty_op {
     PTY_CLOSE   = 7,    /* handle */
     PTY_NOTIFY  = 8,    /* handle (a master end): send me PTY_MSG_OUTPUT */
     PTY_PIPE    = 9,    /* -> handle = read end, handle2 = write end */
+    PTY_SESSION = 10,   /* handle (a master end), pid: a session leader ->
+                           the terminal's session, its group in front */
+    PTY_SETCTTY = 11,   /* handle (a slave end): the caller, a session
+                           leader, takes the terminal (RAT_EPERM if it
+                           belongs to another session) */
+    PTY_SETPGRP = 12,   /* handle (slave), pid: that process group of the
+                           session to the foreground */
+    PTY_GETPGRP = 13,   /* handle -> the foreground group (RAT_ENOENT: none) */
+    PTY_GETSID  = 14,   /* handle -> the session (RAT_ENOENT: none) */
+    PTY_NOTTY   = 15,   /* handle (slave): the caller's session gives the
+                           terminal up */
 };
 
 #define PTY_NOWAIT 1                /* pty_request.flags */
+#define PTY_FORCE  2                /* a background writer that ignores or
+                                       blocks SIGTTOU: do it anyway */
 
 /* = struct termios, plus the window size. */
 struct pty_attr {

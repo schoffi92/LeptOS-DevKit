@@ -5,9 +5,12 @@
 #
 #   lapp-new c-window paint2 "Paint Two"     ./paint2/, a C program with a window
 #   lapp-new lua-window counter              ./counter/, a Lua script with a window
+#   lapp-new lua-app notes                   ./notes/, a Lua app in parts, with tests
+#   lapp-new lua-cmodule vec                 ./vec/, a Lua app with a C module of its own
+#   lapp-new c-libapp greeter                ./greeter/, a C program with a library of its own
 #
-# Templates: c-console, c-window, c-mgf, c-opengl, c-game, lua-window, lua-mgf, lua-terminal,
-# lua-game. <name> is the
+# Templates: c-console, c-libapp, c-window, c-mgf, c-opengl, c-game, c-daemon, lua-app, lua-cmodule,
+# lua-window, lua-mgf, lua-terminal, lua-game. <name> is the
 # pack's name: 1-10 lowercase letters, digits, '-' or '_'. The new folder
 # builds with `make` (C) and becomes an app pack with `make lapp`.
 set -e
@@ -46,8 +49,11 @@ for f in $(find "$name" -depth -name '*myapp*'); do
 done
 
 echo "Made $name/ from $template."
-if [ -f "$name/main.c" ]; then
+if [ -f "$name/main.c" ] || [ -d "$name/csrc" ]; then
     echo "  cd $name && make          build it ($name)"
+fi
+if [ -d "$name/tests" ]; then
+    echo "  cd $name && make test     its tests, in the LeptOS simulator"
 fi
 echo "  cd $name && make lapp     the pack: $name.lapp"
 echo "Then on LeptOS: pkg install $name.lapp, applaunch $name (docs/getting-started.md)"

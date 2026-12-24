@@ -1,23 +1,26 @@
 # Lua on LeptOS: the modules
 
-`/bin/lua` is Lua 5.5 with all of its standard libraries, plus seven
+`/bin/lua` is Lua 5.5 with all of its standard libraries, plus ten
 modules of LeptOS's own. Of the standard ones, `io.popen` and `os.execute`
 run a command line with `/bin/sh -c` (`docs/shell.md`): `io.popen(cmd)`
 reads its output, `io.popen(cmd, "w")` writes its input, and closing the
 file, like `os.execute(cmd)`, gives `true, "exit", 0`, or `nil, "exit", n`
 for a command that failed. Quote file names you put in a command line:
-`"'" .. name:gsub("'", "'\\''") .. "'"`. C modules (`require` of a `.so`)
-are not supported.
+`"'" .. name:gsub("'", "'\\''") .. "'"`. Modules can also be written in C
+("C modules", below).
 
 | Module | Version | For |
 |---|---|---|
 | `term` | 1.1 | full-screen terminal programs: raw keys (with their modifiers), the terminal's size |
 | `gfx` | 1.9 | windows, drawing, mouse and keyboard, game pads, fonts, images, screenshots, system dialogs, notifications |
 | `zip` | 1.0 | reading zip archives (and `.epub` files) |
-| `sys` | 1.4 | directories, the home directory, the user's language and translations, the clipboard |
+| `sys` | 1.5 | directories, the home directory, the user's language and translations, the clipboard, the modules there are |
 | `audio` | 1.2 | playing sound; decoding sound files; a level meter and spectrum; internet radio |
 | `mgf` | 1.0 | widgets (MGF, LeptOS's toolkit): buttons, fields, lists, trees, menus, dialogs, Qt Designer forms |
 | `game` | 1.0 | for games: achievements, stats, saves, time played (libgame) |
+| `app` | 1.0 | what every app needs: its name and files, data and settings folders, saved settings, translations, timers, an optional window loop |
+| `test` | 1.0 | unit tests for a pack's modules, run by `lua --test` |
+| `daemon` | 1.0 | a daemon run by the service manager: on_start/stop/pause/resume, timers, its log (not in the simulator) |
 
 A module is loaded with `require`; none is a global:
 
@@ -27,20 +30,45 @@ local ok, audio = pcall(require, "audio")      -- optional: carry on without it
 ```
 
 `require` also finds Lua files: in `/lib/lua`, then in the working
-directory (`?.lua`, `?/init.lua`). An app in a pack that splits itself
-into several files adds its own directory first:
+directory (`?.lua`, `?/init.lua`). A pack's script, run with
+`lua --pack` (as `applaunch` and the service manager do), finds the
+pack's own modules first: in its `src/` folder and at its top, or in the
+folders its manifest lists as `"lua": { "path": ["src", "vendor"] }`
+(`manifest.md`, "Lua apps"):
 
 ```lua
-package.path = arg[0]:match("^(.*/)") .. "?.lua;" .. package.path
-local ui = require "ui"         -- share/myapp/ui.lua, beside the script
+local view = require "view"     -- src/view.lua in the pack
+local util = require "ui.util"  -- src/ui/util.lua
 ```
 
-Modules written in C (`.so`) cannot be
-loaded: Lua is built without `dlopen`, and the seven above are compiled
-into `/bin/lua`.
+The ten above are compiled into `/bin/lua`. Modules written in C load
+from `.so` files: a pack's `lib/lua/`, then `/lib/lua/` ("C modules").
 
 Run a script with `lua script.lua args`, a line with `lua -e "..."`, or
-start the interactive prompt with `lua`. An app made for others ships as
+start the interactive prompt with `lua`. `lua --test <pack>` runs a
+pack's unit tests ("test", below).
+
+### What a module offers
+
+Every module has a `_VERSION`, the version this document gives it (Lua's
+own: Lua's). `lua -m` lists the modules `require` can load
+(`sys.modules()`); `lua -m <name>` loads one and shows its version and
+fields, and the `_DOC` lines it has; given a pack's folder, its own
+modules count too:
+
+    $ lua -m app
+    app 1.0
+    require "app": an app's name and files, its settings, timers, a window loop
+      after(ms, fn): fn once, after ms; an id
+      asset(path): a file in the pack, app.dir .. "/" .. path
+      ...
+    $ lua -m cmod /apps/tests/share/luapack
+    $ lua -m --load          the list, every module loaded for its version
+
+A module of your own can say what it offers with `_DOC`, a table: its
+first item a line about the module, then a line for each field by name
+(`_DOC.add = "add(a, b): their sum"`). Fields whose names start with `_`
+are not shown. This document stays the reference for LeptOS's modules. An app made for others ships as
 a `lua-app` pack (`manifest.md`).
 
 ## Versions
@@ -311,6 +339,7 @@ What the standard `io` and `os` libraries cannot do on LeptOS.
 | `sys.mkdir(path)` | `true`, or `nil, err`. A directory that already exists counts as success. Parents are not made: make each level in turn. |
 | `sys.home()` | the user's home directory, from `/etc/passwd`, or `nil`. Use it instead of `os.getenv("HOME")`: an app started from the desktop gets no environment. |
 | `sys.lang()` | the user's language, such as `"hu_HU"` or `"en_US"` (1.1). See `language.md`. |
+| `sys.modules([load])` | what `require` can load, sorted by name: `{ {name =, version =, kind =, path =}, ... }` (1.5). `kind` is `"built-in"` (in `/bin/lua`), `"standard"` (Lua's), `"system"` (in `/lib/lua`) or `"pack"` (the pack's own, on its Lua path or in its `lib/lua`); `path` is the file. `version` is there for the built-in and standard ones and for those loaded already; `load = true` loads the others to read their `_VERSION` (`error =` for one that fails). Only absolute folders of `package.path` and `package.cpath` are looked in, and a pack's top only for its own files. |
 | `sys.gettext(domain [, dir])` | two functions, `_` and `ngettext`, that look text up in the domain's catalogs (1.2): `_(s)` is `s` in the user's language, or `s` itself when there is no translation; `ngettext(singular, plural, n)` picks the form for the number `n`. The catalogs are `dir/<lang>/LC_MESSAGES/<domain>.mo`; without `dir`, the pack's own `/apps/<domain>/locale` if it has one, else the system's `/usr/share/locale`. |
 
 Translating an app (gettext, as C programs do): name the domain after the
@@ -566,6 +595,185 @@ end
 | `game.save_dir()`, `game.save_path(file)` | the player's save folder for this game, and a file in it |
 | `game.achievements([name])` | `{ {id=, title=, description=, icon=, hidden=, goal=, progress=, unlocked=<time or false>}, ... }`, in the user's language |
 | `game.info([name])` | `{ title=, achievements=, unlocked=, played=<seconds>, times=, last=<time or false>, running=<since or false> }` |
+
+## C modules
+
+A module can be written in C, as a shared object (`.so`) that `require`
+loads with `dlopen`. A pack keeps its own in `lib/lua/`; those of the
+system are in `/lib/lua/` (root's), where a library pack puts the ones
+several apps share (`manifest.md`, "Library packs"). `package.cpath` is, for a pack run
+with `lua --pack`:
+
+    <pack>/lib/lua/?.so;/lib/lua/?.so
+
+Never the working directory: anyone may have left a `.so` there.
+
+```c
+/* csrc/fast.c: require "fast" */
+#include "lua.h"
+#include "lauxlib.h"
+
+static int clamp(lua_State *L)
+{
+    lua_Number x = luaL_checknumber(L, 1), lo = luaL_checknumber(L, 2), hi = luaL_checknumber(L, 3);
+    lua_pushnumber(L, x < lo ? lo : x > hi ? hi : x);
+    return 1;
+}
+
+int luaopen_fast(lua_State *L)
+{
+    static const luaL_Reg funcs[] = { { "clamp", clamp }, { NULL, NULL } };
+    luaL_newlib(L, funcs);
+    lua_pushliteral(L, "1.0");
+    lua_setfield(L, -2, "_VERSION");
+    return 1;
+}
+```
+
+Built with the devkit, on the PC:
+
+    leptos-cc -O2 -Wall -shared -o lib/lua/fast.so csrc/fast.c
+
+The devkit's `lua-cmodule` template is such an app: `make` builds the
+module, `make lapp` packs it, and `lua --test /apps/<name>` runs its tests
+on LeptOS.
+
+- The module uses `/bin/lua`'s own Lua (`liblua.so.5.5`): the same
+  `lua_State`, the same garbage collector. Build it against LeptOS's Lua
+  5.5 headers (the devkit's) only.
+- `require "a.b"` looks for `lib/lua/a/b.so` with `luaopen_a_b`, then for
+  `luaopen_a_b` in `lib/lua/a.so` (several modules in one file).
+  `package.loadlib(path, name)` loads a function by hand.
+- A module the manifest names in `"lua": { "modules" }` that is not one
+  of the built-in ones is loaded before the app starts, and its
+  `_VERSION` compared, as for the others (none: not compared). A pack's
+  own modules need no entry: they ship with it.
+- A module that needs another library can link only to `/lib`'s: the
+  loader takes `DT_NEEDED` libraries from `/lib` alone.
+- Thread-locals (`_Thread_local`) in a module have 2 KiB to share among
+  all `dlopen`ed objects (`threads.md`).
+- The simulator does not load C modules: `require` of one fails there.
+  Run them on LeptOS.
+
+## app
+
+What an app needs besides drawing. `app` is written in Lua
+(`src/user/apps/lua/app.lua`) and compiled into `/bin/lua`.
+
+```lua
+local app = require "app"
+local gfx = require "gfx"
+
+local settings = app.load_config({ zoom = 1, recent = {} })
+
+function app.on_draw(win) win:fill(0, 0, 320, 200, 0x204060) end
+function app.on_key(e)
+    if e.pressed and e.char == "q" then app.quit() end
+    return false                              -- nothing to redraw
+end
+function app.on_quit() app.save_config(settings) end
+
+app.run(gfx.open(320, 200, app.title))
+```
+
+| Name | What it is |
+|---|---|
+| `app.name`, `app.version`, `app.title` | from the pack's manifest when run with `lua --pack` (as `applaunch` does); by hand: the script's name, `"0"` |
+| `app.dir` | the pack's folder (by hand: the script's) |
+| `app.asset(path)` | a file in the pack: `app.dir .. "/" .. path` |
+| `app.data_dir()`, `app.config_dir()` | `~/.local/share/<name>` and `~/.config/<name>`, made if missing |
+| `app.load_config([defaults])` | the settings saved last time (a table), with `defaults` for each key missing |
+| `app.save_config(t)` | save them as `~/.config/<name>/config.lua`: `true`, or `nil` and why. Strings, numbers, booleans and tables of them; keys numbers or strings. The file is read back as data, in an empty environment, so it cannot run code |
+| `app.tr(text)` | `text` translated: `sys.gettext(app.name)` |
+| `app.after(ms, fn)`, `app.every(ms, fn)`, `app.cancel(id)` | timers, run by `app.run` |
+| `app.run(win [, { frame_ms = n }])` | the loop, until `app.quit()` or the close button |
+| `app.redraw()`, `app.quit()` | draw again after this event; end the loop |
+
+`app.run` calls the functions you define, any of them left out:
+
+| Function | When |
+|---|---|
+| `app.on_start(args)` | once, before the loop (`args` is `arg`) |
+| `app.on_draw(win)` | when something changed; `app.run` shows the window after it |
+| `app.on_frame(dt)` | every `frame_ms` (seconds since the last frame): for games and animation |
+| `app.on_key(e)`, `app.on_mouse(e)` | key and mouse events (as `win:wait` gives them) |
+| `app.on_resize(w, h)`, `app.on_look(e)` | the window's new size; the user's theme or font changed |
+| `app.on_event(e)` | any other event |
+| `app.on_close()` | the close button: return `false` to stay open |
+| `app.on_quit()` | once, after the loop |
+
+After an event, the window is drawn again unless its function returned
+`false`: a mouse-move handler that changed nothing returns `false`. A
+timer or a frame always draws again. mgf apps keep mgf's own loop
+(`mgf.run`) and can use everything else here.
+
+## test
+
+Unit tests for a pack's modules, run by `lua --test`. `test` is written
+in Lua (`src/user/apps/lua/test.lua`) and compiled into `/bin/lua`.
+
+A pack keeps its tests in `tests/`, one or more `.lua` files of cases:
+
+```lua
+-- tests/view_test.lua
+local test = require "test"
+local view = require "view"         -- the pack's src/view.lua
+
+test.case("a big picture is fitted", function()
+    local v = view.new(function() return 800, 600 end)
+    v:set_image(1600, 1200)
+    test.eq(v:cur_scale(), 0.5)
+end)
+```
+
+    lua --test /apps/imageview              every tests/*.lua of the pack
+    lua --test /apps/imageview view_test.lua      only these (from tests/)
+
+Each file runs in a fresh Lua, with the pack's modules on the path as
+`lua --pack` gives them (a folder without a manifest: its `src/` and the
+folder itself). Each case runs on its own, in order; a case that fails
+does not stop the others. A line for each case, then a summary; the exit
+status is 0 only if every case passed:
+
+    view_test: PASS a big picture is fitted
+    view_test: FAIL zoom keeps the point under the pointer
+        /apps/imageview/tests/view_test.lua:31: .cx: got 160, want 150
+    lua --test: 2 file(s), 12 case(s) passed, 1 failed
+
+| Function | Checks |
+|---|---|
+| `test.case(name, fn)` | a case: `fn` is called when the file has been read |
+| `test.eq(got, want [, what])` | equal: tables by their contents, as deep as they go. A failure names the first difference: `.list[2].title: got "a", want "b"` |
+| `test.ok(cond [, what])` | `cond` is true |
+| `test.near(got, want [, eps])` | numbers within `eps` (1e-9) |
+| `test.raises(fn [, text])` | `fn` raises an error (whose message contains `text`) |
+| `test.fail([what])` | fails here |
+
+A failure names the line of the test file; an error in the code under
+test shows its message and where it came from. `what` is added to the
+message, for a check inside a loop. The devkit's `lua-app` template has a
+test, and runs it on the PC with `make test` (in the simulator).
+
+## daemon
+
+The events and timers of a `lua-daemon` pack, which the service manager
+runs (libdaemon). The whole module, the pack and the `service` command
+are in `daemons.md`.
+
+```lua
+local daemon = require "daemon"
+function daemon.on_start() daemon.every(10000, function() daemon.log("tick") end) end
+function daemon.on_stop()  daemon.log("bye") end
+```
+
+| Name | What it is |
+|---|---|
+| `daemon.on_start`, `on_stop`, `on_pause`, `on_resume` | functions you define; any left out: nothing to do. `on_start` returning `false` or failing ends the daemon (status 1) |
+| `daemon.every(ms, fn)`, `daemon.after(ms, fn)`, `daemon.cancel(id)` | timers |
+| `daemon.log(...)` | a time-stamped line in the service's log |
+| `daemon.name()` | the service's name (`""` by hand) |
+| `daemon.quit([status])` | end the loop |
+| `daemon.run()` | the loop, for a script run by hand |
 
 ## Examples on the system
 
