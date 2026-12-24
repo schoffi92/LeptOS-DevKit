@@ -1,0 +1,25 @@
+{
+  "format": 1,
+  "name": "cmake",
+  "version": "3.31.8",
+  "type": "native-app",
+  "entry": { "exec": "bin/cmake", "args": [] },
+  "terminal": true,
+  "title": "CMake",
+  "description": "CMake 3.31.8, with ctest and cpack: configures and builds C projects on LeptOS with /bin/tcc and GNU make (the make pack). Run it from a shell as /apps/cmake/bin/cmake.",
+  "company": "Kitware (LeptOS port)",
+  "files": [
+    { "path": "bin/cmake", "mode": "0755", "uid": 0, "gid": 0 },
+    { "path": "bin/ctest", "mode": "0755", "uid": 0, "gid": 0 },
+    { "path": "bin/cpack", "mode": "0755", "uid": 0, "gid": 0 },
+    { "path": "share/cmake-3.31.tar.gz", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "doc/cmake-3.31/Copyright.txt", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "doc/cmake-3.31/cmlibarchive/COPYING", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "doc/cmake-3.31/cmliblzma/COPYING", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "doc/cmake-3.31/cmlibrhash/COPYING", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "doc/cmake-3.31/cmsys/Copyright.txt", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "doc/cmake-3.31/cmzstd/LICENSE", "mode": "0644", "uid": 0, "gid": 0 }
+  ],
+  "permissions": [],
+  "needs": []
+}

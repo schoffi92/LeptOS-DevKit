@@ -1,0 +1,294 @@
+diff --git a/Modules/CMakeUnixFindMake.cmake b/Modules/CMakeUnixFindMake.cmake
+index 1165656e..e9e3ba11 100644
+--- a/Modules/CMakeUnixFindMake.cmake
++++ b/Modules/CMakeUnixFindMake.cmake
+@@ -2,7 +2,12 @@
+ # file Copyright.txt or https://cmake.org/licensing for details.
+ 
+ 
+-find_program(CMAKE_MAKE_PROGRAM NAMES gmake make smake)
++if(CMAKE_HOST_SYSTEM_NAME STREQUAL "LeptOS")
++  # GNU make is a pack there (ports/make in the LeptOS devkit), not on PATH.
++  find_program(CMAKE_MAKE_PROGRAM NAMES gmake make smake PATHS /apps/make/bin)
++else()
++  find_program(CMAKE_MAKE_PROGRAM NAMES gmake make smake)
++endif()
+ mark_as_advanced(CMAKE_MAKE_PROGRAM)
+ 
+ # Look for a make tool provided by Xcode
+diff --git a/Modules/Platform/LeptOS.cmake b/Modules/Platform/LeptOS.cmake
+new file mode 100644
+index 00000000..a5676c1a
+--- /dev/null
++++ b/Modules/Platform/LeptOS.cmake
+@@ -0,0 +1,15 @@
++# LeptOS: ELF programs and shared libraries, loaded by /lib/ld.so with
++# RUNPATH, as on Linux. The C compiler on LeptOS itself is /bin/tcc
++# (TinyCC). dlopen() is in libc: there is no libdl.
++
++set(CMAKE_DL_LIBS "")
++set(CMAKE_SHARED_LIBRARY_RUNTIME_C_FLAG "-Wl,-rpath,")
++set(CMAKE_SHARED_LIBRARY_RUNTIME_C_FLAG_SEP ":")
++set(CMAKE_SHARED_LIBRARY_RPATH_ORIGIN_TOKEN "\$ORIGIN")
++set(CMAKE_SHARED_LIBRARY_SONAME_C_FLAG "-Wl,-soname,")
++set(CMAKE_EXE_EXPORTS_C_FLAG "-Wl,--export-dynamic")
++set(CMAKE_PLATFORM_USES_PATH_WHEN_NO_SONAME 1)
++set(CMAKE_INSTALL_SO_NO_EXE 0 CACHE INTERNAL
++  "Install .so files without execute permission.")
++
++include(Platform/UnixPaths)
+diff --git a/Source/CPack/cpack.cxx b/Source/CPack/cpack.cxx
+index 305ac562..01080c8e 100644
+--- a/Source/CPack/cpack.cxx
++++ b/Source/CPack/cpack.cxx
+@@ -87,6 +87,11 @@ std::vector<cmDocumentationEntry> makeGeneratorDocs(
+ } // namespace
+ 
+ // this is CPack.
++#ifdef __LeptOS__
++/* LeptOS starts a program on a 16 KiB stack unless it asks for more. */
++extern "C" const size_t posix_stack_size = 8 * 1024 * 1024;
++#endif
++
+ int main(int argc, char const* const* argv)
+ {
+   cmSystemTools::EnsureStdPipes();
+diff --git a/Source/CTest/cmCTestCurl.h b/Source/CTest/cmCTestCurl.h
+index 7836f4b9..f38549a7 100644
+--- a/Source/CTest/cmCTestCurl.h
++++ b/Source/CTest/cmCTestCurl.h
+@@ -52,7 +52,7 @@ private:
+   std::vector<std::string> HttpHeaders;
+   std::string HTTPProxyAuth;
+   std::string HTTPProxy;
+-  curl_proxytype HTTPProxyType;
++  long HTTPProxyType; /* CURLPROXY_*: long in newer curl.h */
+   bool UseHttp10 = false;
+   bool Quiet = false;
+   int TimeOutSeconds = 0;
+diff --git a/Source/cmSystemTools.cxx b/Source/cmSystemTools.cxx
+index 5ad0439c..2cd3911a 100644
+--- a/Source/cmSystemTools.cxx
++++ b/Source/cmSystemTools.cxx
+@@ -2521,6 +2521,72 @@ static std::string cmSystemToolsCMakeGUICommand;
+ static std::string cmSystemToolsCMClDepsCommand;
+ static std::string cmSystemToolsCMakeRoot;
+ static std::string cmSystemToolsHTMLDoc;
++#if defined(__LeptOS__) && !defined(CMAKE_BOOTSTRAP)
++#  include "cmVersionConfig.h"
++
++// A LeptOS pack holds at most 256 files, and CMake's own (Modules,
++// Templates, Help) are some 3800: the pack carries them as one archive,
++// <prefix>/share/cmake-X.Y.tar.gz, unpacked on first use into the user's
++// ~/.cache/cmake-<version>. ROOT is <prefix>/share/cmake-X.Y; the result
++// is the CMake root to use.
++static std::string LeptOSUnpackCMakeRoot(std::string const& root)
++{
++  std::string const archive = cmStrCat(root, ".tar.gz");
++  struct stat st;
++  if (stat(archive.c_str(), &st) != 0) {
++    return root;
++  }
++  std::string home;
++  if (!cmSystemTools::GetEnv("HOME", home) || home.empty()) {
++    home = "/tmp";
++  }
++  std::string const dir = cmStrCat(home, "/.cache/cmake-" CMake_VERSION);
++
++  // The archive's size and time: a new pack of the same version unpacks
++  // again.
++  std::string const stamp = cmStrCat(std::to_string(st.st_size), ' ',
++                                     std::to_string(st.st_mtime));
++  {
++    cmsys::ifstream in(cmStrCat(dir, "/.pack-stamp").c_str());
++    std::string line;
++    if (in && cmSystemTools::GetLineFromStream(in, line) && line == stamp &&
++        cmSystemTools::FileExists(cmStrCat(dir, "/Modules/CMake.cmake"))) {
++      return dir;
++    }
++  }
++
++  // Unpack beside it, then move it into place: another cmake may be doing
++  // the same.
++  fprintf(stderr, "cmake: unpacking its modules into %s\n", dir.c_str());
++  std::string const tmp = cmStrCat(dir, ".tmp-", std::to_string(getpid()));
++  cmSystemTools::RemoveADirectory(tmp);
++  if (!cmSystemTools::MakeDirectory(tmp)) {
++    return root;
++  }
++  bool ok;
++  {
++    cmWorkingDirectory wd(tmp);
++    ok = !wd.Failed() &&
++      cmSystemTools::ExtractTar(
++        archive, {}, cmSystemTools::cmTarExtractTimestamps::Yes, false);
++  }
++  if (ok) {
++    cmsys::ofstream out(cmStrCat(tmp, "/.pack-stamp").c_str());
++    out << stamp << "\n";
++    ok = static_cast<bool>(out);
++  }
++  if (!ok) {
++    cmSystemTools::RemoveADirectory(tmp);
++    return root;
++  }
++  cmSystemTools::RemoveADirectory(dir);
++  if (rename(tmp.c_str(), dir.c_str()) != 0) {
++    cmSystemTools::RemoveADirectory(tmp); // another cmake's is there
++  }
++  return dir;
++}
++#endif
++
+ void cmSystemTools::FindCMakeResources(const char* argv0)
+ {
+   std::string exe_dir;
+@@ -2620,6 +2686,13 @@ void cmSystemTools::FindCMakeResources(const char* argv0)
+       cmSystemToolsHTMLDoc = cmStrCat(prefix, CMAKE_DOC_DIR "/html");
+     }
+   }
++#  ifdef __LeptOS__
++  if (!cmSystemToolsCMakeRoot.empty() &&
++      !cmSystemTools::FileExists(
++        cmStrCat(cmSystemToolsCMakeRoot, "/Modules/CMake.cmake"))) {
++    cmSystemToolsCMakeRoot = LeptOSUnpackCMakeRoot(cmSystemToolsCMakeRoot);
++  }
++#  endif
+   if (cmSystemToolsCMakeRoot.empty() ||
+       !cmSystemTools::FileExists(
+         cmStrCat(cmSystemToolsCMakeRoot, "/Modules/CMake.cmake"))) {
+diff --git a/Source/cmake.cxx b/Source/cmake.cxx
+index fcee5e56..7ff2bf57 100644
+--- a/Source/cmake.cxx
++++ b/Source/cmake.cxx
+@@ -129,7 +129,7 @@
+ 
+ // NOTE: the __linux__ macro is predefined on Android host too, but
+ // main CMakeLists.txt filters out this generator by host name.
+-#if (defined(__linux__) && !defined(__ANDROID__)) || defined(_WIN32)
++#if (defined(__linux__) && !defined(__ANDROID__) && !defined(__LeptOS__)) || defined(_WIN32)
+ #  include "cmGlobalGhsMultiGenerator.h"
+ #endif
+ 
+@@ -3055,7 +3055,7 @@ void cmake::AddDefaultGenerators()
+   this->Generators.push_back(cmGlobalMinGWMakefileGenerator::NewFactory());
+ #endif
+ #if !defined(CMAKE_BOOTSTRAP)
+-#  if (defined(__linux__) && !defined(__ANDROID__)) || defined(_WIN32)
++#  if (defined(__linux__) && !defined(__ANDROID__) && !defined(__LeptOS__)) || defined(_WIN32)
+   this->Generators.push_back(cmGlobalGhsMultiGenerator::NewFactory());
+ #  endif
+   this->Generators.push_back(cmGlobalUnixMakefileGenerator3::NewFactory());
+diff --git a/Source/cmakemain.cxx b/Source/cmakemain.cxx
+index b57cdb31..07bc876c 100644
+--- a/Source/cmakemain.cxx
++++ b/Source/cmakemain.cxx
+@@ -1125,6 +1125,11 @@ int do_open(int ac, char const* const* av)
+ }
+ } // namespace
+ 
++#ifdef __LeptOS__
++/* LeptOS starts a program on a 16 KiB stack unless it asks for more. */
++extern "C" const size_t posix_stack_size = 8 * 1024 * 1024;
++#endif
++
+ int main(int ac, char const* const* av)
+ {
+   cmSystemTools::EnsureStdPipes();
+diff --git a/Source/ctest.cxx b/Source/ctest.cxx
+index 68c36dfb..88c197a8 100644
+--- a/Source/ctest.cxx
++++ b/Source/ctest.cxx
+@@ -164,6 +164,11 @@ const cmDocumentationEntry cmDocumentationOptions[] = {
+ } // anonymous namespace
+ 
+ // this is a test driver program for cmCTest.
++#ifdef __LeptOS__
++/* LeptOS starts a program on a 16 KiB stack unless it asks for more. */
++extern "C" const size_t posix_stack_size = 8 * 1024 * 1024;
++#endif
++
+ int main(int argc, char const* const* argv)
+ {
+   cmSystemTools::EnsureStdPipes();
+diff --git a/Source/kwsys/SystemInformation.cxx b/Source/kwsys/SystemInformation.cxx
+index c79058ed..9f273790 100644
+--- a/Source/kwsys/SystemInformation.cxx
++++ b/Source/kwsys/SystemInformation.cxx
+@@ -27,6 +27,12 @@
+ // GetProcessMemoryInfo
+ // https://msdn.microsoft.com/en-us/library/ms683219(VS.85).aspx
+ 
++#ifdef __LeptOS__
++/* gcc says __linux: that is the build machine. LeptOS is not Linux. */
++#  undef __linux
++#  undef __linux__
++#endif
++
+ #include "kwsysPrivate.h"
+ #include KWSYS_HEADER(SystemInformation.hxx)
+ #include KWSYS_HEADER(Process.h)
+diff --git a/Source/kwsys/SystemTools.cxx b/Source/kwsys/SystemTools.cxx
+index 6cc103df..50dc22b2 100644
+--- a/Source/kwsys/SystemTools.cxx
++++ b/Source/kwsys/SystemTools.cxx
+@@ -91,6 +91,12 @@
+ #  include <csignal> /* sigprocmask */
+ #endif
+ 
++#ifdef __LeptOS__
++/* gcc says __linux: that is the build machine. LeptOS is not Linux. */
++#  undef __linux
++#  undef __linux__
++#endif
++
+ #ifdef __linux
+ #  include <linux/fs.h>
+ #endif
+diff --git a/Utilities/cmlibarchive/libarchive/archive_read_disk_posix.c b/Utilities/cmlibarchive/libarchive/archive_read_disk_posix.c
+index 4cf00801..5e71a608 100644
+--- a/Utilities/cmlibarchive/libarchive/archive_read_disk_posix.c
++++ b/Utilities/cmlibarchive/libarchive/archive_read_disk_posix.c
+@@ -101,6 +101,13 @@
+ #include "archive_private.h"
+ #include "archive_read_disk_private.h"
+ 
++#if !defined(HAVE_FCHDIR) && defined(__LeptOS__)
++/* LeptOS has no fchdir: walking a tree (archive_read_disk_open) fails.
++   CMake only uses archive_read_disk_entry_from_file, which works. */
++static int leptos_fchdir(int fd) { (void)fd; errno = ENOSYS; return -1; }
++#define fchdir leptos_fchdir
++#define HAVE_FCHDIR 1
++#endif
+ #ifndef HAVE_FCHDIR
+ #error fchdir function required.
+ #endif
+diff --git a/Utilities/cmlibarchive/libarchive/archive_write_disk_posix.c b/Utilities/cmlibarchive/libarchive/archive_write_disk_posix.c
+index 34606cb8..27263f0b 100644
+--- a/Utilities/cmlibarchive/libarchive/archive_write_disk_posix.c
++++ b/Utilities/cmlibarchive/libarchive/archive_write_disk_posix.c
+@@ -424,7 +424,11 @@ la_mktemp(struct archive_write_disk *a)
+ 		return -1;
+ 
+ 	mode = a->mode & 0777 & ~a->user_umask;
++#ifdef HAVE_FCHMOD
+ 	if (fchmod(fd, mode) == -1) {
++#else
++	if (chmod(a->tmpname, mode) == -1) {
++#endif
+ 		oerrno = errno;
+ 		close(fd);
+ 		errno = oerrno;
+diff --git a/Utilities/cmlibarchive/libarchive/archive_write_set_format_iso9660.c b/Utilities/cmlibarchive/libarchive/archive_write_set_format_iso9660.c
+index fdca748a..acd9b61a 100644
+--- a/Utilities/cmlibarchive/libarchive/archive_write_set_format_iso9660.c
++++ b/Utilities/cmlibarchive/libarchive/archive_write_set_format_iso9660.c
+@@ -2510,7 +2510,7 @@ get_gmoffset(struct tm *tm)
+ 
+ #if defined(HAVE__GET_TIMEZONE)
+ 	_get_timezone(&offset);
+-#elif defined(__CYGWIN__) || defined(__MINGW32__) || defined(__BORLANDC__)
++#elif defined(__CYGWIN__) || defined(__MINGW32__) || defined(__BORLANDC__) || defined(__LeptOS__)
+ 	offset = _timezone;
+ #else
+ 	offset = timezone;

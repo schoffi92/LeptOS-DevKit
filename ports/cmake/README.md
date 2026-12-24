@@ -1,0 +1,82 @@
+# CMake for LeptOS
+
+CMake 3.31.8, built with the devkit as a pack: `cmake.lapp`, with `cmake`,
+`ctest` and `cpack` in `bin/`. Once the pack is installed, run it from a
+shell as `/apps/cmake/bin/cmake` (packs are not on `PATH`).
+
+```sh
+WORK=~/leptos-cmake JOBS=6 ./build.sh    # fetch, patch, build: cmake.lapp (on Linux or WSL)
+./build.sh clean
+pkg install cmake.lapp
+```
+
+`build.sh` needs libc++ in the devkit (`ports/libcxx/build.sh`) and builds
+`ports/libuv` first if it hasn't been built. CMake uses LeptOS's own
+`libcurl.so` and `libz.so`, our libuv 1.53 port, and its own bundled
+copies of the rest (libarchive, expat, jsoncpp, zstd, liblzma, bzip2,
+librhash, cppdap).
+
+## On LeptOS
+
+The compiler on LeptOS is `/bin/tcc` (`docs/tinycc.md`), and the Unix
+Makefiles generator needs GNU make (`ports/make`). CMake looks for make in
+`/apps/make/bin` as well as on `PATH`. (Not yet tried on LeptOS: see
+"Tests".)
+
+```sh
+CC=tcc /apps/cmake/bin/cmake -S . -B build
+/apps/cmake/bin/cmake --build build
+```
+
+`uname` says `LeptOS`, so a native build uses
+`Modules/Platform/LeptOS.cmake`, which comes with the port. Programs and
+shared libraries are ELF, loaded by `/lib/ld.so` with RUNPATH as on Linux,
+and `CMAKE_DL_LIBS` is empty because `dlopen` is in libc.
+
+**The first run** prints `cmake: unpacking its modules into
+~/.cache/cmake-3.31.8`. A pack holds at most 256 files, and CMake's own
+(Modules, Templates, Help) are some 3800. So the pack carries them as one
+archive, `share/cmake-3.31.tar.gz` (2 MB), and cmake, ctest or cpack
+unpacks it the first time any of them runs. The patch does this in
+`cmSystemTools::FindCMakeResources`. It unpacks into a temporary folder
+first and then renames it, so two cmakes starting at once don't clash. A
+stamp file with the archive's size and time makes a new pack unpack again.
+Without `HOME` it uses `/tmp/.cache`.
+
+## How it differs
+
+| CMake wants | On LeptOS |
+|---|---|
+| `fork` and `exec` to run programs | libuv's `uv_spawn`, which our libuv port does with `posix_spawn`: `execute_process`, `try_run`, custom commands, ctest's tests. kwsys's own process code (only the deprecated `exec_program()`) uses LeptOS's `fork` and `exec` |
+| CMake's own build to see a Unix system | `-DUNIX=1`: `leptos.cmake`'s system is `Generic`, which CMake's build would take for Windows |
+| `__linux__` to mean Linux | gcc defines it for LeptOS too. The patch undefines it in kwsys's `SystemTools.cxx` and `SystemInformation.cxx` (no `<linux/fs.h>`, `rlimit` or Linux `si_code` values) and leaves out the Green Hills generator |
+| `fchdir` (libarchive's `archive_read_disk_posix.c`) | the patch: a stand-in that fails. Walking a tree with `archive_read_disk_open` doesn't work; CMake doesn't use it. `cmake -E tar` and cpack add files one at a time and work |
+| `fchmod` (libarchive) | the patch: `chmod` by name, where libarchive called `fchmod` without checking `HAVE_FCHMOD` |
+| `timezone` (libarchive's ISO 9660 writer) | newlib's `_timezone` |
+| `curl_proxytype` (ctest) | LeptOS's newer `curl.h` gives the `CURLPROXY_*` values as `long`: the member is a `long` |
+| a main stack of some megabytes | 16 KiB unless a program asks: the patch asks for 8 MiB (`posix_stack_size`) in cmake, ctest and cpack |
+
+`leptos.patch` holds the changes (13 files).
+
+## Tests
+
+LeptOS can't run CMake's test suite, and the simulator runs only Lua apps.
+`test/run_host_tests.sh` builds CMake for this machine from the same
+patched source, with `__LeptOS__` defined for the C++ files. It lays it out
+as the pack is (`bin/` and `share/cmake-3.31.tar.gz`, nothing unpacked)
+and checks, with a new `HOME`:
+
+- the first run unpacks the modules, and the next one doesn't;
+- `--help-command` reads the unpacked Help;
+- ctest and cpack run;
+- a C project with a subdirectory, a static library, a check, a configured
+  header, a test and a package configures and builds with
+  `-G "Unix Makefiles" -j4`, and its test passes. The make it uses is
+  `ports/make/test/run_host_tests.sh`'s if that has been run: built with
+  make's `leptos.patch`, running commands with `posix_spawn`;
+- cpack makes the package, `cmake -E tar` packs and lists folders, and
+  touching `CMakeLists.txt` makes the build run cmake again;
+- `-DCMAKE_SYSTEM_NAME=LeptOS` loads `Platform/LeptOS.cmake`: a shared
+  library gets its SONAME, a program its `$ORIGIN` RUNPATH, and no `-ldl`.
+
+On LeptOS itself, cmake has not been run yet.

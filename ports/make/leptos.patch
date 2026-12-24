@@ -1,0 +1,57 @@
+diff --git a/lib/glob.c b/lib/glob.c
+index 271a2d1..bd8f14c 100644
+--- a/lib/glob.c
++++ b/lib/glob.c
+@@ -1220,7 +1220,11 @@ glob_in_dir (const char *pattern, const char *directory, int flags,
+ 		  /* If we shall match only directories use the information
+ 		     provided by the dirent call if possible.  */
+ 		  if ((flags & GLOB_ONLYDIR)
+-		      && d->d_type != DT_UNKNOWN && d->d_type != DT_DIR && d->d_type != DT_LNK)
++		      && d->d_type != DT_UNKNOWN && d->d_type != DT_DIR
++#ifdef DT_LNK
++		      && d->d_type != DT_LNK
++#endif
++		      )
+ 		    continue;
+ #endif
+ 
+diff --git a/src/job.c b/src/job.c
+index ea88561..21d35cd 100644
+--- a/src/job.c
++++ b/src/job.c
+@@ -2428,6 +2428,11 @@ child_execute_job (struct childbase *child, int good_stdin, char **argv)
+         }
+ 
+     /* execvp() will use a default PATH if none is set; emulate that.  */
++#ifndef _CS_PATH
++    /* No confstr() (LeptOS): the system's programs are all in /bin.  */
++    if (p == NULL)
++      p = "/bin";
++#else
+     if (p == NULL)
+       {
+         size_t l = confstr (_CS_PATH, NULL, 0);
+@@ -2438,6 +2443,7 @@ child_execute_job (struct childbase *child, int good_stdin, char **argv)
+             p = dp;
+           }
+       }
++#endif
+ 
+     cmd = (char *)find_in_given_path (argv[0], p, NULL, 0);
+   }
+diff --git a/src/main.c b/src/main.c
+index a9d3a64..6b17118 100644
+--- a/src/main.c
++++ b/src/main.c
+@@ -1160,6 +1160,11 @@ temp_stdin_unlink ()
+     }
+ }
+ 
++#ifdef __LeptOS__
++/* LeptOS starts a program on a 16 KiB stack unless it asks for more. */
++const size_t posix_stack_size = 1024 * 1024;
++#endif
++
+ #ifdef MK_OS_ZOS
+ extern char **environ;
+ #endif
