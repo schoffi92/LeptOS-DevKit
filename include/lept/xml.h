@@ -21,6 +21,10 @@
 
 #include <stddef.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 struct xml_attr {
     const char *name;
     const char *value;
@@ -57,4 +61,8 @@ struct xml_node *xml_next(const struct xml_node *n, const char *name);
 /* 1 if the two strings are equal (a helper that needs no C library). */
 int xml_eq(const char *a, const char *b);
 
+
+#ifdef __cplusplus
+}
+#endif
 #endif

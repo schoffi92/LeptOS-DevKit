@@ -24,6 +24,10 @@
 #include <stddef.h>
 #include <sys/types.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #define TLS_CA_FILE "/etc/ssl/certs/ca-certificates.crt"
 
 #define TLS_INSECURE 1          /* tls_connect_ex: do not check the certificate */
@@ -41,3 +45,7 @@ void    tls_close(struct tls *t);   /* says goodbye (close_notify), frees; not t
 const char *tls_version(struct tls *t);
 const char *tls_cipher(struct tls *t);
 int tls_peer_subject(struct tls *t, char *out, size_t cap);
+
+#ifdef __cplusplus
+}
+#endif

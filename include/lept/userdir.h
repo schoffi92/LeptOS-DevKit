@@ -2,6 +2,10 @@
 
 #include <stddef.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /*
  * The current user's home directory, from /etc/passwd. Native programs have
  * no getpwuid, so this parses the file for the uid sys_getcred reports. It
@@ -60,3 +64,7 @@ int user_lang_save(const char *appdata, const char *code);
 #define USER_LOCALE_MAX 512
 int user_locale_get(const char *appdata, const char *key, char *out, size_t sz);
 int user_locale_set(const char *appdata, const char *key, const char *value);
+
+#ifdef __cplusplus
+}
+#endif
