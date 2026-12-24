@@ -22,7 +22,9 @@ others.
 
 - The C library and POSIX: stdio, files and directories, `time`, sockets
   (TCP and UDP, `getaddrinfo`), `poll`, `posix_spawn`, terminals, `mmap`,
-  `dlopen`. There is no `fork`: start programs with `posix_spawn`.
+  `dlopen`, `fork` and the `exec` family (all of POSIX.1-1990:
+  `docs/posix.md`). `posix_spawn` is the lighter way to start a program;
+  in the simulator it is the only one (`fork` and `exec` say `ENOSYS`).
 - LeptOS's libraries: windows and drawing (`gfx.h`), images (`image.h`),
   sound (`audio.h`, `audiodec.h`), translations (`libintl.h`), and the
   rest of their API in `<lept/...>`: UTF-8 (`lept/utf8.h`), the user's

@@ -7,33 +7,38 @@ Interfaces"), not the shell and utilities.
 LeptOS's C library is newlib plus LeptOS's own POSIX layer, both in
 `/lib/libc.so`; its headers are in the devkit (`include/`, and LeptOS's
 own versions of the POSIX headers in `include/leptos/`). The LeptOS
-column below was checked function by function against the devkit's
-`lib/libc.so` (LeptOS 2027.1, devkit of 2026-12-23): a function is
-counted as present only if libc.so exports it and it does more than fail.
+column below was checked function by function against `libc.so` (LeptOS
+2027.1, 2026-12-24): a function is counted as present only if libc.so
+exports it and it does more than fail. The system's own `docs/posix.md`
+has the same from the inside, with how each part is built.
 The macOS, FreeBSD and Linux columns describe macOS 15, FreeBSD 14 and
 Linux with glibc 2.39 (Ubuntu 24.04), from general knowledge.
 
-In short: LeptOS has most of the POSIX base a portable program uses
-(files, directories, sockets, threads, signals between processes,
-sessions and job control, `posix_spawn`, `dlopen`), but not `fork` and
-`exec`, the `*at` calls, Unix-domain sockets, IPv6, shared memory, POSIX
-timers or message queues. It is not a conforming POSIX system, and does
-not say it is.
+In short: LeptOS has every interface of POSIX.1-1990 (`fork` with
+copy-on-write, the `exec` family, `fcntl` record locks, FIFOs, real,
+effective and saved IDs with set-user-ID programs, the `ustar` and
+`cpio` formats; the boot test `p90test` checks them) and most of what a
+portable program uses from the later editions (sockets, threads,
+`posix_spawn`, `poll`, `dlopen`). Missing are the `*at` calls,
+Unix-domain sockets, IPv6, shared memory, POSIX timers and message
+queues. It is not certified, and does not say it conforms to a later
+edition.
 
 ## Compared with macOS, FreeBSD and Linux
 
 | | macOS | FreeBSD | Linux (glibc) | LeptOS |
 |---|---|---|---|---|
-| Conformance | Certified UNIX 03 (POSIX.1-2001 era) | Not certified; close to POSIX.1-2008 | Not certified (glibc aims at POSIX.1-2008/2017) | Partial; not certified |
+| Conformance | Certified UNIX 03 (POSIX.1-2001 era) | Not certified; close to POSIX.1-2008 | Not certified (glibc aims at POSIX.1-2008/2017) | All of POSIX.1-1990 (`_POSIX_VERSION` 199009); parts of the later editions; not certified |
 | C library | libSystem (FreeBSD-derived libc) | FreeBSD libc | glibc | newlib + LeptOS's POSIX layer |
-| `fork`, `exec*` | Yes | Yes | Yes | **No**: they fail with `ENOSYS` |
-| `posix_spawn` | Yes, a system call; `addchdir_np` | Yes (on `vfork`); `addchdir_np` | Yes (on `clone`); `addchdir_np` | **Yes, the only way to start a program**: file actions, flags, process group, signal mask and defaults, `POSIX_SPAWN_SETSID`; no `addchdir` |
+| `fork`, `exec*` | Yes | Yes | Yes | Yes: `fork` copy-on-write, all six `exec`s (`ENOSYS` in the simulator). No `vfork`, `fexecve` |
+| `posix_spawn` | Yes, a system call; `addchdir_np` | Yes (on `vfork`); `addchdir_np` | Yes (on `clone`); `addchdir_np` | Yes, the lighter way (and the simulator's only one): file actions, flags, process group, signal mask and defaults, `POSIX_SPAWN_SETSID`; no `addchdir` |
 | Signals between processes | Yes | Yes | Yes | Yes: `kill`, `killpg`, `SIGCHLD`, `EINTR` and `SA_RESTART` |
 | `SA_SIGINFO`, `siginfo_t` | Yes | Yes | Yes | Yes (sender, child status, fault address) |
 | Realtime signals, `sigqueue` | No | Yes | Yes | No (signals 1-31; no `sigqueue`) |
 | `sigwaitinfo`, `sigtimedwait` | No | Yes | Yes | Yes |
 | `sigaltstack` | Yes | Yes | Yes | No (`SA_ONSTACK` accepted, ignored) |
 | Sessions and job control | Yes | Yes | Yes | Yes: `setsid`, `setpgid`, `tcsetpgrp`, `SIGTSTP`/`SIGTTOU` from the terminal |
+| Real, effective, saved IDs; set-user-ID programs | Yes | Yes | Yes | Yes (`seteuid`, `setegid`; set-ID files on the root volume only); no supplementary groups |
 | Threads (pthreads) | Yes | Yes | Yes | Yes, at most 63 per process, one CPU |
 | Thread cancellation | Yes | Yes | Yes | No (`pthread_cancel` fails) |
 | Barriers, spin locks, `pthread_mutex_timedlock` | No | Yes | Yes | Yes |
@@ -45,11 +50,11 @@ not say it is.
 | POSIX timers (`timer_create`) | No | Yes | Yes | No: `alarm` and `setitimer` |
 | Asynchronous I/O (`aio_*`) | Yes | Yes | Yes (threads in glibc) | No |
 | Message queues (`mq_*`) | No | Yes | Yes | No |
-| `shm_open`, `mmap` of files | Yes | Yes | Yes | No: anonymous `mmap` only |
+| `shm_open`, `mmap` of files | Yes | Yes | Yes | `mmap` of a file as a copy: `MAP_PRIVATE` and read-only `MAP_SHARED`; no writable `MAP_SHARED`, no `shm_open` |
 | System V IPC | Yes | Yes | Yes | No |
 | `*at` calls (`openat`, ...) | Yes | Yes | Yes | No |
-| `mkfifo` | Yes | Yes | Yes | No |
-| File locks (`flock`, `lockf`) | Yes | Yes | Yes | No |
+| `mkfifo` | Yes | Yes | Yes | Yes (RatFS and ext2) |
+| File locks | Yes | Yes | Yes | `fcntl` record locks (`F_SETLK`, `F_SETLKW` with deadlock detection); no `flock`, `lockf` |
 | Unix-domain sockets, `socketpair` | Yes | Yes | Yes | No (`socketpair` fails) |
 | IPv4 / IPv6 | Both | Both | Both | IPv4 only: TCP and UDP |
 | Waiting for many descriptors | `poll`, `select`, kqueue | `poll`, `select`, kqueue | `poll`, `select`, epoll | `poll` (64 at most) and `select`; nothing like kqueue or epoll |
@@ -63,22 +68,29 @@ not say it is.
 
 ### Processes
 
-- **Works:** `posix_spawn`, `posix_spawnp` (looks in `$PATH`, then
+- **Works:** `fork` (copy-on-write; only the calling thread goes on;
+  open file descriptions shared with the child), `execve`, `execv`,
+  `execvp`, `execl`, `execle`, `execlp` (`#!` scripts; the `p` forms
+  search `PATH`, then a pack's command of that name),
+  `posix_spawn`, `posix_spawnp` (looks in `$PATH`, then
   `/bin/<name>`, then `/apps/<name>/bin/<name>`), `waitpid`, `wait`,
   `_exit`, `atexit`, `getpid`, `getppid`, `getpgrp`, `getpgid`,
   `setpgid`, `setsid`, `getsid`, `system` and `popen` (`/bin/sh -c`,
   started with `posix_spawn`).
-- **Spawn attributes:** `setflags`, `setpgroup`, `setsigmask`,
-  `setsigdefault`, and the flags `POSIX_SPAWN_SETPGROUP`,
+- **Spawn attributes** (refused with `ENOSYS` in the simulator):
+  `setflags`, `setpgroup`, `setsigmask`, `setsigdefault`, and the flags
+  `POSIX_SPAWN_SETPGROUP`,
   `POSIX_SPAWN_SETSIGMASK`, `POSIX_SPAWN_SETSIGDEF`,
   `POSIX_SPAWN_SETSID`. LeptOS's own: `posix_spawnattr_setuser_np`
   (the child acts for another user; root only) and glibc's
   `posix_spawn_file_actions_addtcsetpgrp_np`. No scheduling attributes.
 - **File actions:** `addopen`, `adddup2`, `addclose`; no `addchdir`
   (change the directory around the spawn, or have the child do it).
-- **Fail with `ENOSYS`:** `fork`, `execve`, and so `execv`, `execvp`,
-  `execl` and `execlp`.
-- **Missing:** `vfork`, `execle`, `fexecve`, `waitid`.
+- **In the simulator** (its processes are the host's): `fork` and the
+  `exec` family fail with `ENOSYS`.
+- **Not inherited by a `fork`ed child:** sockets and directory streams.
+  Sockets do not survive `exec` either.
+- **Missing:** `vfork`, `fexecve`, `waitid`.
 
 `waitpid` reports how a child ended as on Linux (`WIFEXITED`,
 `WIFSIGNALED`, `WIFSTOPPED`, `WIFCONTINUED`). `WCOREDUMP` is always 0.
@@ -107,21 +119,26 @@ newlib's (1 to 31); see `include/rat/signal.h`.
 
 ### Users and groups
 
-- **Works:** `getuid`, `geteuid`, `getgid`, `getegid`, `setuid`,
-  `setgid` (root only), `getlogin`, `getpwnam`, `getpwuid` and their
-  `_r` forms, `getgrnam`, `getgrgid`.
-- **Missing:** `seteuid`, `setegid`, `setreuid`, `setregid`,
-  supplementary groups (`getgroups`, `setgroups`, `initgroups`),
-  `getlogin_r`, `getgrnam_r`, `getgrgid_r`, and walking the databases
-  (`getpwent`, `getgrent` and their set/end calls).
+- **Works:** real, effective and saved IDs: `getuid`, `geteuid`,
+  `getgid`, `getegid`, `setuid`, `setgid`, `seteuid`, `setegid`;
+  set-user-ID and set-group-ID programs (on the root volume only);
+  `issetugid`; `getgroups` (it returns no groups); `getlogin`, `cuserid`
+  (declared for `_GNU_SOURCE`), `getpwnam`, `getpwuid` and their `_r`
+  forms, `getgrnam`, `getgrgid`.
+- **Missing:** `setreuid`, `setregid`, supplementary groups
+  (`setgroups`, `initgroups`), `getlogin_r`, `getgrnam_r`, `getgrgid_r`,
+  and walking the databases (`getpwent`, `getgrent` and their set/end
+  calls).
 
 ### Files and directories
 
 - **Works:** `open`, `close`, `read`, `write`, `pread`, `pwrite`, `readv`,
-  `writev`, `lseek`, `dup`, `dup2`, `pipe`, `fcntl`, `ioctl`, `fsync`,
+  `writev`, `lseek`, `dup`, `dup2`, `pipe`, `fcntl` (with record locks),
+  `ioctl`, `fsync`,
   `fdatasync` (the same as `fsync`), `ftruncate`, `truncate`, `stat`,
   `fstat`, `lstat`, `access`, `chmod`, `chown`, `lchown`, `link`,
   `symlink`, `readlink`, `unlink`, `rename`, `mkdir`, `rmdir`, `umask`,
+  `creat`, `mkfifo`, `pathconf`, `fpathconf`,
   `utime`, `utimes`, `utimensat`, `futimens`, `realpath`, `chdir`,
   `getcwd`, `statvfs`, `fstatvfs`; `opendir`, `readdir`, `closedir`,
   `rewinddir`, `scandir`, `alphasort`, `glob`, `fnmatch`; `mkstemp`,
@@ -129,24 +146,26 @@ newlib's (1 to 31); see `include/rat/signal.h`.
 - **Missing:** the `*at` calls (`openat`, `fstatat`, `unlinkat`,
   `mkdirat`, `renameat`, `fchmodat`, `faccessat`, `linkat`, `symlinkat`,
   `readlinkat`, `fchownat`, `mkfifoat`, `mknodat`), `fdopendir`, `dirfd`,
-  `fchdir`, `fchmod`, `fchown`, `creat`, `mknod`, `mkfifo`, `dup3`,
-  `pipe2`, `pathconf`, `fpathconf`, `flock`, `lockf`, `posix_fadvise`,
+  `fchdir`, `fchmod`, `fchown`, `mknod`, `dup3`,
+  `pipe2`, `flock`, `lockf`, `posix_fadvise`,
   `posix_fallocate`, `readdir_r`, `seekdir`, `telldir`, `nftw`, `ftw`,
   `wordexp`.
 - A process has at most **32 descriptors**. Names are up to 255 bytes
-  (123 characters on RatFS, the system's filesystem).
+  (123 characters on RatFS, the system's filesystem). RatFS has no hard
+  links (`EPERM`); ext2 has.
 
 ### Terminals
 
-- **Works:** `isatty`, `tcgetattr`, `tcsetattr`, `cfmakeraw`,
+- **Works:** `isatty`, `ttyname`, `ctermid`, `tcgetattr`, `tcsetattr`,
+  `cfmakeraw`, the line speeds (`cfgetispeed`, `cfsetispeed`,
+  `cfgetospeed`, `cfsetospeed`: kept, meaningless on a pseudo-terminal),
+  `tcdrain`, `tcflush`, `tcflow`, `tcsendbreak`,
   `tcgetpgrp`, `tcsetpgrp`, `tcgetsid`, `tcgetwinsize`, `tcsetwinsize`,
   `openpty` (`include/leptos/pty.h`), and the `ioctl`s `TIOCGWINSZ`,
   `TIOCSWINSZ`, `TIOCSCTTY`, `TIOCNOTTY`, `TIOCGPGRP`, `TIOCSPGRP`,
   `TIOCGSID`, `FIONREAD`, `FIONBIO`. With `ISIG`, Ctrl-C, Ctrl-\ and
   Ctrl-Z send `SIGINT`, `SIGQUIT` and `SIGTSTP` to the foreground group.
-- **Missing:** the speed calls (`cfgetispeed`, `cfsetispeed`,
-  `cfgetospeed`, `cfsetospeed`), `tcdrain`, `tcflush`, `tcflow`,
-  `tcsendbreak`, `ttyname`, `ttyname_r`, `ctermid`, `posix_openpt`,
+- **Missing:** `ttyname_r`, `posix_openpt`,
   `grantpt`, `unlockpt`, `ptsname`, `forkpty`, `login_tty`.
 
 ### Waiting on descriptors
@@ -158,12 +177,14 @@ missing (block the signals around the call instead).
 
 ### Memory
 
-- **Works:** `mmap` of anonymous memory, `munmap`, `mprotect`,
+- **Works:** `mmap` of anonymous memory, and of a file as a copy of it
+  (`MAP_PRIVATE`, or `MAP_SHARED` read-only), `munmap`, `mprotect`,
   `aligned_alloc`, `sbrk`.
 - **W^X:** `mmap` refuses `PROT_EXEC`, and `mprotect` makes pages
   readable and executable but never writable as well. A JIT must write
   the code, then switch the pages to `PROT_READ | PROT_EXEC`.
-- **Missing:** `mmap` of files, `msync`, `mlock` and the rest of that
+- **Missing:** a writable `MAP_SHARED` of a file (`ENODEV`), `msync`,
+  `mlock` and the rest of that
   family, `madvise`, `posix_madvise`, `shm_open`, `shm_unlink`,
   `posix_memalign` (use `aligned_alloc`), `brk`.
 - **Stacks:** a program starts on a 16 KiB stack unless it defines
@@ -203,8 +224,8 @@ missing (block the signals around the call instead).
 - **Limits:** at most 63 threads besides the main one; one CPU, so
   threads take turns. A new thread's stack is 256 KiB, with a guard
   page, unless its attributes say otherwise (16 KiB at least).
-- **Do nothing:** `pthread_atfork` (there is no `fork`),
-  `pthread_setschedparam`, `pthread_testcancel`. There is one
+- **`pthread_atfork`:** its handlers run around `fork`, in POSIX's order.
+- **Do nothing:** `pthread_setschedparam`, `pthread_testcancel`. There is one
   scheduling policy (`SCHED_OTHER`) and one priority: `sched_setscheduler`
   and `sched_setparam` accept only those.
 - **Fails:** `pthread_cancel` (`ENOSYS`).
@@ -249,14 +270,12 @@ newlib gives the ISO C library and much of POSIX's: `getopt`,
 
 | A program uses | On LeptOS |
 |---|---|
-| `fork` then `exec` | `posix_spawn` with file actions; `chdir` around it for a working directory |
-| `fork` without `exec` (a worker copy) | a thread, or `posix_spawn` of the same program with arguments that say what to do |
+| `fork` then `exec` | works as it is; `posix_spawn` is lighter, and the simulator has only that |
 | `socketpair`, Unix-domain sockets | two `pipe`s, or TCP on 127.0.0.1 |
 | `epoll`, `kqueue` | `poll` (at most 64 descriptors) |
 | `timer_create` | `setitimer` (one timer per process), or a thread that sleeps |
-| `shm_open`, `mmap` of a file | threads in one process; read the file into memory |
+| `shm_open`, a writable shared `mmap` of a file | threads in one process; write the file back yourself |
 | `openat` and the other `*at` calls | the plain call with a path joined from the directory's |
-| `mkfifo` | a pipe made by the parent and passed to the child |
 | `getrlimit` | nothing to ask: 32 descriptors, the stack size you chose |
 | `getline` | `#define getline __getline` |
 | `posix_memalign` | `aligned_alloc` |

@@ -25,7 +25,7 @@ and a CMake toolchain file (`libraries.md`).
 |---|---|---|---|
 | Kernel | NT, many CPUs | Linux, many CPUs | Its own kernel; services such as mountd, inputd, audiod and the display server run as separate programs. **One CPU**: threads take turns |
 | Programs | PE, DLLs | ELF, `.so` | ELF, `.so` through `/lib/ld.so` |
-| C library | UCRT | glibc | newlib plus LeptOS's POSIX layer. No `fork`, only `posix_spawn` |
+| C library | UCRT | glibc | newlib plus LeptOS's POSIX layer: all of POSIX.1-1990 (`fork`, `exec`, record locks, FIFOs, set-user-ID), much of the later editions (`docs/posix.md`) |
 | Windowing | win32k + DWM | X11 or Wayland | The display server: each window is a pixel buffer shared with it (`libgfx`) |
 | GPU drivers | WDDM, D3D, Vulkan and GL from the vendor | Mesa (GL 4.6, Vulkan) | **None.** OpenGL 1.1 drawn in software |
 | Sound | Audio service (WASAPI) | PipeWire (+ ALSA) | `audiod`, output only |
@@ -56,7 +56,7 @@ and a CMake toolchain file (`libraries.md`).
 | Registry | dconf / GSettings, `~/.config` | Plain files in `~/.config/<app>/`. `regd` only tracks installed packs |
 | DLLs, `LoadLibrary`, COM | `.so`, `dlopen` | `dlopen` / `dlsym` and libffi. No COM-style component model |
 | Win32 threads | pthreads | pthreads and semaphores (at most 64 threads, one CPU; `docs/threads.md`) |
-| `CreateProcess` | `fork` / `exec` | `posix_spawn` |
+| `CreateProcess` | `fork` / `exec` | `posix_spawn`, or `fork` / `exec` (copy-on-write) |
 | Clipboard | X11 / Wayland selections | `clipd`: text only, up to 255 bytes |
 | Translations (MUI) | gettext | gettext (`libintl`, Lua `sys.gettext`) |
 | Screenshots | GDI / Desktop Duplication | `gfx_screenshot` (the logged-in user only; `docs/screenshots.md`) |
