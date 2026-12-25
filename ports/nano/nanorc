@@ -1,0 +1,20 @@
+## nano's global settings on LeptOS: /apps/nano/etc/nanorc, from the pack.
+## Settings of your own go in ~/.config/nano/nanorc (or ~/.nanorc); they
+## come after these. See "man nanorc" on another system, or
+## https://nano-editor.org/dist/latest/nanorc.5.html, for what can be set.
+
+## Syntax colouring, for the languages nano knows.
+include "/apps/nano/share/nano/*.nanorc"
+
+## The LeptOS Terminal shows bold and reverse but neither underline nor
+## dim, so the colours nano uses are left as they are (bold and reverse).
+
+## Long lines wrapped onto the next screen lines, instead of scrolling
+## sideways (Alt-S toggles it).
+# set softwrap
+
+## Line numbers on the left (Alt-N toggles it).
+# set linenumbers
+
+## Remember where the cursor was in each file.
+# set positionlog

@@ -1,0 +1,637 @@
+diff --git a/Makefile.in b/Makefile.in
+index e602bee..e5cdc84 100644
+--- a/Makefile.in
++++ b/Makefile.in
+@@ -37,7 +37,7 @@ endif
+ OBJ_DIR=./obj
+ MAN_DIR=@srcdir@/manpages
+ 
+-_COMMONOBJS=dbutil.o buffer.o dbhelpers.o \
++_COMMONOBJS=leptos-relay.o dbutil.o buffer.o dbhelpers.o \
+ 		dss.o bignum.o \
+ 		signkey.o rsa.o dbrandom.o \
+ 		queue.o \
+diff --git a/src/atomicio.c b/src/atomicio.c
+index 2aacf51..150e46a 100644
+--- a/src/atomicio.c
++++ b/src/atomicio.c
+@@ -43,6 +43,12 @@ atomicio(ssize_t (*f) (int, void *, size_t), int fd, void *_s, size_t n)
+ 
+ 	while (n > pos) {
+ 		res = (f) (fd, s + pos, n - pos);
++#if DROPBEAR_LEPTOS
++		/* LeptOS's read and write return int (newlib's default), and f
++		 * says ssize_t: only the low 32 bits are theirs, so a -1 would
++		 * read as 4294967295. A count here is never that big. */
++		res = (int)res;
++#endif
+ 		switch (res) {
+ 		case -1:
+ 			if (errno == EINTR || errno == EAGAIN)
+diff --git a/src/dbutil.c b/src/dbutil.c
+index a341413..a1fa1f4 100644
+--- a/src/dbutil.c
++++ b/src/dbutil.c
+@@ -50,7 +50,7 @@
+ 
+ #include "config.h"
+ 
+-#ifdef __linux__
++#if defined(__linux__) && !defined(__LeptOS__) /* gcc says __linux__ for LeptOS */
+ #define _GNU_SOURCE
+ /* To call clock_gettime() directly */
+ #include <sys/syscall.h>
+@@ -658,6 +658,10 @@ void setnonblocking(int fd) {
+ }
+ 
+ void disallow_core() {
++#ifndef RLIMIT_CORE
++	/* LeptOS: no rlimits, and no core files to disallow */
++}
++#else
+ 	struct rlimit lim = {0};
+ 	if (getrlimit(RLIMIT_CORE, &lim) < 0) {
+ 		TRACE(("getrlimit(RLIMIT_CORE) failed"));
+@@ -667,6 +671,7 @@ void disallow_core() {
+ 		TRACE(("setrlimit(RLIMIT_CORE) failed"));
+ 	}
+ }
++#endif /* RLIMIT_CORE */
+ 
+ /* Returns DROPBEAR_SUCCESS or DROPBEAR_FAILURE, with the result in *val */
+ int m_str_to_uint(const char* str, unsigned int *val) {
+diff --git a/src/gensignkey.c b/src/gensignkey.c
+index ad62b90..1686c49 100644
+--- a/src/gensignkey.c
++++ b/src/gensignkey.c
+@@ -103,6 +103,22 @@ int signkey_generate(enum signkey_type keytype, int bits, const char* filename,
+ 	key = NULL;
+ 	buf_setpos(buf, 0);
+ 
++#if DROPBEAR_LEPTOS
++	{
++		/* LeptOS has no /etc/dropbear to begin with: make it (the host
++		 * keys of dropbear -R go there), as only root may read it */
++		char *dir = m_strdup(filename);
++		char *slash = strrchr(dir, '/');
++		if (slash != NULL && slash != dir) {
++			*slash = '\0';
++			if (mkdir(dir, S_IRWXU) < 0 && errno != EEXIST) {
++				TRACE(("mkdir %s: %s", dir, strerror(errno)))
++			}
++		}
++		m_free(dir);
++	}
++#endif
++
+ 	fn_temp = m_malloc(strlen(filename) + 30);
+ 	snprintf(fn_temp, strlen(filename)+30, "%s.tmp%d", filename, getpid());
+ 	ret = buf_writefile(buf, fn_temp, 0);
+diff --git a/src/leptos-relay.c b/src/leptos-relay.c
+new file mode 100644
+index 0000000..99ba9f6
+--- /dev/null
++++ b/src/leptos-relay.c
+@@ -0,0 +1,300 @@
++/* leptos-relay.c - a connection's session in a child, over pipes (LeptOS).
++ *
++ * Dropbear's server forks a child for each connection, and the child
++ * talks to the client over the accepted socket. A child forked on LeptOS
++ * does not get its parent's sockets (docs/posix.md in the devkit), and
++ * there is no fexecve to hand one over by re-running dropbear either.
++ *
++ * So the server keeps each connection's socket and relays it. The child
++ * gets two pipes instead, which fork does pass on: one with what the
++ * client sent, one for what goes back. It runs the session on them as on
++ * a socket: common_session_init takes an input and an output descriptor,
++ * as inetd mode (stdin and stdout) needs. The server's select loop moves
++ * the bytes both ways, and the connection's addresses, which
++ * getsockname and getpeername can't give for a pipe, are kept from
++ * before the fork for get_socket_address.
++ *
++ * DROPBEAR_LEPTOS (localoptions.h) turns this on; test/run_host_tests.sh
++ * turns it on on Linux too, where the child then closes the socket it got.
++ */
++
++#include "includes.h"
++#include "dbutil.h"
++#include "leptos-relay.h"
++
++#if DROPBEAR_LEPTOS
++
++#define RELAY_MAX 32            /* connections at once */
++#define RELAY_BUF 65536         /* bytes buffered each way */
++
++struct half {
++	unsigned char *buf;
++	size_t len;
++	int eof;                    /* no more will come in */
++};
++
++struct relay {
++	int sock;                   /* the client's connection; -1: a free slot */
++	int to_child;               /* we write what the client sent; -1 once closed */
++	int from_child;             /* we read what goes to the client */
++	struct half up;             /* client -> child */
++	struct half down;           /* child -> client */
++};
++
++static struct relay relays[RELAY_MAX];
++static int relays_ready;
++
++/* In a child: its pipes, and its connection's addresses. */
++static int child_in = -1, child_out = -1;
++static struct sockaddr_storage child_local, child_remote;
++static socklen_t child_local_len, child_remote_len;
++
++static void relays_init(void) {
++	int i;
++	if (relays_ready) {
++		return;
++	}
++	for (i = 0; i < RELAY_MAX; i++) {
++		relays[i].sock = -1;
++	}
++	relays_ready = 1;
++}
++
++static void set_nonblock(int fd) {
++	int flags = fcntl(fd, F_GETFL, 0);
++	if (flags >= 0) {
++		(void)fcntl(fd, F_SETFL, flags | O_NONBLOCK);
++	}
++}
++
++static void relay_free(struct relay *r) {
++	m_close(r->sock);
++	m_close(r->to_child);
++	m_close(r->from_child);
++	m_free(r->up.buf);
++	m_free(r->down.buf);
++	memset(r, 0, sizeof(*r));
++	r->sock = r->to_child = r->from_child = -1;
++}
++
++pid_t leptos_relay_fork(int sock, int *sock_in, int *sock_out) {
++	int up[2], down[2];
++	struct relay *r = NULL;
++	pid_t pid;
++	int i;
++
++	relays_init();
++	for (i = 0; i < RELAY_MAX; i++) {
++		if (relays[i].sock < 0) {
++			r = &relays[i];
++			break;
++		}
++	}
++	if (r == NULL) {
++		errno = EAGAIN;
++		return -1;
++	}
++
++	/* The child keeps these: its copy of memory is its parent's. */
++	child_local_len = sizeof(child_local);
++	if (getsockname(sock, (struct sockaddr*)&child_local, &child_local_len) < 0) {
++		child_local_len = 0;
++	}
++	child_remote_len = sizeof(child_remote);
++	if (getpeername(sock, (struct sockaddr*)&child_remote, &child_remote_len) < 0) {
++		child_remote_len = 0;
++	}
++
++	if (pipe(up) < 0) {
++		return -1;
++	}
++	if (pipe(down) < 0) {
++		m_close(up[0]);
++		m_close(up[1]);
++		return -1;
++	}
++
++	pid = fork();
++	if (pid < 0) {
++		m_close(up[0]);
++		m_close(up[1]);
++		m_close(down[0]);
++		m_close(down[1]);
++		return -1;
++	}
++
++	if (pid == 0) {
++		/* The child: none of the other connections are its business, and
++		 * an end of their pipes left open here would keep them from ever
++		 * seeing the end of their sessions. */
++		for (i = 0; i < RELAY_MAX; i++) {
++			if (relays[i].sock >= 0) {
++				m_close(relays[i].sock);
++				m_close(relays[i].to_child);
++				m_close(relays[i].from_child);
++			}
++		}
++		m_close(sock);
++		m_close(up[1]);
++		m_close(down[0]);
++		child_in = up[0];
++		child_out = down[1];
++		*sock_in = child_in;
++		*sock_out = child_out;
++		return 0;
++	}
++
++	/* The server */
++	m_close(up[0]);
++	m_close(down[1]);
++	r->sock = sock;
++	r->to_child = up[1];
++	r->from_child = down[0];
++	r->up.buf = m_malloc(RELAY_BUF);
++	r->down.buf = m_malloc(RELAY_BUF);
++	r->up.len = r->down.len = 0;
++	r->up.eof = r->down.eof = 0;
++	set_nonblock(r->sock);
++	set_nonblock(r->to_child);
++	set_nonblock(r->from_child);
++	return pid;
++}
++
++static void watch(int fd, fd_set *set, int *maxfd) {
++	if (fd >= 0 && fd < FD_SETSIZE) {
++		FD_SET(fd, set);
++		if (fd > *maxfd) {
++			*maxfd = fd;
++		}
++	}
++}
++
++void leptos_relay_fdset(fd_set *readfds, fd_set *writefds, int *maxfd) {
++	int i;
++	relays_init();
++	for (i = 0; i < RELAY_MAX; i++) {
++		struct relay *r = &relays[i];
++		if (r->sock < 0) {
++			continue;
++		}
++		if (!r->up.eof && r->up.len < RELAY_BUF) {
++			watch(r->sock, readfds, maxfd);
++		}
++		if (r->up.len > 0 && r->to_child >= 0) {
++			watch(r->to_child, writefds, maxfd);
++		}
++		if (!r->down.eof && r->down.len < RELAY_BUF) {
++			watch(r->from_child, readfds, maxfd);
++		}
++		if (r->down.len > 0) {
++			watch(r->sock, writefds, maxfd);
++		}
++	}
++}
++
++/* Reads what is there into h; end of input or an error ends h. */
++static void fill(int fd, struct half *h) {
++	ssize_t n = read(fd, h->buf + h->len, RELAY_BUF - h->len);
++	if (n > 0) {
++		h->len += n;
++	} else if (n == 0 || (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)) {
++		h->eof = 1;
++	}
++}
++
++/* Writes what h holds; 0 if the other end is gone. */
++static int drain(int fd, struct half *h) {
++	ssize_t n = write(fd, h->buf, h->len);
++	if (n > 0) {
++		memmove(h->buf, h->buf + n, h->len - n);
++		h->len -= n;
++	} else if (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR) {
++		return 0;
++	}
++	return 1;
++}
++
++static int relay_isset(int fd, const fd_set *set) {
++	return fd >= 0 && fd < FD_SETSIZE && FD_ISSET(fd, set);
++}
++
++void leptos_relay_run(const fd_set *readfds, const fd_set *writefds) {
++	int i;
++	relays_init();
++	for (i = 0; i < RELAY_MAX; i++) {
++		struct relay *r = &relays[i];
++		if (r->sock < 0) {
++			continue;
++		}
++
++		/* client -> child */
++		if (relay_isset(r->sock, readfds)) {
++			fill(r->sock, &r->up);
++		}
++		if (r->to_child >= 0 && r->up.len > 0 && relay_isset(r->to_child, writefds)
++				&& !drain(r->to_child, &r->up)) {
++			/* the session has gone: drop what was for it */
++			r->up.len = 0;
++			r->up.eof = 1;
++		}
++		if (r->up.eof && r->up.len == 0 && r->to_child >= 0) {
++			/* the client is done: so is the session's input */
++			m_close(r->to_child);
++			r->to_child = -1;
++		}
++
++		/* child -> client */
++		if (relay_isset(r->from_child, readfds)) {
++			fill(r->from_child, &r->down);
++		}
++		if (r->down.len > 0 && relay_isset(r->sock, writefds)
++				&& !drain(r->sock, &r->down)) {
++			/* the client has gone: the session ends when its input does */
++			r->down.len = 0;
++			r->up.eof = 1;
++			r->up.len = 0;
++			if (r->to_child >= 0) {
++				m_close(r->to_child);
++				r->to_child = -1;
++			}
++		}
++
++		if (r->down.eof && r->down.len == 0) {
++			/* the session has ended and all it said has gone out */
++			relay_free(r);
++		}
++	}
++}
++
++int leptos_relay_output(int sock_in) {
++	return (sock_in >= 0 && sock_in == child_in) ? child_out : sock_in;
++}
++
++static int relayed_address(int fd, const struct sockaddr_storage *saved,
++		socklen_t saved_len, struct sockaddr *addr, socklen_t *len) {
++	if (fd < 0 || (fd != child_in && fd != child_out) || saved_len == 0) {
++		return 0;
++	}
++	if (*len > saved_len) {
++		*len = saved_len;
++	}
++	memcpy(addr, saved, *len);
++	*len = saved_len;
++	return 1;
++}
++
++int leptos_getsockname(int fd, struct sockaddr *addr, socklen_t *len) {
++	if (relayed_address(fd, &child_local, child_local_len, addr, len)) {
++		return 0;
++	}
++	return getsockname(fd, addr, len);
++}
++
++int leptos_getpeername(int fd, struct sockaddr *addr, socklen_t *len) {
++	if (relayed_address(fd, &child_remote, child_remote_len, addr, len)) {
++		return 0;
++	}
++	return getpeername(fd, addr, len);
++}
++
++#endif /* DROPBEAR_LEPTOS */
+diff --git a/src/leptos-relay.h b/src/leptos-relay.h
+new file mode 100644
+index 0000000..85f35fd
+--- /dev/null
++++ b/src/leptos-relay.h
+@@ -0,0 +1,30 @@
++/* leptos-relay.h - a connection's session in a child, over pipes (LeptOS).
++ * See leptos-relay.c. */
++#ifndef DROPBEAR_LEPTOS_RELAY_H
++#define DROPBEAR_LEPTOS_RELAY_H
++
++#include "includes.h"
++
++#if DROPBEAR_LEPTOS
++/* The server: instead of fork(). Returns the child's pid to the server,
++ * which keeps sock and relays it; 0 to the child, with *sock_in and
++ * *sock_out the pipes to run the session on; -1 on failure (sock is left
++ * to the caller). */
++pid_t leptos_relay_fork(int sock, int *sock_in, int *sock_out);
++
++/* The server's select loop: what the relays wait for, and then the
++ * moving of their bytes. */
++void leptos_relay_fdset(fd_set *readfds, fd_set *writefds, int *maxfd);
++void leptos_relay_run(const fd_set *readfds, const fd_set *writefds);
++
++/* The session's output for an input descriptor: the other pipe in a
++ * relayed child, else the descriptor itself (a socket). */
++int leptos_relay_output(int sock_in);
++
++/* getsockname and getpeername, which give a relayed child its
++ * connection's addresses for either of its pipes. */
++int leptos_getsockname(int fd, struct sockaddr *addr, socklen_t *len);
++int leptos_getpeername(int fd, struct sockaddr *addr, socklen_t *len);
++#endif
++
++#endif
+diff --git a/src/netio.c b/src/netio.c
+index 6249f85..13142f6 100644
+--- a/src/netio.c
++++ b/src/netio.c
+@@ -1,6 +1,13 @@
+ #include "netio.h"
+ #include "list.h"
+ #include "dbutil.h"
++#include "leptos-relay.h"
++
++#if DROPBEAR_LEPTOS
++/* a relayed session's pipes have their connection's addresses */
++#define getsockname leptos_getsockname
++#define getpeername leptos_getpeername
++#endif
+ #include "session.h"
+ #include "debug.h"
+ #include "runopts.h"
+diff --git a/src/sshpty.c b/src/sshpty.c
+index 9f12d67..e0387d3 100644
+--- a/src/sshpty.c
++++ b/src/sshpty.c
+@@ -60,6 +60,13 @@ pty_allocate(int *ptyfd, int *ttyfd, char *namebuf, int namebuflen)
+ 		return 0;
+ 	}
+ 	name = ttyname(*ttyfd);
++#if DROPBEAR_LEPTOS
++	if (!name) {
++		/* LeptOS: the ends of a pty have no names. Nothing opens it by
++		 * name here (pty_make_controlling_tty), nor owns it (pty_setowner) */
++		name = "pty";
++	}
++#endif
+ 	if (!name) {
+ 		dropbear_exit("ttyname fails for openpty device");
+ 	}
+@@ -247,6 +254,10 @@ pty_allocate(int *ptyfd, int *ttyfd, char *namebuf, int namebuflen)
+ void
+ pty_release(const char *tty_name)
+ {
++#if DROPBEAR_LEPTOS
++	(void)tty_name;		/* not a file to give back */
++	return;
++#endif
+ 	if (chown(tty_name, (uid_t) 0, (gid_t) 0) < 0
+ 			&& (errno != ENOENT)) {
+ 		dropbear_log(LOG_ERR,
+@@ -273,6 +284,20 @@ pty_make_controlling_tty(int *ttyfd, const char *tty_name)
+ 	 * we disable the signal which would STOP the process - matt */
+ 	signal(SIGTTOU, SIG_IGN);
+ 
++#if DROPBEAR_LEPTOS
++	/* LeptOS: a new session, and the pty (which has no name to open
++	 * again, nor a /dev/tty to check with) as its controlling terminal */
++	(void)tty_name;
++	(void)fd;
++	if (setsid() < 0) {
++		dropbear_log(LOG_ERR, "setsid: %.100s", strerror(errno));
++	}
++	if (ioctl(*ttyfd, TIOCSCTTY, NULL) < 0) {
++		dropbear_log(LOG_ERR, "ioctl(TIOCSCTTY): %.100s", strerror(errno));
++	}
++	return;
++#endif
++
+ 	/* First disconnect from the old controlling tty. */
+ #ifdef TIOCNOTTY
+ 	fd = open(_PATH_TTY, O_RDWR | O_NOCTTY);
+@@ -360,6 +385,12 @@ pty_setowner(struct passwd *pw, const char *tty_name)
+ 	mode_t mode;
+ 	struct stat st;
+ 
++#if DROPBEAR_LEPTOS
++	/* LeptOS: no file to own; the pty is the session's */
++	(void)pw; (void)tty_name; (void)grp; (void)gid; (void)mode; (void)st;
++	return;
++#endif
++
+ 	/* Determine the group to make the owner of the tty. */
+ 	grp = getgrnam("tty");
+ 	if (grp) {
+diff --git a/src/svr-main.c b/src/svr-main.c
+index a77343c..20f2bef 100644
+--- a/src/svr-main.c
++++ b/src/svr-main.c
+@@ -29,6 +29,7 @@
+ #include "signkey.h"
+ #include "runopts.h"
+ #include "dbrandom.h"
++#include "leptos-relay.h"
+ #include "crypto_desc.h"
+ 
+ static size_t listensockets(int *sock, size_t sockcount, int *maxfd);
+@@ -130,6 +131,10 @@ static void main_inetd() {
+ #if NON_INETD_MODE
+ static void main_noinetd(int argc, char ** argv, const char* multipath) {
+ 	fd_set fds;
++#if DROPBEAR_LEPTOS
++	fd_set wfds;
++	int relay_in = -1, relay_out = -1;
++#endif
+ 	unsigned int i, j;
+ 	int val;
+ 	int maxsock = -1;
+@@ -227,7 +232,14 @@ static void main_noinetd(int argc, char ** argv, const char* multipath) {
+ 			}
+ 		}
+ 
++#if DROPBEAR_LEPTOS
++		/* and the connections the server relays to their sessions */
++		DROPBEAR_FD_ZERO(&wfds);
++		leptos_relay_fdset(&fds, &wfds, &maxsock);
++		val = select(maxsock+1, &fds, &wfds, NULL, NULL);
++#else
+ 		val = select(maxsock+1, &fds, NULL, NULL, NULL);
++#endif
+ 
+ 		if (ses.exitflag) {
+ 			unlink(svr_opts.pidfile);
+@@ -246,6 +258,10 @@ static void main_noinetd(int argc, char ** argv, const char* multipath) {
+ 			dropbear_exit("Listening socket error");
+ 		}
+ 
++#if DROPBEAR_LEPTOS
++		leptos_relay_run(&fds, &wfds);
++#endif
++
+ 		/* close fds which have been authed or closed - svr-auth.c handles
+ 		 * closing the auth sockets on success */
+ 		for (i = 0; i < MAX_UNAUTH_CLIENTS; i++) {
+@@ -309,6 +325,13 @@ static void main_noinetd(int argc, char ** argv, const char* multipath) {
+ 
+ #if DEBUG_NOFORK
+ 			fork_ret = 0;
++#elif DROPBEAR_LEPTOS
++			/* a forked child gets no sockets: it gets pipes, relayed */
++			fork_ret = leptos_relay_fork(childsock, &relay_in, &relay_out);
++			if (fork_ret < 0) {
++				m_close(childpipe[0]);
++				m_close(childpipe[1]);
++			}
+ #else
+ 			fork_ret = fork();
+ #endif
+@@ -326,6 +349,9 @@ static void main_noinetd(int argc, char ** argv, const char* multipath) {
+ 				m_close(childpipe[1]);
+ 				preauth_addrs[conn_idx] = remote_host;
+ 				remote_host = NULL;
++#if DROPBEAR_LEPTOS
++				childsock = -1;		/* the relay has it */
++#endif
+ 
+ 			} else {
+ 
+@@ -391,6 +417,9 @@ static void main_noinetd(int argc, char ** argv, const char* multipath) {
+ #endif /* DROPBEAR_DO_REEXEC */
+ 				}
+ 
++#if DROPBEAR_LEPTOS
++				childsock = relay_in;	/* relay_out: leptos_relay_output() */
++#endif
+ 				/* start the session */
+ 				svr_session(childsock, childpipe[1]);
+ 				/* don't return */
+diff --git a/src/svr-session.c b/src/svr-session.c
+index 42f9ea0..cf27983 100644
+--- a/src/svr-session.c
++++ b/src/svr-session.c
+@@ -40,6 +40,7 @@
+ #include "auth.h"
+ #include "runopts.h"
+ #include "crypto_desc.h"
++#include "leptos-relay.h"
+ #include "fuzz.h"
+ 
+ static void svr_remoteclosed(void);
+@@ -97,7 +98,11 @@ void svr_session(int sock, int childpipe) {
+ 	char *host, *port;
+ 	size_t len;
+ 
++#if DROPBEAR_LEPTOS
++	common_session_init(sock, leptos_relay_output(sock));
++#else
+ 	common_session_init(sock, sock);
++#endif
+ 
+ 	/* Initialise server specific parts of the session */
+ 	svr_ses.childpipe = childpipe;
+diff --git a/src/sysoptions.h b/src/sysoptions.h
+index b104836..a7c6d25 100644
+--- a/src/sysoptions.h
++++ b/src/sysoptions.h
+@@ -417,6 +417,13 @@
+ /* free memory before exiting */
+ #define DROPBEAR_CLEANUP 1
+ 
++/* LeptOS (leptos.patch): a connection's session over pipes from the server
++ * (leptos-relay.c), and ptys without names (sshpty.c). localoptions.h
++ * turns it on for LeptOS. */
++#ifndef DROPBEAR_LEPTOS
++#define DROPBEAR_LEPTOS 0
++#endif
++
+ /* Use this string since some implementations might special-case it */
+ #define DROPBEAR_KEEPALIVE_STRING "keepalive@openssh.com"
+ 

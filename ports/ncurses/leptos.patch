@@ -1,0 +1,50 @@
+diff --git a/misc/terminfo.src b/misc/terminfo.src
+index f111e53..8884c98 100644
+--- a/misc/terminfo.src
++++ b/misc/terminfo.src
+@@ -660,7 +660,7 @@ decid+cpr|ncurses extension for DECID,
+ # ansi -- this terminfo expresses the largest subset of X3.64 that will fit in
+ # standard terminfo.  Assumes ANSI.SYS-compatible attributes and color.
+ # From: Eric S. Raymond <esr@snark.thyrsus.com> Nov 6 1995
+-ansi|ansi/pc-term compatible with color,
++ansi-pc|ansi/pc-term compatible with color,
+ 	use=ansi+enq, use=ecma+color, use=klone+sgr8, use=ansi-m,
+ 
+ # ansi-generic is a vanilla ANSI terminal. This is assumed to implement
+@@ -27999,3 +27999,36 @@ v3220|LANPAR Vision II model 3220/3221/3222,
+ #	+ add xterm+keypad to pccon+base -TD
+ #
+ ######## SHANTIH!  SHANTIH!  SHANTIH!
++
++######## LeptOS
++#
++# The Terminal of LeptOS, a desktop app, sets TERM=ansi. It is an ANSI
++# terminal of the plain kind: cursor addressing, erasing, 16 colours, bold and
++# reverse; no insert or delete (of characters or of lines), no scrolling
++# region, no index or reverse index, no alternate screen, no line drawing
++# characters. The wrap at the last column waits for the next character, as
++# xterm's does. Its keys are xterm's: \E[?2027h asks for the F-keys and
++# for the modifiers (\E[1;5D: Ctrl+Left), as smkx. Backspace sends DEL.
++#
++# Its name on LeptOS is "ansi", so this entry takes that name here, and the
++# stock "ansi" (an MS-DOS ANSI.SYS-like terminal) is "ansi-pc" (leptos.patch).
++leptos|ansi|LeptOS Terminal,
++	am, msgr, xenl,
++	colors#16, cols#80, it#8, lines#25, pairs#256,
++	bel=^G, bold=\E[1m, civis=\E[?25l, clear=\E[H\E[2J,
++	cnorm=\E[?25h, cr=\r, cub=\E[%p1%dD, cub1=^H,
++	cud1=\n, cuf=\E[%p1%dC, cuf1=\E[C,
++	cup=\E[%i%p1%d;%p2%dH, ed=\E[J, el=\E[K, el1=\E[1K,
++	home=\E[H, hpa=\E[%i%p1%dG, ht=^I, ind=\n,
++	kbs=\177, kcub1=\E[D, kcud1=\E[B, kcuf1=\E[C, kcuu1=\E[A,
++	kdch1=\E[3~, kend=\E[F, kf1=\EOP, kf10=\E[21~, kf11=\E[23~,
++	kf12=\E[24~, kf2=\EOQ, kf3=\EOR, kf4=\EOS, kf5=\E[15~,
++	kf6=\E[17~, kf7=\E[18~, kf8=\E[19~, kf9=\E[20~,
++	khome=\E[H, kich1=\E[2~, knp=\E[6~, kpp=\E[5~,
++	op=\E[39;49m, rc=\E8, rev=\E[7m, rmkx=\E[?2027l,
++	rmso=\E[27m, sc=\E7,
++	setab=\E[%?%p1%{8}%<%t4%p1%d%e10%p1%{8}%-%d%;m,
++	setaf=\E[%?%p1%{8}%<%t3%p1%d%e9%p1%{8}%-%d%;m,
++	sgr=\E[0%?%p1%p3%|%t;7%;%?%p6%t;1%;m, sgr0=\E[0m,
++	smkx=\E[?2027h, smso=\E[7m, vpa=\E[%i%p1%dd,
++	use=xterm+pcc2, use=xterm+pce2, use=xterm+pcf2,

@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "name": "sqlite3",
+  "version": "3.55.0",
+  "type": "native-app",
+  "entry": { "exec": "bin/sqlite3", "args": [] },
+  "terminal": true,
+  "title": "SQLite",
+  "description": "SQLite 3.55.0's shell: open a database file and work in it with SQL. Run it from a shell as /apps/sqlite3/bin/sqlite3.",
+  "company": "SQLite (public domain; LeptOS port)",
+  "files": [
+    { "path": "bin/sqlite3", "mode": "0755", "uid": 0, "gid": 0 }
+  ],
+  "permissions": [],
+  "needs": []
+}

@@ -9,10 +9,15 @@ ports/*/upstream/
 ports/*/build/
 ports/*/work/
 ports/*/dist/
+ports/ncurses/build-host/
 # libc++, installed by ports/libcxx/build.sh
 include/c++/
 # libuv, installed by ports/libuv/build.sh install
 include/uv.h
 include/uv/
+# SQLite and ncurses, installed by their build.sh install
+include/sqlite3.h
+include/sqlite3ext.h
+include/ncursesw/
 # clang, installed by ports/clang/build.sh
 /clang/

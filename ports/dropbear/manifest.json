@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "name": "dropbear",
+  "version": "2026.95",
+  "type": "native-daemon",
+  "entry": { "exec": "bin/dropbear", "args": ["-F", "-R"] },
+  "service": { "user": "root", "enable": false, "restart": "on-failure" },
+  "title": "Dropbear SSH",
+  "description": "Dropbear 2026.95: an SSH server (the service, off until started: sudo service start dropbear) that takes keys from ~/.ssh/authorized_keys, and the client tools dbclient, scp, dropbearkey and dropbearconvert in /apps/dropbear/bin.",
+  "company": "Matt Johnston (MIT licence; LeptOS port)",
+  "files": [
+    { "path": "bin/dropbear", "mode": "0755", "uid": 0, "gid": 0 },
+    { "path": "bin/dbclient", "mode": "0755", "uid": 0, "gid": 0 },
+    { "path": "bin/dropbearkey", "mode": "0755", "uid": 0, "gid": 0 },
+    { "path": "bin/dropbearconvert", "mode": "0755", "uid": 0, "gid": 0 },
+    { "path": "bin/scp", "mode": "0755", "uid": 0, "gid": 0 },
+    { "path": "share/doc/dropbear/LICENSE", "mode": "0644", "uid": 0, "gid": 0 }
+  ],
+  "permissions": [],
+  "needs": []
+}

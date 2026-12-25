@@ -1,0 +1,60 @@
+diff --git a/lib/getdtablesize.c b/lib/getdtablesize.c
+index cc82395..e0299cd 100644
+--- a/lib/getdtablesize.c
++++ b/lib/getdtablesize.c
+@@ -103,6 +103,15 @@ getdtablesize (void)
+ #  define rlim_cur rlim_max
+ # endif
+ 
++# if defined __LeptOS__
++/* LeptOS has no getrlimit: the limit of open files is sysconf's. */
++int
++getdtablesize (void)
++{
++  long n = sysconf (_SC_OPEN_MAX);
++  return 0 < n && n <= INT_MAX ? n : INT_MAX;
++}
++# else
+ int
+ getdtablesize (void)
+ {
+@@ -117,5 +126,6 @@ getdtablesize (void)
+ 
+   return INT_MAX;
+ }
++# endif
+ 
+ #endif
+diff --git a/lib/getprogname.c b/lib/getprogname.c
+index 3d63447..afc82e1 100644
+--- a/lib/getprogname.c
++++ b/lib/getprogname.c
+@@ -53,7 +53,10 @@
+ char const *
+ getprogname (void)
+ {
+-# if HAVE_DECL_PROGRAM_INVOCATION_SHORT_NAME                /* glibc, BeOS */
++# if defined __LeptOS__  /* in its libc, declared for Cygwin only */
++  extern char *program_invocation_short_name;
++  return program_invocation_short_name;
++# elif HAVE_DECL_PROGRAM_INVOCATION_SHORT_NAME                /* glibc, BeOS */
+   /* https://www.gnu.org/software/libc/manual/html_node/Error-Messages.html */
+   return program_invocation_short_name;
+ # elif HAVE_DECL_PROGRAM_INVOCATION_NAME                    /* glibc, BeOS */
+diff --git a/src/definitions.h b/src/definitions.h
+index eb83230..07462ef 100644
+--- a/src/definitions.h
++++ b/src/definitions.h
+@@ -21,6 +21,12 @@
+ 
+ #ifdef HAVE_CONFIG_H
+ #include <config.h>
++
++#ifdef __LeptOS__
++/* LeptOS is built by a gcc that says __linux__; it has no Linux console. */
++#undef __linux__
++#undef __linux
++#endif
+ #endif
+ 
+ #ifdef NEED_XOPEN_SOURCE_EXTENDED
