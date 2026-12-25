@@ -52,9 +52,12 @@ fi                                      # (else: already applied)
 # Found by configure: posix_spawn, which make prefers to fork and exec;
 # mkfifo, so the jobserver (-j) is a FIFO, make 4.4's default; no pselect,
 # so make waits for a job token with read() and SIGCHLD.
+# configure again when LeptOS's libc is newer than what it found: a new
+# devkit brings functions (mkfifo, ttyname, ...) that change config.h.
 mkdir -p "$BUILD"
 cd "$BUILD"
-if [ ! -f Makefile ]; then
+if [ ! -f Makefile ] || [ "$DK/lib/libc.so" -nt config.status ]; then
+    rm -f config.cache
     "$SRC/configure" --host=x86_64-leptos-linux-gnu --build="$("$SRC/build-aux/config.guess")" \
         CC="$DK/bin/leptos-cc" CPPFLAGS=-DPOSIX \
         --prefix=/apps/make --disable-nls --without-guile

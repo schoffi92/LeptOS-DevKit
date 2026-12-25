@@ -23,7 +23,8 @@ SRC=$W/cmake-$VERSION
 mkdir -p "$W"
 
 # ---- Build ---------------------------------------------------------------
-if [ ! -f "$SRC/.patched" ]; then
+# A new leptos.patch: a new source.
+if [ ! -f "$SRC/.patched" ] || [ "$HERE/../leptos.patch" -nt "$SRC/.patched" ]; then
     rm -rf "$SRC"
     curl -fsSL "https://github.com/Kitware/CMake/releases/download/v$VERSION/cmake-$VERSION.tar.gz" \
         | tar -xz -C "$W"
@@ -45,6 +46,7 @@ mkdir -p "$T/apps/cmake/bin" "$T/apps/cmake/share" "$T/home"
 cp "$W/stage/apps/cmake/bin/cmake" "$W/stage/apps/cmake/bin/ctest" \
     "$W/stage/apps/cmake/bin/cpack" "$T/apps/cmake/bin/"
 tar -czf "$T/apps/cmake/share/cmake-$SERIES.tar.gz" -C "$W/stage/apps/cmake/share/cmake-$SERIES" .
+sha256sum "$T/apps/cmake/share/cmake-$SERIES.tar.gz" | cut -c1-16 > "$T/apps/cmake/share/cmake-$SERIES.id"
 export HOME=$T/home
 B=$T/apps/cmake/bin
 C=$B/cmake
@@ -56,8 +58,23 @@ check() {   # check NAME COMMAND...: PASS if the command succeeds
 }
 
 check "first run unpacks" sh -c "'$C' --version 2>&1 | grep -q 'unpacking its modules'"
-check "modules in ~/.cache" test -f "$HOME/.cache/cmake-$VERSION/Modules/CMake.cmake"
+ID=$(cat "$T/apps/cmake/share/cmake-$SERIES.id")
+check "modules in ~/.cache" test -f "$HOME/.cache/cmake-$VERSION-$ID/Modules/CMake.cmake"
 check "second run doesn't" sh -c "! '$C' --version 2>&1 | grep -q unpacking"
+# A new pack (another id): a folder of its own, and the old one goes.
+echo 0123456789abcdef > "$T/apps/cmake/share/cmake-$SERIES.id"
+check "new pack unpacks" sh -c "'$C' --version 2>&1 | grep -q 'cmake-$VERSION-0123456789abcdef'"
+check "old folder removed" test ! -e "$HOME/.cache/cmake-$VERSION-$ID"
+echo "$ID" > "$T/apps/cmake/share/cmake-$SERIES.id"
+check "and back" "$C" --version
+# No HOME: a folder of this user's own in /tmp.
+rm -rf "/tmp/cmake-cache-$(id -u)"
+check "no HOME" sh -c "env -u HOME '$C' --version 2>&1 | grep -q '/tmp/cmake-cache-$(id -u)/'"
+rm -rf "/tmp/cmake-cache-$(id -u)"
+# A cache it cannot write: an error, and no modules.
+mkdir -p "$T/ro" && chmod 555 "$T/ro"
+check "unwritable cache: error" sh -c "HOME='$T/ro' '$C' -P /dev/null 2>&1 | grep -q 'could not unpack'"
+chmod 755 "$T/ro"
 check "--help-command" sh -c "'$C' --help-command project | grep -q '^project'"
 check "ctest runs" "$B/ctest" --version
 check "cpack runs" "$B/cpack" --version

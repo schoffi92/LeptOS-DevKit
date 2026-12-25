@@ -38,7 +38,10 @@ mkdir -p "$WORK"
 # ---- What it builds on ---------------------------------------------------------
 [ -f "$DK/include/c++/v1/__config" ] || {
     echo "build.sh: no libc++ in the devkit: run ports/libcxx/build.sh first" >&2; exit 1; }
-[ -f "$UV/lib/libuv.a" ] || "$DK/ports/libuv/build.sh"
+# libuv again when LeptOS's libc is newer than it.
+if [ ! -f "$UV/lib/libuv.a" ] || [ "$DK/lib/libc.so" -nt "$UV/lib/libuv.a" ]; then
+    "$DK/ports/libuv/build.sh"
+fi
 v=$(cmake --version 2>/dev/null | sed -n 's/^cmake version \([0-9]*\)\.\([0-9]*\).*/\1 \2/p')
 set -- $v
 [ -n "$v" ] && { [ "$1" -gt 3 ] || { [ "$1" -eq 3 ] && [ "$2" -ge 13 ]; }; } || {
@@ -70,6 +73,11 @@ fi                                      # (else: already applied)
 # UNIX: leptos.cmake's system is Generic, which CMake's own build would take
 # for Windows (kwsys's ProcessWin32.c). curl and zlib: LeptOS's own
 # (lib/libcurl.so, lib/libz.so); the rest is CMake's bundled copies.
+# A new build when LeptOS's libc is newer than the cache: CMake keeps what
+# its checks found (HAVE_FCHMOD, ...), and a new devkit changes that.
+if [ -f "$BUILD/CMakeCache.txt" ] && [ "$DK/lib/libc.so" -nt "$BUILD/CMakeCache.txt" ]; then
+    rm -rf "$BUILD"
+fi
 if command -v ninja >/dev/null; then GEN=Ninja; else GEN="Unix Makefiles"; fi
 cmake -S "$SRC" -B "$BUILD" -G "$GEN" \
     -DCMAKE_TOOLCHAIN_FILE="$DK/cmake/leptos.cmake" \
@@ -87,8 +95,9 @@ P=$STAGE/apps/cmake
 
 # ---- cmake.lapp --------------------------------------------------------------
 # A pack holds at most 256 files: CMake's own (Modules, Templates, Help, some
-# 3800) go in as one archive, which cmake unpacks into ~/.cache/cmake-$VERSION
-# the first time it runs (leptos.patch, cmSystemTools.cxx).
+# 3800) go in as one archive, with a hash of it beside it; cmake unpacks it
+# into ~/.cache/cmake-$VERSION-<hash> the first time it runs (leptos.patch,
+# cmSystemTools.cxx).
 cd "$HERE"
 rm -rf pack
 mkdir -p pack
@@ -96,9 +105,11 @@ for b in cmake ctest cpack; do
     strip -o "pack/$b" "$P/bin/$b"
 done
 tar -czf "pack/cmake-$SERIES.tar.gz" -C "$P/share/cmake-$SERIES" .
+sha256sum "pack/cmake-$SERIES.tar.gz" | cut -c1-16 > "pack/cmake-$SERIES.id"
 if [ -f "$PACK_KEY" ]; then KEY=$PACK_KEY; else KEY=; fi
 set -- bin/cmake=pack/cmake bin/ctest=pack/ctest bin/cpack=pack/cpack \
-    "share/cmake-$SERIES.tar.gz=pack/cmake-$SERIES.tar.gz"
+    "share/cmake-$SERIES.tar.gz=pack/cmake-$SERIES.tar.gz" \
+    "share/cmake-$SERIES.id=pack/cmake-$SERIES.id"
 for f in $(cd "$P" && find "doc/cmake-$SERIES" -type f | sort); do
     set -- "$@" "$f=$P/$f"
 done

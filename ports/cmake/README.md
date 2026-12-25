@@ -34,14 +34,22 @@ shared libraries are ELF, loaded by `/lib/ld.so` with RUNPATH as on Linux,
 and `CMAKE_DL_LIBS` is empty because `dlopen` is in libc.
 
 **The first run** prints `cmake: unpacking its modules into
-~/.cache/cmake-3.31.8`. A pack holds at most 256 files, and CMake's own
-(Modules, Templates, Help) are some 3800. So the pack carries them as one
-archive, `share/cmake-3.31.tar.gz` (2 MB), and cmake, ctest or cpack
-unpacks it the first time any of them runs. The patch does this in
-`cmSystemTools::FindCMakeResources`. It unpacks into a temporary folder
-first and then renames it, so two cmakes starting at once don't clash. A
-stamp file with the archive's size and time makes a new pack unpack again.
-Without `HOME` it uses `/tmp/.cache`.
+~/.cache/cmake-3.31.8-<id>`. A pack holds at most 256 files, and CMake's
+own (Modules, Templates, Help) are some 3800. So the pack carries them as
+one archive, `share/cmake-3.31.tar.gz` (2 MB), with `share/cmake-3.31.id`
+beside it, the start of the archive's SHA-256. cmake, ctest or cpack
+unpacks it the first time any of them runs; the patch does this in
+`cmSystemTools::FindCMakeResources`.
+- It unpacks into a temporary folder and renames it into place, so a
+  folder is whole or not there, and two cmakes starting at once don't
+  clash.
+- A new pack has another id, so it gets a folder of its own: a cmake still
+  running from the same pack keeps its folder. Once the new folder is in
+  place, the folders of earlier packs of 3.31.8 are deleted.
+- Without `HOME` it uses `/tmp/cmake-cache-<uid>`, a folder of the user's
+  own.
+- If it can't unpack (a cache it can't write), cmake says `could not
+  unpack` and stops: it finds no modules.
 
 ## How it differs
 
@@ -56,17 +64,23 @@ Without `HOME` it uses `/tmp/.cache`.
 | `curl_proxytype` (ctest) | LeptOS's newer `curl.h` gives the `CURLPROXY_*` values as `long`: the member is a `long` |
 | a main stack of some megabytes | 16 KiB unless a program asks: the patch asks for 8 MiB (`posix_stack_size`) in cmake, ctest and cpack |
 
-`leptos.patch` holds the changes (13 files).
+`leptos.patch` holds the changes (13 files). The flags `Platform/LeptOS.cmake`
+gives the linker (`-Wl,-rpath,DIR`, `-Wl,-soname,NAME`,
+`-Wl,--export-dynamic`) are forms TinyCC's `-Wl` takes (`libtcc.c`,
+`link_option`).
 
 ## Tests
 
 LeptOS can't run CMake's test suite, and the simulator runs only Lua apps.
 `test/run_host_tests.sh` builds CMake for this machine from the same
 patched source, with `__LeptOS__` defined for the C++ files. It lays it out
-as the pack is (`bin/` and `share/cmake-3.31.tar.gz`, nothing unpacked)
+as the pack is (`bin/`, `share/cmake-3.31.tar.gz` and `.id`, nothing unpacked)
 and checks, with a new `HOME`:
 
-- the first run unpacks the modules, and the next one doesn't;
+- the first run unpacks the modules, and the next one doesn't; a pack
+  with another id unpacks into a new folder and deletes the old one;
+  without `HOME` it uses `/tmp/cmake-cache-<uid>`; a cache it can't write
+  gives `could not unpack`;
 - `--help-command` reads the unpacked Help;
 - ctest and cpack run;
 - a C project with a subdirectory, a static library, a check, a configured
@@ -78,5 +92,11 @@ and checks, with a new `HOME`:
   touching `CMakeLists.txt` makes the build run cmake again;
 - `-DCMAKE_SYSTEM_NAME=LeptOS` loads `Platform/LeptOS.cmake`: a shared
   library gets its SONAME, a program its `$ORIGIN` RUNPATH, and no `-ldl`.
+
+What these tests don't cover: how cmake starts programs on LeptOS. The
+host build uses CMake's bundled libuv, which starts them with `fork`; on
+LeptOS, `execute_process`, `try_run`, custom commands and ctest's tests go
+through our libuv port's `posix_spawn` path. libuv's own tests check that
+path on Linux (`ports/libuv`, "Tests"), not under cmake.
 
 On LeptOS itself, cmake has not been run yet.

@@ -67,10 +67,10 @@ index 7836f4b9..f38549a7 100644
    bool Quiet = false;
    int TimeOutSeconds = 0;
 diff --git a/Source/cmSystemTools.cxx b/Source/cmSystemTools.cxx
-index 5ad0439c..2cd3911a 100644
+index 5ad0439c..417e5d15 100644
 --- a/Source/cmSystemTools.cxx
 +++ b/Source/cmSystemTools.cxx
-@@ -2521,6 +2521,72 @@ static std::string cmSystemToolsCMakeGUICommand;
+@@ -2521,6 +2521,80 @@ static std::string cmSystemToolsCMakeGUICommand;
  static std::string cmSystemToolsCMClDepsCommand;
  static std::string cmSystemToolsCMakeRoot;
  static std::string cmSystemToolsHTMLDoc;
@@ -79,71 +79,79 @@ index 5ad0439c..2cd3911a 100644
 +
 +// A LeptOS pack holds at most 256 files, and CMake's own (Modules,
 +// Templates, Help) are some 3800: the pack carries them as one archive,
-+// <prefix>/share/cmake-X.Y.tar.gz, unpacked on first use into the user's
-+// ~/.cache/cmake-<version>. ROOT is <prefix>/share/cmake-X.Y; the result
-+// is the CMake root to use.
++// <prefix>/share/cmake-X.Y.tar.gz, beside <prefix>/share/cmake-X.Y.id,
++// which names that archive (a hash of it). The first run unpacks it into
++// ~/.cache/cmake-<version>-<id>: a new pack gets a folder of its own, and
++// one in use is never replaced. ROOT is <prefix>/share/cmake-X.Y; the
++// result is the CMake root to use.
 +static std::string LeptOSUnpackCMakeRoot(std::string const& root)
 +{
 +  std::string const archive = cmStrCat(root, ".tar.gz");
-+  struct stat st;
-+  if (stat(archive.c_str(), &st) != 0) {
++  if (!cmSystemTools::FileExists(archive)) {
 +    return root;
 +  }
-+  std::string home;
-+  if (!cmSystemTools::GetEnv("HOME", home) || home.empty()) {
-+    home = "/tmp";
-+  }
-+  std::string const dir = cmStrCat(home, "/.cache/cmake-" CMake_VERSION);
-+
-+  // The archive's size and time: a new pack of the same version unpacks
-+  // again.
-+  std::string const stamp = cmStrCat(std::to_string(st.st_size), ' ',
-+                                     std::to_string(st.st_mtime));
++  std::string id;
 +  {
-+    cmsys::ifstream in(cmStrCat(dir, "/.pack-stamp").c_str());
-+    std::string line;
-+    if (in && cmSystemTools::GetLineFromStream(in, line) && line == stamp &&
-+        cmSystemTools::FileExists(cmStrCat(dir, "/Modules/CMake.cmake"))) {
-+      return dir;
++    cmsys::ifstream in(cmStrCat(root, ".id").c_str());
++    if (!in || !cmSystemTools::GetLineFromStream(in, id) || id.empty() ||
++        id.find_first_not_of("0123456789abcdef") != std::string::npos) {
++      id = "0";
 +    }
 +  }
++  std::string cache;
++  if (cmSystemTools::GetEnv("HOME", cache) && !cache.empty()) {
++    cache += "/.cache";
++  } else {
++    // No home: a folder of this user's own, not one shared in /tmp.
++    cache = cmStrCat("/tmp/cmake-cache-", std::to_string(getuid()));
++  }
++  std::string const name = cmStrCat("cmake-" CMake_VERSION "-", id);
++  std::string const dir = cmStrCat(cache, '/', name);
++  if (cmSystemTools::FileExists(cmStrCat(dir, "/Modules/CMake.cmake"))) {
++    return dir;
++  }
 +
-+  // Unpack beside it, then move it into place: another cmake may be doing
-+  // the same.
++  // Unpack beside it, then rename it into place: whole or not at all, and
++  // another cmake may be doing the same.
 +  fprintf(stderr, "cmake: unpacking its modules into %s\n", dir.c_str());
 +  std::string const tmp = cmStrCat(dir, ".tmp-", std::to_string(getpid()));
 +  cmSystemTools::RemoveADirectory(tmp);
-+  if (!cmSystemTools::MakeDirectory(tmp)) {
-+    return root;
-+  }
-+  bool ok;
-+  {
++  bool ok = static_cast<bool>(cmSystemTools::MakeDirectory(tmp));
++  if (ok) {
 +    cmWorkingDirectory wd(tmp);
 +    ok = !wd.Failed() &&
 +      cmSystemTools::ExtractTar(
 +        archive, {}, cmSystemTools::cmTarExtractTimestamps::Yes, false);
 +  }
-+  if (ok) {
-+    cmsys::ofstream out(cmStrCat(tmp, "/.pack-stamp").c_str());
-+    out << stamp << "\n";
-+    ok = static_cast<bool>(out);
++  if (ok && rename(tmp.c_str(), dir.c_str()) == 0) {
++    // The folders of earlier packs of this version: theirs are gone.
++    cmsys::Directory d;
++    if (d.Load(cache)) {
++      std::string const prefix = "cmake-" CMake_VERSION "-";
++      for (unsigned long k = 0; k < d.GetNumberOfFiles(); ++k) {
++        std::string const f = d.GetFile(k);
++        if (f != name && cmHasPrefix(f, prefix) &&
++            f.find(".tmp-") == std::string::npos) {
++          cmSystemTools::RemoveADirectory(cmStrCat(cache, '/', f));
++        }
++      }
++    }
++    return dir;
 +  }
-+  if (!ok) {
-+    cmSystemTools::RemoveADirectory(tmp);
-+    return root;
++  cmSystemTools::RemoveADirectory(tmp);
++  if (cmSystemTools::FileExists(cmStrCat(dir, "/Modules/CMake.cmake"))) {
++    return dir; // another cmake's got there first
 +  }
-+  cmSystemTools::RemoveADirectory(dir);
-+  if (rename(tmp.c_str(), dir.c_str()) != 0) {
-+    cmSystemTools::RemoveADirectory(tmp); // another cmake's is there
-+  }
-+  return dir;
++  cmSystemTools::Error(cmStrCat("cmake: could not unpack ", archive, " into ",
++                                dir));
++  return root;
 +}
 +#endif
 +
  void cmSystemTools::FindCMakeResources(const char* argv0)
  {
    std::string exe_dir;
-@@ -2620,6 +2686,13 @@ void cmSystemTools::FindCMakeResources(const char* argv0)
+@@ -2620,6 +2694,13 @@ void cmSystemTools::FindCMakeResources(const char* argv0)
        cmSystemToolsHTMLDoc = cmStrCat(prefix, CMAKE_DOC_DIR "/html");
      }
    }
