@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "name": "alleydemo",
+  "version": "1.0",
+  "type": "native-app",
+  "entry": { "exec": "bin/alleydemo", "args": [] },
+  "title": "Alley Demo",
+  "description": "A walk down an alley four times, 30 seconds each, drawn with OpenGL 1.1: a wet city alley at night, a dusk run in the style of an early-2000s console game, a fairy-tale dream, and an overgrown lane in late sun. Right or Space skips ahead, F shows the frame rate.",
+  "company": "",
+  "files": [
+    { "path": "bin/alleydemo", "mode": "0755", "uid": 0, "gid": 0 }
+  ],
+  "permissions": [],
+  "needs": []
+}

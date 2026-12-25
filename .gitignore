@@ -3,6 +3,10 @@
 
 # Built programs
 examples/meshview/meshview
+examples/alleydemo/alleydemo
+examples/alleydemo/test/host_alleydemo
+examples/alleydemo/test/shots/
+__pycache__/
 
 # Ports: fetched sources and build folders
 ports/*/upstream/
