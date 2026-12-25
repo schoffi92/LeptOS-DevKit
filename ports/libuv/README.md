@@ -31,9 +31,11 @@ programs and the library agree on the loop's layout.
   Haiku). LeptOS's `poll` waits on sockets in the network server, and looks
   at pipes and terminals every 20 ms: a pipe or a terminal is seen within
   20 ms, a socket at once.
-- **Child processes**: `posix_spawn` only (there is no `fork`), with file
-  actions and attributes, as libuv does on macOS: the child starts with
-  every signal at its default and none blocked.
+- **Child processes**: `posix_spawn`, with file actions and attributes,
+  as libuv does on macOS: the child starts with every signal at its
+  default and none blocked. (LeptOS has `fork` and `exec` too, since the
+  2026-12-24 devkit; `posix_spawn` is the lighter way, and the only one in
+  the simulator.)
   - `cwd` is set by `chdir` in the parent around the spawn (LeptOS's
     `posix_spawn` has no `addchdir`). For that moment, relative paths in
     the program's other threads see it.
@@ -74,9 +76,9 @@ programs and the library agree on the loop's layout.
 |---|---|
 | `CMakeLists.txt` | the LeptOS sources and flags (`if(LEPTOS)`); tests without a shared library |
 | `include/uv/unix.h` | `uv/posix.h` for `__LeptOS__`, before `__linux__`; no `O_DIRECT` |
-| `src/unix/leptos.c` | new: system information, `uv_exepath` from `argv[0]`, the system calls, stand-ins for what libc lacks (`gethostname`, `pathconf`, `fchmod`, ...) |
+| `src/unix/leptos.c` | new: system information, `uv_exepath` from `argv[0]`, the system calls, stand-ins for what libc lacks (`gethostname`, `fchmod`, `getgrgid_r`, ...) |
 | `src/unix/leptos-include/` | new: `sys/un.h`, `net/if.h`, and the constants libuv names that LeptOS's `sys/socket.h` and `netinet/in.h` leave out; only while building libuv |
-| `src/unix/process.c` | the spawning and pipes above; the `fork` path left out |
+| `src/unix/process.c` | the spawning and pipes above; libuv's `fork` path left out, `posix_spawn`'s taken |
 | `src/unix/core.c`, `fs.c`, `tcp.c`, `tty.c`, `posix-poll.c`, `src/strscpy.c` | `statvfs`, `utimensat`, times-only `getrusage`, no priorities or rlimits, no `ifaddrs` or `ptsname`, copyfile's mode by path, a variable gcc 9 thinks unset |
 | `test/` | the runner on `posix_spawn`, a 1 MiB stack, no file limits |
 
@@ -98,4 +100,6 @@ cd ~/uvtest && uv_run_tests spawn_stdout     # one
 ```
 
 Tests of what LeptOS does not have (IPv6, multicast, Unix-domain pipes,
-`ipc`, `fork`, file system events, `fchmod`) fail or skip there.
+`ipc`, file system events, `fchmod`) fail or skip there. The `fork` tests
+(`uv_loop_fork`) were written off when LeptOS had no `fork`; now that it
+has, they have not been tried.

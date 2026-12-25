@@ -49,7 +49,9 @@ builtins and the startup snapshot are most of it.
   `SA_SIGINFO` now, but no `ucontext_t` (the handler's third argument is
   LeptOS's own `struct rat_sigcontext`) and no `backtrace()`: `--prof`
   and the CPU profiler record no samples, and a crash prints no stack.
-- **d8's `os.system`** needs `fork`, which LeptOS does not have.
+- **d8's `os.system`** uses `fork` and `execvp`, which LeptOS has had since
+  the 2026-12-24 devkit (not in the simulator). It is built unchanged and
+  has not been tried.
 
 ## What the patch changes
 

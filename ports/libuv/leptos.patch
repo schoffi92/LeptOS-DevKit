@@ -1,5 +1,5 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index ab0413b..6205dbc 100644
+index ab0413b..ec862b1 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -29,7 +29,7 @@ option(LIBUV_BUILD_SHARED "Build shared lib" ON)
@@ -24,8 +24,8 @@ index ab0413b..6205dbc 100644
    list(APPEND uv_test_libraries bsd)
  endif()
  
-+# LeptOS (cmake/leptos.cmake in the LeptOS devkit): poll(2), posix_spawn,
-+# no fork, no SIGCHLD from outside (children are reaped by polling).
++# LeptOS (cmake/leptos.cmake in the LeptOS devkit): poll(2), children by
++# posix_spawn, reaped on SIGCHLD.
 +# leptos-cc's compiler targets Linux and says so: libuv must not take the
 +# Linux paths (epoll, inotify, raw system calls).
 +if(LEPTOS)
@@ -257,10 +257,10 @@ index 06a6986..fbb724e 100644
  #ifdef __linux__
      /* fchmod() on CIFS shares always fails with EPERM unless the share is
 diff --git a/src/unix/internal.h b/src/unix/internal.h
-index f557f94..d29a3fe 100644
+index f557f94..9daa862 100644
 --- a/src/unix/internal.h
 +++ b/src/unix/internal.h
-@@ -406,6 +406,26 @@ FILE* uv__open_file(const char* path);
+@@ -406,6 +406,24 @@ FILE* uv__open_file(const char* path);
  int uv__search_path(const char* prog, char* buf, size_t* buflen);
  void uv__wait_children(uv_loop_t* loop);
  
@@ -270,13 +270,11 @@ index f557f94..d29a3fe 100644
 +/* What LeptOS's libc declares and does not have (leptos.c). */
 +#define gethostname uv__leptos_gethostname
 +#define getpagesize uv__leptos_getpagesize
-+#define pathconf uv__leptos_pathconf
 +#define fchmod uv__leptos_fchmod
 +#define fchown uv__leptos_fchown
 +#define getgrgid_r uv__leptos_getgrgid_r
 +int uv__leptos_gethostname(char* name, size_t len);
 +int uv__leptos_getpagesize(void);
-+long uv__leptos_pathconf(const char* path, int name);
 +int uv__leptos_fchmod(int fd, mode_t mode);
 +int uv__leptos_fchown(int fd, uid_t owner, gid_t group);
 +struct group;
@@ -467,10 +465,10 @@ index 0000000..520812b
 +#endif
 diff --git a/src/unix/leptos.c b/src/unix/leptos.c
 new file mode 100644
-index 0000000..1946074
+index 0000000..b171ec5
 --- /dev/null
 +++ b/src/unix/leptos.c
-@@ -0,0 +1,492 @@
+@@ -0,0 +1,484 @@
 +/* Copyright libuv contributors. All rights reserved.
 + *
 + * Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -867,14 +865,6 @@ index 0000000..1946074
 +}
 +
 +
-+long uv__leptos_pathconf(const char* path, int name) {
-+  (void) path;
-+  (void) name;
-+  errno = EINVAL;  /* no limit known: libuv uses its own */
-+  return -1;
-+}
-+
-+
 +/* No descriptor-based chmod or chown on LeptOS (uv_fs_chmod and uv_fs_chown
 + * work, on the path). */
 +int uv__leptos_fchmod(int fd, mode_t mode) {
@@ -977,7 +967,7 @@ index 5b7d75c..3b911ab 100644
  
    if (loop->nfds == 0) {
 diff --git a/src/unix/process.c b/src/unix/process.c
-index 5d8d6fa..ca1a957 100644
+index 5d8d6fa..7d930f9 100644
 --- a/src/unix/process.c
 +++ b/src/unix/process.c
 @@ -34,6 +34,10 @@
@@ -995,8 +985,8 @@ index 5d8d6fa..ca1a957 100644
  # include "zos-base.h"
  #endif
  
-+/* On LeptOS (no fork, no socketpair):
-+ * - Children are started by posix_spawn only, with file actions and
++/* On LeptOS (no Unix-domain socketpair):
++ * - Children are started by posix_spawn, with file actions and
 + *   attributes; options->cwd by chdir() in the parent around the spawn
 + *   (LeptOS's posix_spawn has no addchdir).
 + * - stdio pipes are pipe()s, one way each.
@@ -1111,7 +1101,7 @@ index 5d8d6fa..ca1a957 100644
  }
  
  
-+#if !defined(__LeptOS__)  /* the fork path's: LeptOS has no fork */
++#if !defined(__LeptOS__)  /* the fork path's: LeptOS takes posix_spawn's */
  static void uv__write_int(int fd, int val) {
    ssize_t n;
  

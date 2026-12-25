@@ -76,17 +76,19 @@ ac_cv_computed_gotos=yes
 ac_cv_have_chflags=no
 ac_cv_have_lchflags=no
 
-# --- Functions libc.so exports but which do not work, or which break the build
-# fork exists only as a stub (docs/c-apps.md: "There is no fork"). Without
-# HAVE_FORK there is no os.fork, and multiprocessing and the like know it.
-# _posixsubprocess still links against the stub, so subprocess.Popen fails
-# with OSError until it is patched to use posix_spawn.
-ac_cv_func_fork=no
-ac_cv_func_vfork=no
-# posix_spawn and posix_spawnp are found by linking: libc has them with the
-# attributes posixmodule.c's os.posix_spawn uses (setflags, setpgroup,
-# setsigmask, setsigdefault, POSIX_SPAWN_SETSID), so os.posix_spawn works
-# and the subprocess patch can call it.
+# --- Processes ------------------------------------------------------------------
+# fork and the exec family work (since the 2026-12-24 devkit: copy-on-write
+# fork; docs/posix.md), so configure finds them by linking: os.fork,
+# os.exec*, subprocess (_posixsubprocess forks and execs) and
+# multiprocessing's fork start method. A forked child does not inherit
+# sockets or directory streams (docs/posix.md), so a child that should use
+# its parent's sockets wants multiprocessing's "spawn" method. There is no
+# vfork; configure says so by itself.
+# posix_spawn and posix_spawnp are there with the attributes posixmodule.c's
+# os.posix_spawn uses (setflags, setpgroup, setsigmask, setsigdefault,
+# POSIX_SPAWN_SETSID): os.posix_spawn works too. subprocess doesn't use it:
+# it takes that path only on glibc and macOS (found with os.confstr, which
+# LeptOS lacks), and forks and execs instead.
 
 # configure finds every other function by linking, and the ones libc lacks
 # (*at calls, sigaltstack, fchmod, dirfd, getrlimit, ...) come out as "no"

@@ -105,7 +105,7 @@ index 635ed27..efaf3f5 100644
  {
      int optind = 1;
 diff --git a/quickjs-libc.c b/quickjs-libc.c
-index 42d7f03..f6e5594 100644
+index 42d7f03..80e8eed 100644
 --- a/quickjs-libc.c
 +++ b/quickjs-libc.c
 @@ -65,6 +65,9 @@
@@ -134,12 +134,13 @@ index 42d7f03..f6e5594 100644
  
  /* exec(args[, options]) -> exitcode */
  static JSValue js_os_exec(JSContext *ctx, JSValueConst this_val,
-@@ -3748,6 +3753,66 @@ static JSValue js_os_exec(JSContext *ctx, JSValueConst this_val,
+@@ -3748,6 +3753,67 @@ static JSValue js_os_exec(JSContext *ctx, JSValueConst this_val,
  
      }
  
 +#if defined(__LeptOS__)
-+    /* LeptOS has no fork: start the program with posix_spawn. uid and gid
++    /* LeptOS: start the program with posix_spawn, the lighter way (and in
++       the simulator, which has no fork, the only one). uid and gid
 +       go to LeptOS's posix_spawnattr_setuser_np (root only); there are no
 +       supplementary groups. LeptOS has no
 +       posix_spawn_file_actions_addchdir_np, so cwd is done by changing
@@ -201,7 +202,7 @@ index 42d7f03..f6e5594 100644
  #if !defined(EMSCRIPTEN) && !defined(__wasi__)
      // should happen pre-fork because it calls dlsym()
      // and that's not an async-signal-safe function
-@@ -3802,6 +3867,7 @@ static JSValue js_os_exec(JSContext *ctx, JSValueConst this_val,
+@@ -3802,6 +3868,7 @@ static JSValue js_os_exec(JSContext *ctx, JSValueConst this_val,
              ret = execve(file, (char **)exec_argv, envp);
          _exit(127);
      }
@@ -209,7 +210,7 @@ index 42d7f03..f6e5594 100644
      /* parent */
      if (block_flag) {
          for(;;) {
-@@ -4411,6 +4477,8 @@ void js_std_set_worker_new_context_func(JSContext *(*func)(JSRuntime *rt))
+@@ -4411,6 +4478,8 @@ void js_std_set_worker_new_context_func(JSContext *(*func)(JSRuntime *rt))
  #define OS_PLATFORM "wasi"
  #elif defined(__GNU__)
  #define OS_PLATFORM "hurd"

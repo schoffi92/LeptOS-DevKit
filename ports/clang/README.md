@@ -62,7 +62,7 @@ only (clang and lld are built as they come):
 | `libcxx/include/__configuration/platform.h` | LeptOS is Linux's ABI with newlib: `<_newlib_version.h>`, not glibc's `<features.h>` (the build also sets `RUNTIMES_USE_LIBC=newlib`) |
 | `libcxx/src/atomic.cpp` | the portable `atomic::wait`, not `futex(2)` |
 | `libcxx/src/regex.cpp` | newlib's ctype masks are `char`s; on x86, where `char` is signed, `_B` (0200) is negative and does not narrow into the regex class type: the same bits through `unsigned char` (an upstream bug, for every newlib on x86) |
-| `libcxx/src/filesystem/operations.cpp`, `posix_compat.h` | no `openat`, `fdopendir`, `unlinkat`, `fchmod`, `fchmodat` or `pathconf` on LeptOS: `remove_all` by `directory_iterator` (as on Windows), `permissions` and `copy_file` by `chmod` on the path, `current_path` with `PATH_MAX` |
+| `libcxx/src/filesystem/operations.cpp`, `posix_compat.h` | no `openat`, `fdopendir`, `unlinkat`, `fchmod` or `fchmodat` on LeptOS: `remove_all` by `directory_iterator` (as on Windows), `permissions` and `copy_file` by `chmod` on the path. `current_path` uses `PATH_MAX`, from before LeptOS had `pathconf` (the 2026-12-24 devkit); it works either way |
 | `libunwind/src/AddressSpace.hpp` | `dl_iterate_phdr` from the program's own ELF headers (`__ehdr_start`), no `dladdr` (as in `ports/libcxx`) |
 
 `ports/libcxx/support/` adds `__dso_handle` and `posix_memalign` to
