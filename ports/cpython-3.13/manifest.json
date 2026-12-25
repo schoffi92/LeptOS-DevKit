@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "name": "python",
+  "version": "3.13.18",
+  "type": "native-app",
+  "entry": { "exec": "bin/python3", "args": [] },
+  "terminal": true,
+  "title": "Python 3.13",
+  "description": "CPython 3.13.18 with its standard library: the interactive interpreter (line editing and history), scripts, sqlite3, ctypes, curses, bz2, lzma, zlib, threads, sockets and subprocess. Run it from a shell as /apps/python/bin/python3.",
+  "company": "Python Software Foundation (LeptOS port)",
+  "files": [
+    { "path": "bin/python3", "mode": "0755", "uid": 0, "gid": 0 },
+    { "path": "lib/python313.zip", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "lib/python3.13/lib-dynload/README", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "lib/python3.13/site-packages/README", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "doc/python/LICENSE", "mode": "0644", "uid": 0, "gid": 0 }
+  ],
+  "permissions": [],
+  "needs": []
+}

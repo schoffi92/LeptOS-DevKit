@@ -1,26 +1,12 @@
 # config.site - autoconf answers for cross-building CPython 3.13 for LeptOS
-# 2027.1 (Whisker) with the devkit. DRAFT: not yet tried end to end.
+# 2027.1 (Whisker) with the devkit. build.sh uses it: it gives configure
+# the options below and the libraries' flags (bzip2, xz, SQLite, ncurses).
 #
-# Build on Linux or WSL (configure and make need a Unix shell), with a
-# CPython 3.13 for the build machine itself, the same minor version:
-#
-#   export LEPTOS_DEVKIT=/path/to/LeptOS-DevKit
-#   cp $LEPTOS_DEVKIT/ports/cpython-3.13/Setup.local Modules/
-#   cp $LEPTOS_DEVKIT/ports/cpython-3.13/_leptos.c   Modules/
-#   CONFIG_SITE=$LEPTOS_DEVKIT/ports/cpython-3.13/config.site \
-#   ./configure --host=x86_64-pc-linux-gnu --build=$(./config.guess) \
-#       --with-build-python=$(command -v python3.13) \
-#       CC=$LEPTOS_DEVKIT/bin/leptos-cc \
-#       --prefix=/share/python --disable-shared --disable-ipv6 \
-#       --without-mimalloc --without-ensurepip --disable-test-modules \
-#       --without-system-libmpdec --without-system-expat \
-#       --without-doc-strings
-#   grep -m1 '^\*' Modules/Setup.stdlib     # must say *static*
-#   make -j8
-#
-# Why --host says linux: 3.13's configure refuses any cross host it does not
-# know ("cross build not supported"), so the build pretends to be Linux and
-# this file corrects what is different. sys.platform will be "linux".
+# Why --host is x86_64-leptos-linux-gnu: "linux" because 3.13's configure
+# refuses any cross host it does not know ("cross build not supported"),
+# and a vendor that is not the build machine's ("pc") so that configure
+# knows it is cross-compiling. So the build pretends to be Linux and this
+# file corrects what is different. sys.platform is "linux".
 #
 # The other options:
 #   --disable-shared        one static binary, with every module in it: the
@@ -52,6 +38,14 @@ MODULE_BUILDTYPE=static
 # every thread it starts. Main-thread stack: Modules/_leptos.c.
 CPPFLAGS="${CPPFLAGS} -DTHREAD_STACK_SIZE=0x800000"
 
+# --- What LeptOS's headers lack -------------------------------------------------
+# SSIZE_MAX: POSIX puts it in <limits.h>; LeptOS's has only _POSIX_SSIZE_MAX.
+CPPFLAGS="${CPPFLAGS} -DSSIZE_MAX=__LONG_MAX__"
+# _POSIX_THREAD_ATTR_STACKSIZE: libc has pthread_attr_setstacksize, but
+# <sys/features.h> says so only for newlib's other systems. Without it,
+# THREAD_STACK_SIZE above is an #error (Python/thread_pthread.h).
+CPPFLAGS="${CPPFLAGS} -D_POSIX_THREAD_ATTR_STACKSIZE=200809L"
+
 # --- Things configure must not or cannot run on the build machine ------------
 ac_cv_file__dev_ptmx=no
 ac_cv_file__dev_ptc=no
@@ -75,6 +69,22 @@ ac_cv_aligned_required=no
 ac_cv_computed_gotos=yes
 ac_cv_have_chflags=no
 ac_cv_have_lchflags=no
+# readdir's d_type is DT_REG or DT_DIR, never DT_LNK: os.scandir must lstat
+# to know a symlink (DirEntry.is_symlink), so as if there were no d_type.
+ac_cv_dirent_d_type=no
+# Checked by compiling only (PY_CHECK_FUNC, AC_CHECK_DECL): the headers
+# declare them, libc lacks them (docs/posix.md).
+ac_cv_func_chroot=no
+ac_cv_func_fchdir=no
+ac_cv_func_setgroups=no
+ac_cv_have_decl_dirfd=no
+# gethostname: libc lacks it; Modules/_leptos.c has it (uname's nodename).
+ac_cv_func_gethostname=yes
+# socketpair is there but fails (EOPNOTSUPP: no AF_UNIX). Without it,
+# socket.socketpair is socket.py's own, a pair of TCP sockets on 127.0.0.1,
+# which asyncio's event loop (its self-pipe) and multiprocessing.Pipe()
+# need. (No AF_UNIX in the headers: multiprocessing's listeners are AF_INET.)
+ac_cv_func_socketpair=no
 
 # --- Processes ------------------------------------------------------------------
 # fork and the exec family work (since the 2026-12-24 devkit: copy-on-write
@@ -103,20 +113,9 @@ py_cv_module__hashlib=n/a       # no EVP, no server. hashlib uses the HACL* buil
 py_cv_module_resource=n/a       # <sys/resource.h> is there, getrlimit is not
 py_cv_module_mmap=n/a           # <sys/mman.h> is there, msync is not
 py_cv_module_grp=n/a            # no setgrent/getgrent/endgrent
-py_cv_module__dbm=n/a           # <ndbm.h> is there, dbm_open is not
-py_cv_module__gdbm=n/a
+py_cv_module__gdbm=n/a          # no GNU dbm: dbm.ndbm (libc's) and dbm.dumb
 py_cv_module__posixshmem=n/a    # no shm_open
-py_cv_module__curses=n/a        # no curses
-py_cv_module__curses_panel=n/a
-py_cv_module_readline=n/a       # no readline: the basic REPL, no line editing
+py_cv_module_readline=n/a       # no readline: the REPL edits lines with _curses
 py_cv_module__tkinter=n/a       # no Tk
 py_cv_module_syslog=n/a         # no syslog
 
-# --- Optional libraries: build them static for LeptOS, then point here -------
-# configure takes these in place of pkg-config. Leave unset to go without.
-#LIBSQLITE3_CFLAGS="-I$LEPTOS_DEVKIT/../deps/include"
-#LIBSQLITE3_LIBS="$LEPTOS_DEVKIT/../deps/lib/libsqlite3.a"
-#BZIP2_CFLAGS="-I$LEPTOS_DEVKIT/../deps/include"
-#BZIP2_LIBS="$LEPTOS_DEVKIT/../deps/lib/libbz2.a"
-#LIBLZMA_CFLAGS="-I$LEPTOS_DEVKIT/../deps/include"
-#LIBLZMA_LIBS="$LEPTOS_DEVKIT/../deps/lib/liblzma.a"
