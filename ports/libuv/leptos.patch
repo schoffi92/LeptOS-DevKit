@@ -1298,6 +1298,35 @@ index 5d8d6fa..7d930f9 100644
      if (err == 0)
        continue;
  
+diff --git a/src/unix/stream.c b/src/unix/stream.c
+index af7c44e..ff1e1e7 100644
+--- a/src/unix/stream.c
++++ b/src/unix/stream.c
+@@ -649,6 +649,24 @@ static void uv__drain(uv_stream_t* stream) {
+       err = UV__ERR(errno);
+     else /* Success. */
+       stream->flags |= UV_HANDLE_SHUT;
++#if defined(__LeptOS__)
++    /* LeptOS: a pipe handle is a pipe (a child's stdio; there are no
++     * Unix-domain sockets), and shutdown(2) is for sockets. Shutting down
++     * a pipe's writing end is closing it, so that the reader sees
++     * end-of-file: the descriptor becomes the reading end of a new pipe
++     * instead (its number stays the stream's, to be closed with it). */
++    if (err != 0 && err != UV_ECANCELED && stream->type == UV_NAMED_PIPE) {
++      int fds[2];
++      if (uv__make_pipe(fds, 0) == 0) {
++        if (dup2(fds[0], uv__stream_fd(stream)) >= 0) {
++          err = 0;
++          stream->flags |= UV_HANDLE_SHUT;
++        }
++        uv__close(fds[0]);
++        uv__close(fds[1]);
++      }
++    }
++#endif
+ 
+     if (req->cb != NULL)
+       req->cb(req, err);
 diff --git a/src/unix/tcp.c b/src/unix/tcp.c
 index aa81c16..8ec4290 100644
 --- a/src/unix/tcp.c

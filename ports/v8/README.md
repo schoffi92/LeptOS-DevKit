@@ -24,6 +24,8 @@ leptos-c++ -O2 -I dist/include -o hello examples/hello.cc dist/lib/libv8.a
 A program with V8 is about 16 MB (20 MB for d8, stripped): the embedded
 builtins and the startup snapshot are most of it.
 
+`ports/node` builds Node.js 16 on this V8, with this port's `leptos.patch`.
+
 ## How it differs from V8 on Linux
 
 - **Jitless.** LeptOS never lets memory be writable and executable at

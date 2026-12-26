@@ -43,6 +43,9 @@ programs and the library agree on the loop's layout.
   - stdio pipes are pipes, one way each (LeptOS has no `socketpair`). A
     pipe asked for both ways (Node asks so for all three) goes into the
     child for stdin and out of it for the rest. No `ipc` pipes.
+    `uv_shutdown` on such a pipe closes its writing end, so the child sees
+    end-of-file (`shutdown(2)` is for sockets): Node's `spawnSync` with
+    `input`, and `child.stdin.end()`, need this.
   - A file named without a slash is looked for on `$PATH`, then where
     LeptOS's `posix_spawnp` looks (`/bin/<name>`, `/apps/<name>/bin/<name>`).
   - Ignored stdio is `/dev/null`, or left closed where there is none.
@@ -79,6 +82,7 @@ programs and the library agree on the loop's layout.
 | `src/unix/leptos.c` | new: system information, `uv_exepath` from `argv[0]`, the system calls, stand-ins for what libc lacks (`gethostname`, `fchmod`, `getgrgid_r`, ...) |
 | `src/unix/leptos-include/` | new: `sys/un.h`, `net/if.h`, and the constants libuv names that LeptOS's `sys/socket.h` and `netinet/in.h` leave out; only while building libuv |
 | `src/unix/process.c` | the spawning and pipes above; libuv's `fork` path left out, `posix_spawn`'s taken |
+| `src/unix/stream.c` | `uv_shutdown` on a pipe: its writing end closed |
 | `src/unix/core.c`, `fs.c`, `tcp.c`, `tty.c`, `posix-poll.c`, `src/strscpy.c` | `statvfs`, `utimensat`, times-only `getrusage`, no priorities or rlimits, no `ifaddrs` or `ptsname`, copyfile's mode by path, a variable gcc 9 thinks unset |
 | `test/` | the runner on `posix_spawn`, a 1 MiB stack, no file limits |
 

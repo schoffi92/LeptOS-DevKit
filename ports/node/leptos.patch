@@ -1,0 +1,355 @@
+diff --git a/deps/cares/config/linux/ares_config.h b/deps/cares/config/linux/ares_config.h
+index 3ba7e37d..ed668a16 100644
+--- a/deps/cares/config/linux/ares_config.h
++++ b/deps/cares/config/linux/ares_config.h
+@@ -500,3 +500,35 @@
+ 
+ /* Define to `unsigned int' if <sys/types.h> does not define. */
+ /* #undef size_t */
++
++#ifdef __LeptOS__
++/* LeptOS: IPv4 only; no <net/if.h>, interface names or IPv6 scope ids. */
++#undef HAVE_NET_IF_H
++#undef HAVE_IF_INDEXTONAME
++#undef HAVE_SOCKADDR_IN6_SIN6_SCOPE_ID
++/* No services database: ports/node/leptos.cc's getservbyport_r finds none. */
++struct servent;
++int getservbyport_r(int, const char *, struct servent *, char *, __SIZE_TYPE__,
++                    struct servent **);
++/* Nor the IN6_IS_ADDR_ macros (ares__sortaddrinfo.c sorts IPv6 too). */
++#define LEPTOS_IN6_B(a, i) ((const unsigned char *)(a))[i]
++#define LEPTOS_IN6_ZERO(a, n) leptos_in6_zero((const unsigned char *)(a), n)
++static inline int leptos_in6_zero(const unsigned char *b, int n)
++{
++  int i;
++  for (i = 0; i < n; i++)
++    if (b[i])
++      return 0;
++  return 1;
++}
++#define IN6_IS_ADDR_LOOPBACK(a) (LEPTOS_IN6_ZERO(a, 15) && LEPTOS_IN6_B(a, 15) == 1)
++#define IN6_IS_ADDR_MULTICAST(a) (LEPTOS_IN6_B(a, 0) == 0xff)
++#define IN6_IS_ADDR_LINKLOCAL(a) \
++  (LEPTOS_IN6_B(a, 0) == 0xfe && (LEPTOS_IN6_B(a, 1) & 0xc0) == 0x80)
++#define IN6_IS_ADDR_SITELOCAL(a) \
++  (LEPTOS_IN6_B(a, 0) == 0xfe && (LEPTOS_IN6_B(a, 1) & 0xc0) == 0xc0)
++#define IN6_IS_ADDR_V4MAPPED(a) \
++  (LEPTOS_IN6_ZERO(a, 10) && LEPTOS_IN6_B(a, 10) == 0xff && LEPTOS_IN6_B(a, 11) == 0xff)
++#define IN6_IS_ADDR_V4COMPAT(a) \
++  (LEPTOS_IN6_ZERO(a, 12) && !IN6_IS_ADDR_LOOPBACK(a) && !LEPTOS_IN6_ZERO(a, 16))
++#endif
+diff --git a/deps/cares/src/lib/ares_init.c b/deps/cares/src/lib/ares_init.c
+index 0519f43e..b75f433f 100644
+--- a/deps/cares/src/lib/ares_init.c
++++ b/deps/cares/src/lib/ares_init.c
+@@ -2143,6 +2143,14 @@ static int ip_addr(const char *ipbuf, ares_ssize_t len, struct in_addr *addr)
+   return 0;
+ }
+ 
++#ifndef IN_CLASSA_NET             /* LeptOS's <netinet/in.h> has none */
++#define IN_CLASSA(a)    ((((unsigned long)(a)) & 0x80000000UL) == 0)
++#define IN_CLASSA_NET   0xff000000UL
++#define IN_CLASSB(a)    ((((unsigned long)(a)) & 0xc0000000UL) == 0x80000000UL)
++#define IN_CLASSB_NET   0xffff0000UL
++#define IN_CLASSC_NET   0xffffff00UL
++#endif
++
+ static void natural_mask(struct apattern *pat)
+ {
+   struct in_addr addr;
+diff --git a/deps/openssl/openssl/crypto/bio/bio_local.h b/deps/openssl/openssl/crypto/bio/bio_local.h
+index 8b212212..efa62bbc 100644
+--- a/deps/openssl/openssl/crypto/bio/bio_local.h
++++ b/deps/openssl/openssl/crypto/bio/bio_local.h
+@@ -37,7 +37,8 @@
+ /*
+  * Undefine AF_UNIX on systems that define it but don't support it.
+  */
+-# if defined(OPENSSL_SYS_WINDOWS) || defined(OPENSSL_SYS_VMS)
++# if defined(OPENSSL_SYS_WINDOWS) || defined(OPENSSL_SYS_VMS) || \
++     defined(__LeptOS__)
+ #  undef AF_UNIX
+ # endif
+ 
+diff --git a/deps/openssl/openssl/crypto/bio/bss_log.c b/deps/openssl/openssl/crypto/bio/bss_log.c
+index b9579faa..91d49319 100644
+--- a/deps/openssl/openssl/crypto/bio/bss_log.c
++++ b/deps/openssl/openssl/crypto/bio/bss_log.c
+@@ -41,6 +41,8 @@ void *_malloc32(__size_t);
+                                  * _ANSI_C_SOURCE */
+ #elif defined(__DJGPP__) && defined(OPENSSL_NO_SOCK)
+ # define NO_SYSLOG
++#elif defined(__LeptOS__)             /* LeptOS has no syslog */
++# define NO_SYSLOG
+ #elif (!defined(MSDOS) || defined(WATT32)) && !defined(OPENSSL_SYS_VXWORKS) && !defined(NO_SYSLOG)
+ # include <syslog.h>
+ #endif
+diff --git a/deps/openssl/openssl/crypto/dso/dso_dlfcn.c b/deps/openssl/openssl/crypto/dso/dso_dlfcn.c
+index 4719e8f4..da26f972 100644
+--- a/deps/openssl/openssl/crypto/dso/dso_dlfcn.c
++++ b/deps/openssl/openssl/crypto/dso/dso_dlfcn.c
+@@ -30,7 +30,7 @@
+ #  if defined(__SCO_VERSION__) || defined(_SCO_ELF) || \
+      (defined(__osf__) && !defined(RTLD_NEXT))     || \
+      (defined(__OpenBSD__) && !defined(RTLD_SELF)) || \
+-        defined(__ANDROID__)
++        defined(__ANDROID__) || defined(__LeptOS__)
+ #   undef HAVE_DLINFO
+ #  endif
+ # endif
+diff --git a/deps/openssl/openssl/crypto/rand/rand_unix.c b/deps/openssl/openssl/crypto/rand/rand_unix.c
+index 0f452510..51eab5aa 100644
+--- a/deps/openssl/openssl/crypto/rand/rand_unix.c
++++ b/deps/openssl/openssl/crypto/rand/rand_unix.c
+@@ -19,7 +19,7 @@
+ #include "crypto/rand.h"
+ #include <stdio.h>
+ #include "internal/dso.h"
+-#ifdef __linux
++#if defined(__linux) && !defined(__LeptOS__)
+ # include <sys/syscall.h>
+ # ifdef DEVRANDOM_WAIT
+ #  include <sys/shm.h>
+@@ -284,7 +284,7 @@ static ssize_t sysctl_random(char *buf, size_t buflen)
+ 
+ #  if defined(OPENSSL_RAND_SEED_GETRANDOM)
+ 
+-#   if defined(__linux) && !defined(__NR_getrandom)
++#   if defined(__linux) && !defined(__NR_getrandom) && !defined(__LeptOS__)
+ #    if defined(__arm__)
+ #     define __NR_getrandom    (__NR_SYSCALL_BASE+384)
+ #    elif defined(__i386__)
+@@ -346,6 +346,11 @@ static ssize_t sysctl_random(char *buf, size_t buflen)
+  */
+ static ssize_t syscall_random(void *buf, size_t buflen)
+ {
++#  if defined(__LeptOS__)
++    extern ssize_t getrandom(void *buf, size_t buflen, unsigned int flags);
++
++    return getrandom(buf, buflen, 0);
++#  endif
+     /*
+      * Note: 'buflen' equals the size of the buffer which is used by the
+      * get_entropy() callback of the RAND_DRBG. It is roughly bounded by
+diff --git a/deps/openssl/openssl/e_os.h b/deps/openssl/openssl/e_os.h
+index 9af7f375..c733f8f6 100644
+--- a/deps/openssl/openssl/e_os.h
++++ b/deps/openssl/openssl/e_os.h
+@@ -28,7 +28,7 @@
+  * default, we will try to read at least one of these files
+  */
+ #  define DEVRANDOM "/dev/urandom", "/dev/random", "/dev/hwrng", "/dev/srandom"
+-#  if defined(__linux) && !defined(__ANDROID__)
++#  if defined(__linux) && !defined(__ANDROID__) && !defined(__LeptOS__)
+ #   ifndef DEVRANDOM_WAIT
+ #    define DEVRANDOM_WAIT   "/dev/random"
+ #   endif
+diff --git a/deps/openssl/openssl/include/internal/sockets.h b/deps/openssl/openssl/include/internal/sockets.h
+index 4fc1aecd..f94c38bb 100644
+--- a/deps/openssl/openssl/include/internal/sockets.h
++++ b/deps/openssl/openssl/include/internal/sockets.h
+@@ -14,7 +14,7 @@
+ # if defined(OPENSSL_SYS_VXWORKS) || defined(OPENSSL_SYS_UEFI)
+ #  define NO_SYS_PARAM_H
+ # endif
+-# ifdef WIN32
++# if defined(WIN32) || defined(__LeptOS__)
+ #  define NO_SYS_UN_H
+ # endif
+ # ifdef OPENSSL_SYS_VMS
+diff --git a/deps/uvwasi/src/uvwasi.c b/deps/uvwasi/src/uvwasi.c
+index 18885ee2..65c5aa88 100644
+--- a/deps/uvwasi/src/uvwasi.c
++++ b/deps/uvwasi/src/uvwasi.c
+@@ -13,7 +13,7 @@
+ 
+ #define UVWASI__READDIR_NUM_ENTRIES 1
+ 
+-#if !defined(_WIN32) && !defined(__ANDROID__)
++#if !defined(_WIN32) && !defined(__ANDROID__) && !defined(__LeptOS__)
+ # define UVWASI_FD_READDIR_SUPPORTED 1
+ #endif
+ 
+diff --git a/node.gyp b/node.gyp
+index de409a31..2044cf5b 100644
+--- a/node.gyp
++++ b/node.gyp
+@@ -53,6 +53,8 @@
+       '<@(node_builtin_shareable_builtins)',
+     ],
+     'node_mksnapshot_exec': '<(PRODUCT_DIR)/<(EXECUTABLE_PREFIX)node_mksnapshot<(EXECUTABLE_SUFFIX)',
++    # LeptOS (ports/node/build.sh): Linux's ABI, not Linux.
++    'node_leptos%': 'false',
+     'mkcodecache_exec': '<(PRODUCT_DIR)/<(EXECUTABLE_PREFIX)mkcodecache<(EXECUTABLE_SUFFIX)',
+     'conditions': [
+       ['GENERATOR == "ninja"', {
+@@ -128,7 +130,7 @@
+       'type': 'none',
+       'conditions': [
+         [ 'OS in "linux freebsd solaris" and '
+-          'target_arch=="x64"', {
++          'target_arch=="x64" and node_leptos!="true"', {
+           'type': 'static_library',
+           'sources': [
+             'src/large_pages/node_text_start.S'
+@@ -383,7 +385,7 @@
+           ],
+         }],
+         [ 'OS in "linux freebsd" and '
+-          'target_arch=="x64"', {
++          'target_arch=="x64" and node_leptos!="true"', {
+           'dependencies': [ 'node_text_start' ],
+           'ldflags+': [
+             '<(obj_dir)/<(node_text_start_object_path)'
+@@ -758,6 +760,13 @@
+             }
+           ] ]
+         } ],
++        [ 'node_leptos=="true"', {
++          # LeptOS: ports/node/leptos.cc, and the resource limits'
++          # names (ports/node/include/sys/resource.h), which build.sh
++          # copies to src/leptos/.
++          'include_dirs': [ 'src/leptos/include' ],
++          'sources': [ 'src/leptos/leptos.cc' ],
++        }],
+         [ 'node_use_openssl=="true"', {
+           'sources': [
+             'src/crypto/crypto_aes.cc',
+@@ -814,7 +823,7 @@
+           ],
+         }],
+         [ 'OS in "linux freebsd mac solaris" and '
+-          'target_arch=="x64" and '
++          'target_arch=="x64" and node_leptos!="true" and '
+           'node_target_type=="executable"', {
+           'defines': [ 'NODE_ENABLE_LARGE_CODE_PAGES=1' ],
+         }],
+diff --git a/node.gypi b/node.gypi
+index 2f08b8a4..0d09567e 100644
+--- a/node.gypi
++++ b/node.gypi
+@@ -341,11 +341,12 @@
+         [ 'node_shared_openssl=="false"', {
+           'dependencies': [
+             './deps/openssl/openssl.gyp:openssl',
+-
+-            # For tests
+-            './deps/openssl/openssl.gyp:openssl-cli',
+           ],
+           'conditions': [
++            # For tests (not on LeptOS: the openssl program is not packed)
++            [ 'node_leptos!="true"', {
++              'dependencies': [ './deps/openssl/openssl.gyp:openssl-cli' ],
++            }],
+             # -force_load or --whole-archive are not applicable for
+             # the static library
+             [ 'force_load=="true"', {
+diff --git a/src/debug_utils.cc b/src/debug_utils.cc
+index f721a672..172e4865 100644
+--- a/src/debug_utils.cc
++++ b/src/debug_utils.cc
+@@ -4,7 +4,7 @@
+ #include "util.h"
+ 
+ #ifdef __POSIX__
+-#if defined(__linux__)
++#if defined(__linux__) && !defined(__LeptOS__)
+ #include <features.h>
+ #endif
+ 
+@@ -14,7 +14,7 @@
+ 
+ #if defined(__linux__) && !defined(__GLIBC__) || \
+     defined(__UCLIBC__) || \
+-    defined(_AIX)
++    defined(_AIX) || defined(__LeptOS__)
+ #define HAVE_EXECINFO_H 0
+ #else
+ #define HAVE_EXECINFO_H 1
+@@ -31,9 +31,9 @@
+ 
+ #endif  // __POSIX__
+ 
+-#if defined(__linux__) || defined(__sun) || \
++#if (defined(__linux__) || defined(__sun) || \
+     defined(__FreeBSD__) || defined(__OpenBSD__) || \
+-    defined(__DragonFly__)
++    defined(__DragonFly__)) && !defined(__LeptOS__)
+ #include <link.h>
+ #endif
+ 
+@@ -373,8 +373,8 @@ void PrintLibuvHandleInformation(uv_loop_t* loop, FILE* stream) {
+ 
+ std::vector<std::string> NativeSymbolDebuggingContext::GetLoadedLibraries() {
+   std::vector<std::string> list;
+-#if defined(__linux__) || defined(__FreeBSD__) || \
+-    defined(__OpenBSD__) || defined(__DragonFly__)
++#if (defined(__linux__) || defined(__FreeBSD__) || \
++    defined(__OpenBSD__) || defined(__DragonFly__)) && !defined(__LeptOS__)
+   dl_iterate_phdr(
+       [](struct dl_phdr_info* info, size_t size, void* data) {
+         auto list = static_cast<std::vector<std::string>*>(data);
+diff --git a/src/node.cc b/src/node.cc
+index 8555a771..da3d223e 100644
+--- a/src/node.cc
++++ b/src/node.cc
+@@ -72,7 +72,8 @@
+ 
+ #include "large_pages/node_large_page.h"
+ 
+-#if defined(__APPLE__) || defined(__linux__) || defined(_WIN32)
++#if (defined(__APPLE__) || defined(__linux__) || defined(_WIN32)) && \
++    !defined(__LeptOS__)
+ #define NODE_USE_V8_WASM_TRAP_HANDLER 1
+ #else
+ #define NODE_USE_V8_WASM_TRAP_HANDLER 0
+diff --git a/src/node_main.cc b/src/node_main.cc
+index 6bac1075..5d8f4ce3 100644
+--- a/src/node_main.cc
++++ b/src/node_main.cc
+@@ -88,7 +88,7 @@ int wmain(int argc, wchar_t* wargv[]) {
+ }
+ #else
+ // UNIX
+-#ifdef __linux__
++#if defined(__linux__) && !defined(__LeptOS__)  // LeptOS: no auxv
+ #include <sys/auxv.h>
+ #endif  // __linux__
+ #if defined(__POSIX__) && defined(NODE_SHARED_MODE)
+@@ -117,7 +117,7 @@ int main(int argc, char* argv[]) {
+   }
+ #endif
+ 
+-#if defined(__linux__)
++#if defined(__linux__) && !defined(__LeptOS__)
+   node::per_process::linux_at_secure = getauxval(AT_SECURE);
+ #endif
+   // Disable stdio buffering, it interacts poorly with printf()
+diff --git a/src/node_report.cc b/src/node_report.cc
+index bf37e24d..3fd36403 100644
+--- a/src/node_report.cc
++++ b/src/node_report.cc
+@@ -648,7 +648,7 @@ static void PrintResourceUsage(JSONWriter* writer) {
+     writer->json_objectend();
+   }
+   writer->json_objectend();
+-#ifdef RUSAGE_THREAD
++#if defined(RUSAGE_THREAD) && !defined(__LeptOS__)
+   struct rusage stats;
+   if (getrusage(RUSAGE_THREAD, &stats) == 0) {
+     writer->json_objectstart("uvthreadResourceUsage");
+diff --git a/src/tcp_wrap.cc b/src/tcp_wrap.cc
+index cd9fbb74..d8157755 100644
+--- a/src/tcp_wrap.cc
++++ b/src/tcp_wrap.cc
+@@ -398,6 +398,10 @@ MaybeLocal<Object> AddressToJS(Environment* env,
+ 
+   switch (addr->sa_family) {
+   case AF_INET6:
++#ifndef IN6_IS_ADDR_LINKLOCAL  // LeptOS
++#define IN6_IS_ADDR_LINKLOCAL(a) \
++    ((a)->s6_addr[0] == 0xfe && ((a)->s6_addr[1] & 0xc0) == 0x80)
++#endif
+     a6 = reinterpret_cast<const sockaddr_in6*>(addr);
+     uv_inet_ntop(AF_INET6, &a6->sin6_addr, ip, sizeof ip);
+     // Add an interface identifier to a link local address.

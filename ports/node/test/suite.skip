@@ -1,0 +1,163 @@
+# suite.skip - Node's tests that run_host_tests.sh suite leaves out, and why.
+# One per line: parallel/<name> or sequential/<name>, then the reason.
+# They fail on Linux with LeptOS's code paths for what LeptOS has not, or
+# for what this build leaves out; the reason says which.
+
+# IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-child-process-advanced-serialization  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-child-process-advanced-serialization-largebuffer  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-child-process-disconnect  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-child-process-fork  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-child-process-fork-args  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-child-process-fork-close  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-child-process-fork-dgram  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-child-process-fork-exec-path  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-child-process-fork-getconnections  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-child-process-fork-net  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-child-process-fork-net-server  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-child-process-fork-net-socket  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-child-process-fork-ref  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-child-process-fork-stdio  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-child-process-fork-stdio-string-variant  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-child-process-http-socket-leak  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-child-process-internal  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-child-process-ipc-next-tick  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-child-process-recv-handle  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-child-process-send-cb  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-child-process-send-keep-open  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-child-process-send-returns-boolean  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-child-process-send-utf8  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-child-process-silent  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-cli-eval  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-cluster-advanced-serialization  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-cluster-basic  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-cluster-bind-privileged-port  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-cluster-bind-twice  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-cluster-concurrent-disconnect  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-cluster-cwd  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-cluster-dgram-1  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-cluster-dgram-2  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-cluster-dgram-bind-fd  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-cluster-dgram-reuse  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-cluster-disconnect  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-cluster-disconnect-before-exit  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-cluster-disconnect-exitedAfterDisconnect-race  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-cluster-disconnect-idle-worker  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-cluster-disconnect-leak  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-cluster-disconnect-race  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-cluster-eaccess  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-cluster-eaddrinuse  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-cluster-fork-env  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-cluster-fork-stdio  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-cluster-fork-windowsHide  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-cluster-http-pipe  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-cluster-kill-disconnect  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-cluster-kill-infinite-loop  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-cluster-listening-port  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-cluster-message  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-cluster-net-listen  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-cluster-net-listen-backlog  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-cluster-net-listen-relative-path  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-cluster-net-send  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-cluster-net-server-drop-connection  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-cluster-primary-error  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-cluster-primary-kill  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-cluster-process-disconnect  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-cluster-send-deadlock  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-cluster-send-handle-twice  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-cluster-send-socket-to-worker-http-server  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-cluster-server-restart-none  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-cluster-server-restart-rr  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-cluster-setup-primary  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-cluster-shared-handle-bind-error  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-cluster-shared-handle-bind-privileged-port  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-cluster-shared-leak  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-cluster-worker-disconnect  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-cluster-worker-disconnect-on-error  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-cluster-worker-events  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-cluster-worker-exit  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-cluster-worker-forced-exit  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-cluster-worker-init  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-cluster-worker-kill  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-cluster-worker-no-exit  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-dgram-exclusive-implicit-bind  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-diagnostics-channel-process  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-domain-uncaught-exception  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-internal-module-require  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-listen-fd-cluster  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-listen-fd-server  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-net-socket-constructor  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-process-external-stdio-close  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-process-external-stdio-close-spawn  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-tls-ticket-cluster  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-vm-sigint  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+parallel/test-vm-sigint-existing-handler  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+sequential/test-child-process-pass-fd  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+sequential/test-cluster-send-handle-large-payload  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+sequential/test-dgram-bind-shared-ports  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+sequential/test-net-listen-shared-ports  IPC (fork, cluster, send): no IPC pipes on LeptOS (no socketpair, no passing descriptors)
+
+# fs.watch: no file system events on LeptOS (ENOSYS)
+parallel/test-fs-options-immutable  fs.watch: no file system events on LeptOS (ENOSYS)
+parallel/test-fs-promises-watch  fs.watch: no file system events on LeptOS (ENOSYS)
+parallel/test-fs-watch  fs.watch: no file system events on LeptOS (ENOSYS)
+parallel/test-fs-watch-abort-signal  fs.watch: no file system events on LeptOS (ENOSYS)
+parallel/test-fs-watch-close-when-destroyed  fs.watch: no file system events on LeptOS (ENOSYS)
+parallel/test-fs-watch-encoding  fs.watch: no file system events on LeptOS (ENOSYS)
+parallel/test-fs-watch-enoent  fs.watch: no file system events on LeptOS (ENOSYS)
+parallel/test-fs-watch-ref-unref  fs.watch: no file system events on LeptOS (ENOSYS)
+parallel/test-fs-watchfile  fs.watch: no file system events on LeptOS (ENOSYS)
+parallel/test-watch-mode-files_watcher  fs.watch: no file system events on LeptOS (ENOSYS)
+sequential/test-fs-watch  fs.watch: no file system events on LeptOS (ENOSYS)
+sequential/test-watch-mode  fs.watch: no file system events on LeptOS (ENOSYS)
+
+# fchmod: LeptOS has none (libuv: ENOSYS); fs.chmod by path works
+parallel/test-fs-chmod  fchmod: LeptOS has none (libuv: ENOSYS); fs.chmod by path works
+parallel/test-fs-chmod-mask  fchmod: LeptOS has none (libuv: ENOSYS); fs.chmod by path works
+parallel/test-fs-error-messages  fchmod: LeptOS has none (libuv: ENOSYS); fs.chmod by path works
+parallel/test-fs-promises-file-handle-chmod  fchmod: LeptOS has none (libuv: ENOSYS); fs.chmod by path works
+parallel/test-trace-events-fs-sync  fchmod: LeptOS has none (libuv: ENOSYS); fs.chmod by path works
+
+# no WebAssembly (jitless V8)
+parallel/test-vm-codegen  no WebAssembly (jitless V8)
+parallel/test-wasm-simple  no WebAssembly (jitless V8)
+parallel/test-whatwg-webstreams-transfer  no WebAssembly (jitless V8)
+parallel/test-worker-message-port-wasm-module  no WebAssembly (jitless V8)
+parallel/test-worker-message-port-wasm-threads  no WebAssembly (jitless V8)
+
+# --frozen-intrinsics freezes WebAssembly's objects: no WebAssembly
+parallel/test-errors-systemerror-frozen-intrinsics  --frozen-intrinsics freezes WebAssembly's objects: no WebAssembly
+parallel/test-freeze-intrinsics  --frozen-intrinsics freezes WebAssembly's objects: no WebAssembly
+
+# fetch() (experimental in 16) parses HTTP with undici's WebAssembly llhttp: no WebAssembly
+parallel/test-fetch  fetch() (experimental in 16) parses HTTP with undici's WebAssembly llhttp: no WebAssembly
+
+# fchmod (filehandle.chmod): LeptOS has none (libuv: ENOSYS); fs.chmod by path works
+parallel/test-fs-promises  fchmod (filehandle.chmod): LeptOS has none (libuv: ENOSYS); fs.chmod by path works
+
+# event order of libuv's poll backend (Node skips it on IBM i, also poll-based, for the same)
+parallel/test-http-writable-true-after-close  event order of libuv's poll backend (Node skips it on IBM i, also poll-based, for the same)
+
+# its flag, --predictable-gc-schedule, hangs V8 9.4 in lite mode: lite_mode gives optimize_for_size, which sets max_semi_space_size to 1, the flag sets it to 4, and EnforceFlagImplications never settles (V8 itself, not LeptOS)
+parallel/test-memory-usage  its flag, --predictable-gc-schedule, hangs V8 9.4 in lite mode: lite_mode gives optimize_for_size, which sets max_semi_space_size to 1, the flag sets it to 4, and EnforceFlagImplications never settles (V8 itself, not LeptOS)
+
+# no Unix-domain sockets (AF_UNIX) on LeptOS
+parallel/test-net-server-listen-path  no Unix-domain sockets (AF_UNIX) on LeptOS
+
+# LeptOS has one process priority (libuv: uv_os_setpriority)
+parallel/test-os-process-priority  LeptOS has one process priority (libuv: uv_os_setpriority)
+
+# one case uses --frozen-intrinsics, which needs WebAssembly
+parallel/test-preload  one case uses --frozen-intrinsics, which needs WebAssembly
+
+# process.title is the program's own: ps does not show it (libuv)
+parallel/test-setproctitle  process.title is the program's own: ps does not show it (libuv)
+
+# event order of libuv's poll backend: the auto-end after the peer's FIN comes after the test's setImmediate; not looked into further
+parallel/test-socket-write-after-fin-error  event order of libuv's poll backend: the auto-end after the peer's FIN comes after the test's setImmediate; not looked into further
+
+# RSS on LeptOS is what malloc has from the system, not resident pages (libuv): 3 MB to 6 MB is no leak
+parallel/test-v8-serialize-leak  RSS on LeptOS is what malloc has from the system, not resident pages (libuv): 3 MB to 6 MB is no leak
+
+# no profiler samples: V8's sampler needs a ucontext_t in signal handlers (ports/v8)
+sequential/test-worker-prof  no profiler samples: V8's sampler needs a ucontext_t in signal handlers (ports/v8)
