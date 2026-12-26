@@ -1,0 +1,105 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 060a740..2a13335 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -235,8 +235,13 @@ if(NOT HAVE_STDC_FORMAT_MACROS)
+     set(CPP_DEFS ${CPP_DEFS} __STDC_FORMAT_MACROS)
+ endif()
+ 
+-# Some systems may need libatomic for atomic functions to work
++# Some systems may need libatomic for atomic functions to work (not
++# LeptOS: there is no libatomic, and leptos-c++ drops -latomic, so the C++
++# test would pass and every C test after it fail).
+ set(OLD_REQUIRED_LIBRARIES ${CMAKE_REQUIRED_LIBRARIES})
++if(LEPTOS)
++    set(HAVE_LIBATOMIC FALSE CACHE INTERNAL "")
++endif()
+ set(CMAKE_REQUIRED_LIBRARIES ${OLD_REQUIRED_LIBRARIES} atomic)
+ check_cxx_source_compiles("#include <atomic>
+ std::atomic<int> foo{0};
+@@ -893,6 +898,7 @@ set(HAVE_OTHERIO    0)
+ set(HAVE_WAVE       0)
+ set(HAVE_SDL2       0)
+ set(HAVE_SDL3       0)
++set(HAVE_LEPTOS     0)
+ 
+ if(WIN32 OR HAVE_DLFCN_H)
+     set(IS_LINKED "")
+@@ -950,6 +956,19 @@ if(ALSOFT_REQUIRE_PULSEAUDIO AND NOT HAVE_PULSEAUDIO)
+     message(FATAL_ERROR "Failed to enable required PulseAudio backend")
+ endif()
+ 
++# LeptOS's playback service, audiod, through libgfx's <audio.h>
++# (alc/backends/leptos.cpp, from ports/openal).
++option(ALSOFT_BACKEND_LEPTOS "Enable LeptOS (audiod) backend" ${LEPTOS})
++if(ALSOFT_BACKEND_LEPTOS)
++    check_include_file(audio.h HAVE_LEPTOS_AUDIO_H)
++    if(HAVE_LEPTOS_AUDIO_H)
++        set(HAVE_LEPTOS 1)
++        set(BACKENDS  "${BACKENDS} LeptOS (audiod),")
++        set(ALC_OBJS  ${ALC_OBJS} alc/backends/leptos.cpp alc/backends/leptos.h)
++        set(EXTRA_LIBS gfx ${EXTRA_LIBS})
++    endif()
++endif()
++
+ if(NOT WIN32)
+     # Check ALSA backend
+     option(ALSOFT_BACKEND_ALSA "Enable ALSA backend" ON)
+diff --git a/alc/alc.cpp b/alc/alc.cpp
+index b55fce8..f9d0d49 100644
+--- a/alc/alc.cpp
++++ b/alc/alc.cpp
+@@ -110,6 +110,9 @@
+ #include "backends/base.h"
+ #include "backends/null.h"
+ #include "backends/loopback.h"
++#if HAVE_LEPTOS
++#include "backends/leptos.h"
++#endif
+ #if HAVE_PIPEWIRE
+ #include "backends/pipewire.h"
+ #endif
+@@ -217,6 +220,9 @@ struct BackendInfo {
+ };
+ 
+ std::array BackendList{
++#if HAVE_LEPTOS
++    BackendInfo{"leptos", LeptosBackendFactory::getFactory},
++#endif
+ #if HAVE_PIPEWIRE
+     BackendInfo{"pipewire", PipeWireBackendFactory::getFactory},
+ #endif
+diff --git a/common/althreads.h b/common/althreads.h
+index 66e62e5..df9a4b6 100644
+--- a/common/althreads.h
++++ b/common/althreads.h
+@@ -9,7 +9,8 @@
+ #define WIN32_LEAN_AND_MEAN
+ #include <windows.h>
+ 
+-#elif defined(__STDC_NO_THREADS__) || !__has_include(<threads.h>)
++/* LeptOS: <threads.h> is there, the C11 thread functions are not. */
++#elif defined(__STDC_NO_THREADS__) || defined(__LeptOS__) || !__has_include(<threads.h>)
+ 
+ #include <pthread.h>
+ 
+@@ -79,7 +80,7 @@ public:
+     [[nodiscard]]
+     auto get() const noexcept -> T { return from_ptr(TlsGetValue(mTss)); }
+ 
+-#elif defined(__STDC_NO_THREADS__) || !__has_include(<threads.h>)
++#elif defined(__STDC_NO_THREADS__) || defined(__LeptOS__) || !__has_include(<threads.h>)
+ 
+     pthread_key_t mTss{};
+ 
+diff --git a/config_backends.h.in b/config_backends.h.in
+index 96eb79c..1bf63f3 100644
+--- a/config_backends.h.in
++++ b/config_backends.h.in
+@@ -34,4 +34,6 @@
+ 
+ #cmakedefine01 HAVE_SDL3
+ 
++#cmakedefine01 HAVE_LEPTOS
++
+ #cmakedefine01 HAVE_SDL2

@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "name": "openal",
+  "version": "1.24.3",
+  "type": "native-app",
+  "entry": { "exec": "bin/openal-info", "args": [] },
+  "terminal": true,
+  "title": "OpenAL Soft",
+  "description": "OpenAL Soft 1.24.3's tools, for trying 3D audio on this machine: openal-info (the devices and what they do), altonegen (tones: altonegen -w sine -f 440) and altest (a tone on the left, then on the right). Run them from a shell as /apps/openal/bin/<tool>.",
+  "company": "Chris Robinson and contributors (LGPL-2.1-or-later; LeptOS port)",
+  "files": [
+    { "path": "bin/openal-info", "mode": "0755", "uid": 0, "gid": 0 },
+    { "path": "bin/altonegen", "mode": "0755", "uid": 0, "gid": 0 },
+    { "path": "bin/altest", "mode": "0755", "uid": 0, "gid": 0 },
+    { "path": "share/doc/openal/COPYING", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "share/doc/openal/README.md", "mode": "0644", "uid": 0, "gid": 0 }
+  ],
+  "permissions": [],
+  "needs": []
+}

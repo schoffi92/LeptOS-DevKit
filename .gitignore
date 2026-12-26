@@ -15,8 +15,11 @@ ports/*/work/
 ports/*/dist/
 ports/ncurses/build-host/
 ports/go/bootstrap/
+ports/openal/host-cmake/
 # libc++, installed by ports/libcxx/build.sh
 include/c++/
+# OpenAL Soft, installed by ports/openal/build.sh install
+include/AL/
 # libuv, installed by ports/libuv/build.sh install
 include/uv.h
 include/uv/
