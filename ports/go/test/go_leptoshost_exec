@@ -1,0 +1,6 @@
+#!/bin/sh
+# go_leptoshost_exec: go test's -exec program for the host test build
+# (run_host_tests.sh): runs a GOOS=leptos test binary, built with
+# -tags leptoshost, on this machine's glibc through test/libc.so.2.
+prog=$1; shift
+LD_LIBRARY_PATH=${LEPTOSHOST_LIB:?} exec "$prog" "$@"

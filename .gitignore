@@ -14,6 +14,7 @@ ports/*/build/
 ports/*/work/
 ports/*/dist/
 ports/ncurses/build-host/
+ports/go/bootstrap/
 # libc++, installed by ports/libcxx/build.sh
 include/c++/
 # libuv, installed by ports/libuv/build.sh install

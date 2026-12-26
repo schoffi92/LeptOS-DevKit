@@ -1,0 +1,1233 @@
+diff --git a/src/archive/tar/stat_actime1.go b/src/archive/tar/stat_actime1.go
+index c4c2480f..9dc596b0 100644
+--- a/src/archive/tar/stat_actime1.go
++++ b/src/archive/tar/stat_actime1.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build aix || linux || dragonfly || openbsd || solaris
++//go:build aix || leptos || linux || dragonfly || openbsd || solaris
+ 
+ package tar
+ 
+diff --git a/src/cmd/dist/build.go b/src/cmd/dist/build.go
+index 78d55bec..a421dc4c 100644
+--- a/src/cmd/dist/build.go
++++ b/src/cmd/dist/build.go
+@@ -94,6 +94,7 @@ var okgoos = []string{
+ 	"ios",
+ 	"js",
+ 	"wasip1",
++	"leptos",
+ 	"linux",
+ 	"android",
+ 	"solaris",
+@@ -1087,6 +1088,7 @@ var unixOS = map[string]bool{
+ 	"hurd":      true,
+ 	"illumos":   true,
+ 	"ios":       true,
++	"leptos":    true,
+ 	"linux":     true,
+ 	"netbsd":    true,
+ 	"openbsd":   true,
+@@ -1828,6 +1830,7 @@ var cgoEnabled = map[string]bool{
+ 	"plan9/amd64":     false,
+ 	"plan9/arm":       false,
+ 	"solaris/amd64":   true,
++	"leptos/amd64":    false,
+ 	"windows/386":     true,
+ 	"windows/amd64":   true,
+ 	"windows/arm64":   true,
+diff --git a/src/cmd/internal/obj/x86/asm6.go b/src/cmd/internal/obj/x86/asm6.go
+index 64617303..51faf582 100644
+--- a/src/cmd/internal/obj/x86/asm6.go
++++ b/src/cmd/internal/obj/x86/asm6.go
+@@ -1802,7 +1802,7 @@ var opindex [(ALAST + 1) & obj.AMask]*Optab
+ // around a Solaris-specific bug that should be fixed differently, but we don't know
+ // what that bug is. And this does fix it.
+ func useAbs(ctxt *obj.Link, s *obj.LSym) bool {
+-	if ctxt.Headtype == objabi.Hsolaris {
++	if ctxt.Headtype == objabi.Hsolaris || ctxt.Headtype == objabi.Hleptos {
+ 		// All the Solaris dynamic imports from libc.so begin with "libc_".
+ 		return strings.HasPrefix(s.Name, "libc_")
+ 	}
+@@ -2563,7 +2563,8 @@ func prefixof(ctxt *obj.Link, a *obj.Addr) int {
+ 				objabi.Hfreebsd,
+ 				objabi.Hnetbsd,
+ 				objabi.Hopenbsd,
+-				objabi.Hsolaris:
++				objabi.Hsolaris,
++				objabi.Hleptos:
+ 				return 0x64 // FS
+ 
+ 			case objabi.Hdarwin:
+diff --git a/src/cmd/internal/objabi/head.go b/src/cmd/internal/objabi/head.go
+index 3109b5cb..0b90754b 100644
+--- a/src/cmd/internal/objabi/head.go
++++ b/src/cmd/internal/objabi/head.go
+@@ -49,6 +49,7 @@ const (
+ 	Hwasip1
+ 	Hwindows
+ 	Haix
++	Hleptos
+ )
+ 
+ func (h *HeadType) Set(s string) error {
+@@ -63,6 +64,8 @@ func (h *HeadType) Set(s string) error {
+ 		*h = Hfreebsd
+ 	case "js":
+ 		*h = Hjs
++	case "leptos":
++		*h = Hleptos
+ 	case "linux", "android":
+ 		*h = Hlinux
+ 	case "netbsd":
+@@ -95,6 +98,8 @@ func (h HeadType) String() string {
+ 		return "freebsd"
+ 	case Hjs:
+ 		return "js"
++	case Hleptos:
++		return "leptos"
+ 	case Hlinux:
+ 		return "linux"
+ 	case Hnetbsd:
+diff --git a/src/cmd/link/internal/amd64/asm.go b/src/cmd/link/internal/amd64/asm.go
+index 918c6c12..607cb695 100644
+--- a/src/cmd/link/internal/amd64/asm.go
++++ b/src/cmd/link/internal/amd64/asm.go
+@@ -317,7 +317,7 @@ func adddynrel(target *ld.Target, ldr *loader.Loader, syms *ld.ArchSyms, s loade
+ 	case objabi.R_ADDR:
+ 		if ldr.SymType(s).IsText() && target.IsElf() {
+ 			su := ldr.MakeSymbolUpdater(s)
+-			if target.IsSolaris() {
++			if target.IsSolaris() || target.IsLeptos() {
+ 				addpltsym(target, ldr, syms, targ)
+ 				su.SetRelocSym(rIdx, syms.PLT)
+ 				su.SetRelocAdd(rIdx, r.Add()+int64(ldr.SymPlt(targ)))
+diff --git a/src/cmd/link/internal/amd64/obj.go b/src/cmd/link/internal/amd64/obj.go
+index 3a6141b9..d44a83b5 100644
+--- a/src/cmd/link/internal/amd64/obj.go
++++ b/src/cmd/link/internal/amd64/obj.go
+@@ -107,7 +107,8 @@ func archinit(ctxt *ld.Link) {
+ 		objabi.Hnetbsd,    /* netbsd */
+ 		objabi.Hopenbsd,   /* openbsd */
+ 		objabi.Hdragonfly, /* dragonfly */
+-		objabi.Hsolaris:   /* solaris */
++		objabi.Hsolaris,   /* solaris */
++		objabi.Hleptos:    /* LeptOS */
+ 		ld.Elfinit(ctxt)
+ 
+ 		ld.HEADR = ld.ELFRESERVE
+diff --git a/src/cmd/link/internal/ld/asmb.go b/src/cmd/link/internal/ld/asmb.go
+index 2088e13b..4e93e08f 100644
+--- a/src/cmd/link/internal/ld/asmb.go
++++ b/src/cmd/link/internal/ld/asmb.go
+@@ -111,7 +111,8 @@ func asmb2(ctxt *Link) {
+ 		objabi.Hlinux,
+ 		objabi.Hnetbsd,
+ 		objabi.Hopenbsd,
+-		objabi.Hsolaris:
++		objabi.Hsolaris,
++		objabi.Hleptos:
+ 		asmbElf(ctxt)
+ 	}
+ 
+diff --git a/src/cmd/link/internal/ld/data.go b/src/cmd/link/internal/ld/data.go
+index 4a27db5a..2b012b4f 100644
+--- a/src/cmd/link/internal/ld/data.go
++++ b/src/cmd/link/internal/ld/data.go
+@@ -252,7 +252,7 @@ func (st *relocSymState) relocsym(s loader.Sym, P []byte) {
+ 
+ 		// We need to be able to reference dynimport symbols when linking against
+ 		// shared libraries, and AIX, Darwin, OpenBSD and Solaris always need it.
+-		if !target.IsAIX() && !target.IsDarwin() && !target.IsSolaris() && !target.IsOpenbsd() && rs != 0 && rst == sym.SDYNIMPORT && !target.IsDynlinkingGo() && !ldr.AttrSubSymbol(rs) {
++		if !target.IsAIX() && !target.IsDarwin() && !target.IsSolaris() && !target.IsLeptos() && !target.IsOpenbsd() && rs != 0 && rst == sym.SDYNIMPORT && !target.IsDynlinkingGo() && !ldr.AttrSubSymbol(rs) {
+ 			if !(target.IsPPC64() && target.IsExternal() && ldr.SymName(rs) == ".TOC.") {
+ 				st.err.Errorf(s, "unhandled relocation for %s (type %d (%s) rtype %d (%s))", ldr.SymName(rs), rst, rst, rt, sym.RelocName(target.Arch, rt))
+ 			}
+diff --git a/src/cmd/link/internal/ld/elf.go b/src/cmd/link/internal/ld/elf.go
+index 949ca6a3..606e7cf4 100644
+--- a/src/cmd/link/internal/ld/elf.go
++++ b/src/cmd/link/internal/ld/elf.go
+@@ -1858,6 +1858,9 @@ func asmbElf(ctxt *Link) {
+ 
+ 			case objabi.Hsolaris:
+ 				interpreter = thearch.ELF.Solarisdynld
++
++			case objabi.Hleptos:
++				interpreter = "/lib/ld.so"
+ 			}
+ 		}
+ 
+@@ -2083,7 +2086,7 @@ func asmbElf(ctxt *Link) {
+ 		}
+ 	}
+ 
+-	if ctxt.HeadType == objabi.Hlinux || ctxt.HeadType == objabi.Hfreebsd {
++	if ctxt.HeadType == objabi.Hlinux || ctxt.HeadType == objabi.Hfreebsd || ctxt.HeadType == objabi.Hleptos {
+ 		ph := newElfPhdr()
+ 		ph.Type = elf.PT_GNU_STACK
+ 		ph.Flags = elf.PF_W + elf.PF_R
+diff --git a/src/cmd/link/internal/ld/lib.go b/src/cmd/link/internal/ld/lib.go
+index cb88f496..4030aee0 100644
+--- a/src/cmd/link/internal/ld/lib.go
++++ b/src/cmd/link/internal/ld/lib.go
+@@ -840,7 +840,7 @@ func (ctxt *Link) linksetup() {
+ 	// Also leave it enabled on Solaris which doesn't support
+ 	// statically linked binaries.
+ 	if ctxt.BuildMode == BuildModeExe {
+-		if havedynamic == 0 && ctxt.HeadType != objabi.Hdarwin && ctxt.HeadType != objabi.Hsolaris {
++		if havedynamic == 0 && ctxt.HeadType != objabi.Hdarwin && ctxt.HeadType != objabi.Hsolaris && ctxt.HeadType != objabi.Hleptos {
+ 			*FlagD = true
+ 		}
+ 	}
+diff --git a/src/cmd/link/internal/ld/sym.go b/src/cmd/link/internal/ld/sym.go
+index 6ae11060..8e326f22 100644
+--- a/src/cmd/link/internal/ld/sym.go
++++ b/src/cmd/link/internal/ld/sym.go
+@@ -83,7 +83,8 @@ func (ctxt *Link) computeTLSOffset() {
+ 		objabi.Hnetbsd,
+ 		objabi.Hopenbsd,
+ 		objabi.Hdragonfly,
+-		objabi.Hsolaris:
++		objabi.Hsolaris,
++		objabi.Hleptos:
+ 		/*
+ 		 * ELF uses TLS offset negative from FS.
+ 		 * Translate 0(FS) and 8(FS) into -16(FS) and -8(FS).
+diff --git a/src/cmd/link/internal/ld/target.go b/src/cmd/link/internal/ld/target.go
+index d0ce99f3..f2b503c3 100644
+--- a/src/cmd/link/internal/ld/target.go
++++ b/src/cmd/link/internal/ld/target.go
+@@ -161,6 +161,11 @@ func (t *Target) IsAIX() bool {
+ 	return t.HeadType == objabi.Haix
+ }
+ 
++func (t *Target) IsLeptos() bool {
++	t.mustSetHeadType()
++	return t.HeadType == objabi.Hleptos
++}
++
+ func (t *Target) IsSolaris() bool {
+ 	t.mustSetHeadType()
+ 	return t.HeadType == objabi.Hsolaris
+@@ -198,7 +203,7 @@ func (t *Target) IsBigEndian() bool {
+ func (t *Target) UsesLibc() bool {
+ 	t.mustSetHeadType()
+ 	switch t.HeadType {
+-	case objabi.Haix, objabi.Hdarwin, objabi.Hopenbsd, objabi.Hsolaris, objabi.Hwindows:
++	case objabi.Haix, objabi.Hdarwin, objabi.Hopenbsd, objabi.Hsolaris, objabi.Hwindows, objabi.Hleptos:
+ 		// platforms where we use libc for syscalls.
+ 		return true
+ 	}
+diff --git a/src/crypto/internal/sysrand/rand_getrandom.go b/src/crypto/internal/sysrand/rand_getrandom.go
+index 11e9683a..176adb55 100644
+--- a/src/crypto/internal/sysrand/rand_getrandom.go
++++ b/src/crypto/internal/sysrand/rand_getrandom.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build dragonfly || freebsd || linux || solaris
++//go:build dragonfly || freebsd || leptos || linux || solaris
+ 
+ package sysrand
+ 
+diff --git a/src/crypto/x509/root_unix.go b/src/crypto/x509/root_unix.go
+index 3f84b55f..d65755a0 100644
+--- a/src/crypto/x509/root_unix.go
++++ b/src/crypto/x509/root_unix.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build aix || dragonfly || freebsd || (js && wasm) || linux || netbsd || openbsd || solaris || wasip1
++//go:build aix || dragonfly || freebsd || (js && wasm) || leptos || linux || netbsd || openbsd || solaris || wasip1
+ 
+ package x509
+ 
+diff --git a/src/internal/goos/zgoos_aix.go b/src/internal/goos/zgoos_aix.go
+index 24e05c93..a0433e6f 100644
+--- a/src/internal/goos/zgoos_aix.go
++++ b/src/internal/goos/zgoos_aix.go
+@@ -15,6 +15,7 @@ const IsHurd = 0
+ const IsIllumos = 0
+ const IsIos = 0
+ const IsJs = 0
++const IsLeptos = 0
+ const IsLinux = 0
+ const IsNacl = 0
+ const IsNetbsd = 0
+diff --git a/src/internal/goos/zgoos_android.go b/src/internal/goos/zgoos_android.go
+index 3c4a3185..ab591b15 100644
+--- a/src/internal/goos/zgoos_android.go
++++ b/src/internal/goos/zgoos_android.go
+@@ -15,6 +15,7 @@ const IsHurd = 0
+ const IsIllumos = 0
+ const IsIos = 0
+ const IsJs = 0
++const IsLeptos = 0
+ const IsLinux = 0
+ const IsNacl = 0
+ const IsNetbsd = 0
+diff --git a/src/internal/goos/zgoos_darwin.go b/src/internal/goos/zgoos_darwin.go
+index 10b14998..60c74532 100644
+--- a/src/internal/goos/zgoos_darwin.go
++++ b/src/internal/goos/zgoos_darwin.go
+@@ -15,6 +15,7 @@ const IsHurd = 0
+ const IsIllumos = 0
+ const IsIos = 0
+ const IsJs = 0
++const IsLeptos = 0
+ const IsLinux = 0
+ const IsNacl = 0
+ const IsNetbsd = 0
+diff --git a/src/internal/goos/zgoos_dragonfly.go b/src/internal/goos/zgoos_dragonfly.go
+index b92d1269..adb19e7a 100644
+--- a/src/internal/goos/zgoos_dragonfly.go
++++ b/src/internal/goos/zgoos_dragonfly.go
+@@ -15,6 +15,7 @@ const IsHurd = 0
+ const IsIllumos = 0
+ const IsIos = 0
+ const IsJs = 0
++const IsLeptos = 0
+ const IsLinux = 0
+ const IsNacl = 0
+ const IsNetbsd = 0
+diff --git a/src/internal/goos/zgoos_freebsd.go b/src/internal/goos/zgoos_freebsd.go
+index f547591a..43672c84 100644
+--- a/src/internal/goos/zgoos_freebsd.go
++++ b/src/internal/goos/zgoos_freebsd.go
+@@ -15,6 +15,7 @@ const IsHurd = 0
+ const IsIllumos = 0
+ const IsIos = 0
+ const IsJs = 0
++const IsLeptos = 0
+ const IsLinux = 0
+ const IsNacl = 0
+ const IsNetbsd = 0
+diff --git a/src/internal/goos/zgoos_hurd.go b/src/internal/goos/zgoos_hurd.go
+index 1189d65d..5ef71285 100644
+--- a/src/internal/goos/zgoos_hurd.go
++++ b/src/internal/goos/zgoos_hurd.go
+@@ -15,6 +15,7 @@ const IsHurd = 1
+ const IsIllumos = 0
+ const IsIos = 0
+ const IsJs = 0
++const IsLeptos = 0
+ const IsLinux = 0
+ const IsNacl = 0
+ const IsNetbsd = 0
+diff --git a/src/internal/goos/zgoos_illumos.go b/src/internal/goos/zgoos_illumos.go
+index 4f025408..881f2c10 100644
+--- a/src/internal/goos/zgoos_illumos.go
++++ b/src/internal/goos/zgoos_illumos.go
+@@ -15,6 +15,7 @@ const IsHurd = 0
+ const IsIllumos = 1
+ const IsIos = 0
+ const IsJs = 0
++const IsLeptos = 0
+ const IsLinux = 0
+ const IsNacl = 0
+ const IsNetbsd = 0
+diff --git a/src/internal/goos/zgoos_ios.go b/src/internal/goos/zgoos_ios.go
+index 02f3586f..2c0e4e1e 100644
+--- a/src/internal/goos/zgoos_ios.go
++++ b/src/internal/goos/zgoos_ios.go
+@@ -15,6 +15,7 @@ const IsHurd = 0
+ const IsIllumos = 0
+ const IsIos = 1
+ const IsJs = 0
++const IsLeptos = 0
+ const IsLinux = 0
+ const IsNacl = 0
+ const IsNetbsd = 0
+diff --git a/src/internal/goos/zgoos_js.go b/src/internal/goos/zgoos_js.go
+index 48187418..85650fc4 100644
+--- a/src/internal/goos/zgoos_js.go
++++ b/src/internal/goos/zgoos_js.go
+@@ -15,6 +15,7 @@ const IsHurd = 0
+ const IsIllumos = 0
+ const IsIos = 0
+ const IsJs = 1
++const IsLeptos = 0
+ const IsLinux = 0
+ const IsNacl = 0
+ const IsNetbsd = 0
+diff --git a/src/internal/goos/zgoos_linux.go b/src/internal/goos/zgoos_linux.go
+index 6f4d4e07..64c78c10 100644
+--- a/src/internal/goos/zgoos_linux.go
++++ b/src/internal/goos/zgoos_linux.go
+@@ -15,6 +15,7 @@ const IsHurd = 0
+ const IsIllumos = 0
+ const IsIos = 0
+ const IsJs = 0
++const IsLeptos = 0
+ const IsLinux = 1
+ const IsNacl = 0
+ const IsNetbsd = 0
+diff --git a/src/internal/goos/zgoos_netbsd.go b/src/internal/goos/zgoos_netbsd.go
+index 948603df..6a9dfc8f 100644
+--- a/src/internal/goos/zgoos_netbsd.go
++++ b/src/internal/goos/zgoos_netbsd.go
+@@ -15,6 +15,7 @@ const IsHurd = 0
+ const IsIllumos = 0
+ const IsIos = 0
+ const IsJs = 0
++const IsLeptos = 0
+ const IsLinux = 0
+ const IsNacl = 0
+ const IsNetbsd = 1
+diff --git a/src/internal/goos/zgoos_openbsd.go b/src/internal/goos/zgoos_openbsd.go
+index f4b20145..ceda6b34 100644
+--- a/src/internal/goos/zgoos_openbsd.go
++++ b/src/internal/goos/zgoos_openbsd.go
+@@ -15,6 +15,7 @@ const IsHurd = 0
+ const IsIllumos = 0
+ const IsIos = 0
+ const IsJs = 0
++const IsLeptos = 0
+ const IsLinux = 0
+ const IsNacl = 0
+ const IsNetbsd = 0
+diff --git a/src/internal/goos/zgoos_plan9.go b/src/internal/goos/zgoos_plan9.go
+index 95572dff..226553a8 100644
+--- a/src/internal/goos/zgoos_plan9.go
++++ b/src/internal/goos/zgoos_plan9.go
+@@ -15,6 +15,7 @@ const IsHurd = 0
+ const IsIllumos = 0
+ const IsIos = 0
+ const IsJs = 0
++const IsLeptos = 0
+ const IsLinux = 0
+ const IsNacl = 0
+ const IsNetbsd = 0
+diff --git a/src/internal/goos/zgoos_solaris.go b/src/internal/goos/zgoos_solaris.go
+index c7058260..c9895080 100644
+--- a/src/internal/goos/zgoos_solaris.go
++++ b/src/internal/goos/zgoos_solaris.go
+@@ -15,6 +15,7 @@ const IsHurd = 0
+ const IsIllumos = 0
+ const IsIos = 0
+ const IsJs = 0
++const IsLeptos = 0
+ const IsLinux = 0
+ const IsNacl = 0
+ const IsNetbsd = 0
+diff --git a/src/internal/goos/zgoos_wasip1.go b/src/internal/goos/zgoos_wasip1.go
+index ae35eeba..53f87b0b 100644
+--- a/src/internal/goos/zgoos_wasip1.go
++++ b/src/internal/goos/zgoos_wasip1.go
+@@ -15,6 +15,7 @@ const IsHurd = 0
+ const IsIllumos = 0
+ const IsIos = 0
+ const IsJs = 0
++const IsLeptos = 0
+ const IsLinux = 0
+ const IsNacl = 0
+ const IsNetbsd = 0
+diff --git a/src/internal/goos/zgoos_windows.go b/src/internal/goos/zgoos_windows.go
+index f89f4cf8..57c4a27e 100644
+--- a/src/internal/goos/zgoos_windows.go
++++ b/src/internal/goos/zgoos_windows.go
+@@ -15,6 +15,7 @@ const IsHurd = 0
+ const IsIllumos = 0
+ const IsIos = 0
+ const IsJs = 0
++const IsLeptos = 0
+ const IsLinux = 0
+ const IsNacl = 0
+ const IsNetbsd = 0
+diff --git a/src/internal/goos/zgoos_zos.go b/src/internal/goos/zgoos_zos.go
+index 29fb0f8b..35e03175 100644
+--- a/src/internal/goos/zgoos_zos.go
++++ b/src/internal/goos/zgoos_zos.go
+@@ -15,6 +15,7 @@ const IsHurd = 0
+ const IsIllumos = 0
+ const IsIos = 0
+ const IsJs = 0
++const IsLeptos = 0
+ const IsLinux = 0
+ const IsNacl = 0
+ const IsNetbsd = 0
+diff --git a/src/internal/platform/zosarch.go b/src/internal/platform/zosarch.go
+index ec6368e8..8dcaae5f 100644
+--- a/src/internal/platform/zosarch.go
++++ b/src/internal/platform/zosarch.go
+@@ -53,6 +53,7 @@ var List = []OSArch{
+ 	{"plan9", "amd64"},
+ 	{"plan9", "arm"},
+ 	{"solaris", "amd64"},
++	{"leptos", "amd64"},
+ 	{"wasip1", "wasm"},
+ 	{"windows", "386"},
+ 	{"windows", "amd64"},
+@@ -105,6 +106,7 @@ var distInfo = map[OSArch]osArchInfo{
+ 	{"plan9", "amd64"}:     {},
+ 	{"plan9", "arm"}:       {},
+ 	{"solaris", "amd64"}:   {CgoSupported: true},
++	{"leptos", "amd64"}:    {},
+ 	{"wasip1", "wasm"}:     {},
+ 	{"windows", "386"}:     {CgoSupported: true, FirstClass: true},
+ 	{"windows", "amd64"}:   {CgoSupported: true, FirstClass: true},
+diff --git a/src/internal/poll/fd_fsync_posix.go b/src/internal/poll/fd_fsync_posix.go
+index 469ca75b..abea637f 100644
+--- a/src/internal/poll/fd_fsync_posix.go
++++ b/src/internal/poll/fd_fsync_posix.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build aix || dragonfly || freebsd || (js && wasm) || linux || netbsd || openbsd || solaris || wasip1
++//go:build aix || dragonfly || freebsd || (js && wasm) || leptos || linux || netbsd || openbsd || solaris || wasip1
+ 
+ package poll
+ 
+diff --git a/src/internal/poll/fd_writev_libc.go b/src/internal/poll/fd_writev_libc.go
+index a9531f6e..ef502ab5 100644
+--- a/src/internal/poll/fd_writev_libc.go
++++ b/src/internal/poll/fd_writev_libc.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build aix || darwin || openbsd || solaris
++//go:build aix || darwin || leptos || openbsd || solaris
+ 
+ package poll
+ 
+diff --git a/src/internal/poll/hook_cloexec.go b/src/internal/poll/hook_cloexec.go
+index 5b3cdcec..8efd644b 100644
+--- a/src/internal/poll/hook_cloexec.go
++++ b/src/internal/poll/hook_cloexec.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build dragonfly || freebsd || linux || netbsd || openbsd || solaris
++//go:build dragonfly || freebsd || leptos || linux || netbsd || openbsd || solaris
+ 
+ package poll
+ 
+diff --git a/src/internal/poll/iovec_unix.go b/src/internal/poll/iovec_unix.go
+index 3f2833e7..563502ac 100644
+--- a/src/internal/poll/iovec_unix.go
++++ b/src/internal/poll/iovec_unix.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build aix || darwin || dragonfly || freebsd || linux || netbsd || openbsd
++//go:build aix || darwin || dragonfly || freebsd || leptos || linux || netbsd || openbsd
+ 
+ package poll
+ 
+diff --git a/src/internal/poll/sock_cloexec.go b/src/internal/poll/sock_cloexec.go
+index 466ee313..fa6622f0 100644
+--- a/src/internal/poll/sock_cloexec.go
++++ b/src/internal/poll/sock_cloexec.go
+@@ -5,7 +5,7 @@
+ // This file implements accept for platforms that provide a fast path for
+ // setting SetNonblock and CloseOnExec.
+ 
+-//go:build dragonfly || freebsd || linux || netbsd || openbsd
++//go:build dragonfly || freebsd || leptos || linux || netbsd || openbsd
+ 
+ package poll
+ 
+diff --git a/src/internal/syslist/syslist.go b/src/internal/syslist/syslist.go
+index 2349b6ea..6064d1f5 100644
+--- a/src/internal/syslist/syslist.go
++++ b/src/internal/syslist/syslist.go
+@@ -24,6 +24,7 @@ var KnownOS = map[string]bool{
+ 	"illumos":   true,
+ 	"ios":       true,
+ 	"js":        true,
++	"leptos":    true,
+ 	"linux":     true,
+ 	"nacl":      true,
+ 	"netbsd":    true,
+@@ -47,6 +48,7 @@ var UnixOS = map[string]bool{
+ 	"hurd":      true,
+ 	"illumos":   true,
+ 	"ios":       true,
++	"leptos":    true,
+ 	"linux":     true,
+ 	"netbsd":    true,
+ 	"openbsd":   true,
+diff --git a/src/net/interface_stub.go b/src/net/interface_stub.go
+index 4c280c6f..89b813cc 100644
+--- a/src/net/interface_stub.go
++++ b/src/net/interface_stub.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build js || wasip1
++//go:build js || leptos || wasip1
+ 
+ package net
+ 
+diff --git a/src/net/internal/socktest/sys_cloexec.go b/src/net/internal/socktest/sys_cloexec.go
+index d57f44d9..371b1534 100644
+--- a/src/net/internal/socktest/sys_cloexec.go
++++ b/src/net/internal/socktest/sys_cloexec.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build dragonfly || freebsd || linux || netbsd || openbsd || solaris
++//go:build dragonfly || freebsd || leptos || linux || netbsd || openbsd || solaris
+ 
+ package socktest
+ 
+diff --git a/src/net/sock_cloexec.go b/src/net/sock_cloexec.go
+index 043522f0..6dd5b8af 100644
+--- a/src/net/sock_cloexec.go
++++ b/src/net/sock_cloexec.go
+@@ -5,7 +5,7 @@
+ // This file implements sysSocket for platforms that provide a fast path for
+ // setting SetNonblock and CloseOnExec.
+ 
+-//go:build dragonfly || freebsd || linux || netbsd || openbsd
++//go:build dragonfly || freebsd || leptos || linux || netbsd || openbsd
+ 
+ package net
+ 
+diff --git a/src/net/sock_stub.go b/src/net/sock_stub.go
+index fd86fa92..49966bb9 100644
+--- a/src/net/sock_stub.go
++++ b/src/net/sock_stub.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build aix || js || solaris || wasip1
++//go:build aix || js || leptos || solaris || wasip1
+ 
+ package net
+ 
+diff --git a/src/net/sockoptip4_bsdvar.go b/src/net/sockoptip4_bsdvar.go
+index 3e9ba1ee..91cd4274 100644
+--- a/src/net/sockoptip4_bsdvar.go
++++ b/src/net/sockoptip4_bsdvar.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build aix || darwin || dragonfly || freebsd || netbsd || openbsd || solaris
++//go:build aix || darwin || dragonfly || freebsd || leptos || netbsd || openbsd || solaris
+ 
+ package net
+ 
+diff --git a/src/net/tcpsockopt_unix.go b/src/net/tcpsockopt_unix.go
+index 1f761789..46fb03d7 100644
+--- a/src/net/tcpsockopt_unix.go
++++ b/src/net/tcpsockopt_unix.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build aix || dragonfly || freebsd || illumos || linux || netbsd
++//go:build aix || dragonfly || freebsd || illumos || leptos || linux || netbsd
+ 
+ package net
+ 
+diff --git a/src/net/unixsock_readmsg_other.go b/src/net/unixsock_readmsg_other.go
+index 4bef3ee7..8b53432c 100644
+--- a/src/net/unixsock_readmsg_other.go
++++ b/src/net/unixsock_readmsg_other.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build js || wasip1 || windows
++//go:build js || leptos || wasip1 || windows
+ 
+ package net
+ 
+diff --git a/src/net/writev_test.go b/src/net/writev_test.go
+index e4e88c4f..b10cd8d9 100644
+--- a/src/net/writev_test.go
++++ b/src/net/writev_test.go
+@@ -151,7 +151,7 @@ func testBuffer_writeTo(t *testing.T, chunks int, useCopy bool) {
+ 
+ 		var wantSum int
+ 		switch runtime.GOOS {
+-		case "aix", "android", "darwin", "ios", "dragonfly", "freebsd", "illumos", "linux", "netbsd", "openbsd", "solaris":
++		case "aix", "android", "darwin", "ios", "dragonfly", "freebsd", "illumos", "leptos", "linux", "netbsd", "openbsd", "solaris":
+ 			var wantMinCalls int
+ 			wantSum = want.Len()
+ 			v := chunks
+diff --git a/src/os/eloop_other.go b/src/os/eloop_other.go
+index aace57bd..4fbe9e5b 100644
+--- a/src/os/eloop_other.go
++++ b/src/os/eloop_other.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build aix || darwin || dragonfly || freebsd || linux || openbsd || solaris || wasip1
++//go:build aix || darwin || dragonfly || freebsd || leptos || linux || openbsd || solaris || wasip1
+ 
+ package os
+ 
+diff --git a/src/os/executable_path.go b/src/os/executable_path.go
+index d6161bcb..30d4d039 100644
+--- a/src/os/executable_path.go
++++ b/src/os/executable_path.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build aix || openbsd
++//go:build aix || leptos || openbsd
+ 
+ package os
+ 
+diff --git a/src/os/file_posix.go b/src/os/file_posix.go
+index 12fc523f..5ca23532 100644
+--- a/src/os/file_posix.go
++++ b/src/os/file_posix.go
+@@ -91,7 +91,12 @@ func (f *File) chmod(mode FileMode) error {
+ 		return err
+ 	}
+ 	if e := f.pfd.Fchmod(syscallMode(mode)); e != nil {
+-		return f.wrapErr("chmod", e)
++		if byName != nil && e == syscall.ENOSYS {
++			e = syscall.Chmod(byName(f), syscallMode(mode))
++		}
++		if e != nil {
++			return f.wrapErr("chmod", e)
++		}
+ 	}
+ 	return nil
+ }
+@@ -139,7 +144,12 @@ func (f *File) Chown(uid, gid int) error {
+ 		return err
+ 	}
+ 	if e := f.pfd.Fchown(uid, gid); e != nil {
+-		return f.wrapErr("chown", e)
++		if byName != nil && e == syscall.ENOSYS {
++			e = syscall.Chown(byName(f), uid, gid)
++		}
++		if e != nil {
++			return f.wrapErr("chown", e)
++		}
+ 	}
+ 	return nil
+ }
+@@ -199,6 +209,10 @@ func chtimesUtimes(atime, mtime time.Time) [2]syscall.Timespec {
+ 	return utimes
+ }
+ 
++// byName, where the system has no fchdir, fchmod or fchown (LeptOS),
++// gives the name to do those by instead.
++var byName func(f *File) string
++
+ // Chdir changes the current working directory to the file,
+ // which must be a directory.
+ // If there is an error, it will be of type [*PathError].
+@@ -207,7 +221,12 @@ func (f *File) Chdir() error {
+ 		return err
+ 	}
+ 	if e := f.pfd.Fchdir(); e != nil {
+-		return f.wrapErr("chdir", e)
++		if byName != nil && e == syscall.ENOSYS {
++			e = syscall.Chdir(byName(f))
++		}
++		if e != nil {
++			return f.wrapErr("chdir", e)
++		}
+ 	}
+ 	if log := testlog.Logger(); log != nil {
+ 		wd, err := Getwd()
+diff --git a/src/os/file_unix.go b/src/os/file_unix.go
+index 6f9cab78..3399aecf 100644
+--- a/src/os/file_unix.go
++++ b/src/os/file_unix.go
+@@ -64,6 +64,11 @@ type file struct {
+ 	stdoutOrErr bool                    // whether this is stdout or stderr
+ 	appendMode  bool                    // whether file is opened for appending
+ 	inRoot      bool                    // whether file is opened in a Root
++
++	// absName is the file's name made absolute when it was opened, on
++	// LeptOS only, which has no fdopendir or fchdir: dir_leptos.go
++	// reads a directory, and Chdir goes to it, by name.
++	absName string
+ }
+ 
+ // fd is the Unix implementation of Fd.
+@@ -142,6 +147,15 @@ const (
+ // (as passed in the kind parameter) it tries to add the file to
+ // the runtime poller.
+ func newFile(fd int, name string, kind newFileKind, nonBlocking bool) *File {
++	absName := ""
++	if runtime.GOOS == "leptos" && (kind == kindOpenFile || kind == kindNoPoll) {
++		absName = name
++		if len(name) > 0 && name[0] != '/' {
++			if wd, err := syscall.Getwd(); err == nil {
++				absName = wd + "/" + name
++			}
++		}
++	}
+ 	f := &File{&file{
+ 		pfd: poll.FD{
+ 			Sysfd:         fd,
+@@ -149,6 +163,7 @@ func newFile(fd int, name string, kind newFileKind, nonBlocking bool) *File {
+ 			ZeroReadIsEOF: true,
+ 		},
+ 		name:        name,
++		absName:     absName,
+ 		stdoutOrErr: fd == 1 || fd == 2,
+ 	}}
+ 
+diff --git a/src/os/pipe_unix.go b/src/os/pipe_unix.go
+index 5c1a953f..3bbe472e 100644
+--- a/src/os/pipe_unix.go
++++ b/src/os/pipe_unix.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build aix || darwin
++//go:build aix || darwin || leptos
+ 
+ package os
+ 
+diff --git a/src/os/removeall_at.go b/src/os/removeall_at.go
+index 9a7cea61..f2b36254 100644
+--- a/src/os/removeall_at.go
++++ b/src/os/removeall_at.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build unix || wasip1 || windows
++//go:build (unix && !leptos) || wasip1 || windows
+ 
+ package os
+ 
+diff --git a/src/os/removeall_noat.go b/src/os/removeall_noat.go
+index 8e23df94..0c69af7f 100644
+--- a/src/os/removeall_noat.go
++++ b/src/os/removeall_noat.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build (js && wasm) || plan9
++//go:build (js && wasm) || leptos || plan9
+ 
+ package os
+ 
+diff --git a/src/os/removeall_unix.go b/src/os/removeall_unix.go
+index 61e848d5..8f4b5a4e 100644
+--- a/src/os/removeall_unix.go
++++ b/src/os/removeall_unix.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build unix || wasip1
++//go:build (unix && !leptos) || wasip1
+ 
+ package os
+ 
+diff --git a/src/os/root_noopenat.go b/src/os/root_noopenat.go
+index f2513182..857387ed 100644
+--- a/src/os/root_noopenat.go
++++ b/src/os/root_noopenat.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build (js && wasm) || plan9
++//go:build (js && wasm) || leptos || plan9
+ 
+ package os
+ 
+diff --git a/src/os/root_openat.go b/src/os/root_openat.go
+index ee786176..fe557437 100644
+--- a/src/os/root_openat.go
++++ b/src/os/root_openat.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build unix || windows || wasip1
++//go:build (unix && !leptos) || windows || wasip1
+ 
+ package os
+ 
+diff --git a/src/os/root_unix.go b/src/os/root_unix.go
+index 36db082e..17ecfb2d 100644
+--- a/src/os/root_unix.go
++++ b/src/os/root_unix.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build unix || wasip1
++//go:build (unix && !leptos) || wasip1
+ 
+ package os
+ 
+diff --git a/src/os/statat_other.go b/src/os/statat_other.go
+index 673ae21a..c060df20 100644
+--- a/src/os/statat_other.go
++++ b/src/os/statat_other.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build (js && wasm) || plan9
++//go:build (js && wasm) || leptos || plan9
+ 
+ package os
+ 
+diff --git a/src/os/sticky_bsd.go b/src/os/sticky_bsd.go
+index a6d93395..78683045 100644
+--- a/src/os/sticky_bsd.go
++++ b/src/os/sticky_bsd.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build aix || darwin || dragonfly || freebsd || (js && wasm) || netbsd || openbsd || solaris || wasip1
++//go:build aix || darwin || dragonfly || freebsd || (js && wasm) || leptos || netbsd || openbsd || solaris || wasip1
+ 
+ package os
+ 
+diff --git a/src/os/sticky_notbsd.go b/src/os/sticky_notbsd.go
+index 1d289b0f..a99c75fe 100644
+--- a/src/os/sticky_notbsd.go
++++ b/src/os/sticky_notbsd.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build !aix && !darwin && !dragonfly && !freebsd && !js && !netbsd && !openbsd && !solaris && !wasip1
++//go:build !aix && !darwin && !dragonfly && !freebsd && !js && !leptos && !netbsd && !openbsd && !solaris && !wasip1
+ 
+ package os
+ 
+diff --git a/src/os/wait_unimp.go b/src/os/wait_unimp.go
+index 810e35da..29f80f5d 100644
+--- a/src/os/wait_unimp.go
++++ b/src/os/wait_unimp.go
+@@ -5,7 +5,7 @@
+ // aix, darwin, js/wasm, openbsd, solaris and wasip1/wasm don't implement
+ // waitid/wait6.
+ 
+-//go:build aix || darwin || (js && wasm) || openbsd || solaris || wasip1
++//go:build aix || darwin || (js && wasm) || leptos || openbsd || solaris || wasip1
+ 
+ package os
+ 
+diff --git a/src/runtime/asm_amd64.s b/src/runtime/asm_amd64.s
+index 559fe25a..67b0c74d 100644
+--- a/src/runtime/asm_amd64.s
++++ b/src/runtime/asm_amd64.s
+@@ -20,8 +20,11 @@ TEXT _rt0_amd64(SB),NOSPLIT,$-8
+ // main is common startup code for most amd64 systems when using
+ // external linking. The C startup code will call the symbol "main"
+ // passing argc and argv in the usual C ABI registers DI and SI.
++#ifndef GOOS_leptos
++// (LeptOS's main, called by its C library, is in sys_leptos_amd64.s.)
+ TEXT main(SB),NOSPLIT,$-8
+ 	JMP	runtime·rt0_go(SB)
++#endif
+ 
+ // _rt0_amd64_lib is common startup code for most amd64 systems when
+ // using -buildmode=c-archive or -buildmode=c-shared. The linker will
+@@ -241,6 +244,10 @@ needtls:
+ 	// skip TLS setup on OpenBSD
+ 	JMP ok
+ #endif
++#ifdef GOOS_leptos
++	// skip TLS setup on LeptOS (ld.so set it up)
++	JMP ok
++#endif
+ 
+ #ifdef GOOS_windows
+ 	CALL	runtime·wintls(SB)
+diff --git a/src/runtime/cgocall.go b/src/runtime/cgocall.go
+index 626f7edf..e92c607b 100644
+--- a/src/runtime/cgocall.go
++++ b/src/runtime/cgocall.go
+@@ -132,7 +132,7 @@ var ncgocall uint64 // number of cgo calls in total for dead m
+ //go:linkname cgocall
+ //go:nosplit
+ func cgocall(fn, arg unsafe.Pointer) int32 {
+-	if !iscgo && GOOS != "solaris" && GOOS != "illumos" && GOOS != "windows" {
++	if !iscgo && GOOS != "solaris" && GOOS != "illumos" && GOOS != "windows" && GOOS != "leptos" {
+ 		throw("cgocall unavailable")
+ 	}
+ 
+diff --git a/src/runtime/export_pipe_test.go b/src/runtime/export_pipe_test.go
+index 05830399..2e47eee8 100644
+--- a/src/runtime/export_pipe_test.go
++++ b/src/runtime/export_pipe_test.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build aix || darwin
++//go:build aix || darwin || leptos
+ 
+ package runtime
+ 
+diff --git a/src/runtime/lock_sema.go b/src/runtime/lock_sema.go
+index 3e1b07b9..edfa836d 100644
+--- a/src/runtime/lock_sema.go
++++ b/src/runtime/lock_sema.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build aix || darwin || netbsd || openbsd || plan9 || solaris || windows
++//go:build aix || darwin || leptos || netbsd || openbsd || plan9 || solaris || windows
+ 
+ package runtime
+ 
+diff --git a/src/runtime/malloc.go b/src/runtime/malloc.go
+index 8c5ec383..2e1248a5 100644
+--- a/src/runtime/malloc.go
++++ b/src/runtime/malloc.go
+@@ -276,7 +276,7 @@ const (
+ 	// We use the L1 map on 64-bit Windows because the arena size
+ 	// is small, but the address space is still 48 bits, and
+ 	// there's a high cost to having a large L2.
+-	arenaL1Bits = 6 * (_64bit * goos.IsWindows)
++	arenaL1Bits = 6*(_64bit*goos.IsWindows) + 10*(_64bit*goos.IsLeptos)
+ 
+ 	// arenaL2Bits is the number of bits of the arena number
+ 	// covered by the second level arena index.
+diff --git a/src/runtime/mmap.go b/src/runtime/mmap.go
+index 9a7b2985..bb83f2b1 100644
+--- a/src/runtime/mmap.go
++++ b/src/runtime/mmap.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build !aix && !darwin && !js && !((linux && (amd64 || arm64 || loong64)) || (freebsd && amd64)) && !openbsd && !plan9 && !solaris && !windows
++//go:build !aix && !darwin && !js && !((linux && (amd64 || arm64 || loong64)) || (freebsd && amd64)) && !leptos && !openbsd && !plan9 && !solaris && !windows
+ 
+ package runtime
+ 
+diff --git a/src/runtime/nbpipe_pipe.go b/src/runtime/nbpipe_pipe.go
+index 408e1ec4..14b5c116 100644
+--- a/src/runtime/nbpipe_pipe.go
++++ b/src/runtime/nbpipe_pipe.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build aix || darwin
++//go:build aix || darwin || leptos
+ 
+ package runtime
+ 
+diff --git a/src/runtime/netpoll.go b/src/runtime/netpoll.go
+index fab921e2..df31ce39 100644
+--- a/src/runtime/netpoll.go
++++ b/src/runtime/netpoll.go
+@@ -345,7 +345,7 @@ func poll_runtime_pollWait(pd *pollDesc, mode int) int {
+ 		return errcode
+ 	}
+ 	// As for now only Solaris, illumos, AIX and wasip1 use level-triggered IO.
+-	if GOOS == "solaris" || GOOS == "illumos" || GOOS == "aix" || GOOS == "wasip1" {
++	if GOOS == "solaris" || GOOS == "illumos" || GOOS == "aix" || GOOS == "wasip1" || GOOS == "leptos" {
+ 		netpollarm(pd, mode)
+ 	}
+ 	for !netpollblock(pd, int32(mode), false) {
+diff --git a/src/runtime/pprof/pprof_norusage.go b/src/runtime/pprof/pprof_norusage.go
+index ef3cef42..07649f8e 100644
+--- a/src/runtime/pprof/pprof_norusage.go
++++ b/src/runtime/pprof/pprof_norusage.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build !unix && !windows
++//go:build (!unix && !windows) || leptos
+ 
+ package pprof
+ 
+diff --git a/src/runtime/pprof/pprof_rusage.go b/src/runtime/pprof/pprof_rusage.go
+index aa429fb0..b1c1b494 100644
+--- a/src/runtime/pprof/pprof_rusage.go
++++ b/src/runtime/pprof/pprof_rusage.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build unix
++//go:build unix && !leptos
+ 
+ package pprof
+ 
+diff --git a/src/runtime/proc.go b/src/runtime/proc.go
+index b8d4d150..00d26724 100644
+--- a/src/runtime/proc.go
++++ b/src/runtime/proc.go
+@@ -1043,7 +1043,7 @@ func mcommoninit(mp *m, id int64) {
+ 	unlock(&sched.lock)
+ 
+ 	// Allocate memory to hold a cgo traceback if the cgo call crashes.
+-	if iscgo || GOOS == "solaris" || GOOS == "illumos" || GOOS == "windows" {
++	if iscgo || GOOS == "solaris" || GOOS == "illumos" || GOOS == "windows" || GOOS == "leptos" {
+ 		mp.cgoCallers = new(cgoCallers)
+ 	}
+ 	mProfStackInit(mp)
+@@ -1843,7 +1843,7 @@ func startTheWorldWithSema(now int64, w worldStop) int64 {
+ // via libcall.
+ func usesLibcall() bool {
+ 	switch GOOS {
+-	case "aix", "darwin", "illumos", "ios", "openbsd", "solaris", "windows":
++	case "aix", "darwin", "illumos", "ios", "leptos", "openbsd", "solaris", "windows":
+ 		return true
+ 	}
+ 	return false
+@@ -1853,7 +1853,7 @@ func usesLibcall() bool {
+ // system-allocated stack.
+ func mStackIsSystemAllocated() bool {
+ 	switch GOOS {
+-	case "aix", "darwin", "plan9", "illumos", "ios", "openbsd", "solaris", "windows":
++	case "aix", "darwin", "plan9", "illumos", "ios", "leptos", "openbsd", "solaris", "windows":
+ 		return true
+ 	}
+ 	return false
+diff --git a/src/runtime/security_issetugid.go b/src/runtime/security_issetugid.go
+index 5048632c..8f32ae13 100644
+--- a/src/runtime/security_issetugid.go
++++ b/src/runtime/security_issetugid.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build darwin || dragonfly || freebsd || illumos || netbsd || openbsd || solaris
++//go:build darwin || dragonfly || freebsd || illumos || leptos || netbsd || openbsd || solaris
+ 
+ package runtime
+ 
+diff --git a/src/runtime/signal_amd64.go b/src/runtime/signal_amd64.go
+index 8ade2088..70f28064 100644
+--- a/src/runtime/signal_amd64.go
++++ b/src/runtime/signal_amd64.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build amd64 && (darwin || dragonfly || freebsd || linux || netbsd || openbsd || solaris)
++//go:build amd64 && (darwin || dragonfly || freebsd || leptos || linux || netbsd || openbsd || solaris)
+ 
+ package runtime
+ 
+diff --git a/src/runtime/stack.go b/src/runtime/stack.go
+index 83809006..5016e98d 100644
+--- a/src/runtime/stack.go
++++ b/src/runtime/stack.go
+@@ -72,7 +72,7 @@ const (
+ 	// to each stack below the usual guard area for OS-specific
+ 	// purposes like signal handling. Used on Windows, Plan 9,
+ 	// and iOS because they do not use a separate stack.
+-	stackSystem = goos.IsWindows*4096 + goos.IsPlan9*512 + goos.IsIos*goarch.IsArm64*1024
++	stackSystem = goos.IsWindows*4096 + goos.IsPlan9*512 + goos.IsIos*goarch.IsArm64*1024 + goos.IsLeptos*6144
+ 
+ 	// The minimum size of stack used by Go code
+ 	stackMin = 2048
+diff --git a/src/runtime/stubs2.go b/src/runtime/stubs2.go
+index 39bde15b..0d6b771c 100644
+--- a/src/runtime/stubs2.go
++++ b/src/runtime/stubs2.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build !aix && !darwin && !js && !openbsd && !plan9 && !solaris && !wasip1 && !windows
++//go:build !aix && !darwin && !js && !leptos && !openbsd && !plan9 && !solaris && !wasip1 && !windows
+ 
+ package runtime
+ 
+diff --git a/src/runtime/stubs3.go b/src/runtime/stubs3.go
+index c3749f34..4dc33cfc 100644
+--- a/src/runtime/stubs3.go
++++ b/src/runtime/stubs3.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build !aix && !darwin && !freebsd && !openbsd && !plan9 && !solaris && !wasip1
++//go:build !aix && !darwin && !freebsd && !leptos && !openbsd && !plan9 && !solaris && !wasip1
+ 
+ package runtime
+ 
+diff --git a/src/runtime/timestub2.go b/src/runtime/timestub2.go
+index 336bac4b..31da1273 100644
+--- a/src/runtime/timestub2.go
++++ b/src/runtime/timestub2.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build !aix && !darwin && !freebsd && !openbsd && !solaris && !wasip1 && !windows && !(linux && amd64) && !plan9
++//go:build !aix && !darwin && !freebsd && !leptos && !openbsd && !solaris && !wasip1 && !windows && !(linux && amd64) && !plan9
+ 
+ package runtime
+ 
+diff --git a/src/syscall/exec_unix.go b/src/syscall/exec_unix.go
+index b830057d..181265e0 100644
+--- a/src/syscall/exec_unix.go
++++ b/src/syscall/exec_unix.go
+@@ -290,7 +290,7 @@ func Exec(argv0 string, argv []string, envv []string) (err error) {
+ 
+ 	var err1 error
+ 	switch runtime.GOOS {
+-	case "aix", "darwin", "illumos", "ios", "openbsd", "solaris":
++	case "aix", "darwin", "illumos", "ios", "leptos", "openbsd", "solaris":
+ 		// RawSyscall should never be used on these platforms.
+ 		err1 = execveLibc(argv0p, &argvp[0], &envvp[0])
+ 
+diff --git a/src/syscall/forkpipe.go b/src/syscall/forkpipe.go
+index 1f4292f6..fa9eb7cc 100644
+--- a/src/syscall/forkpipe.go
++++ b/src/syscall/forkpipe.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build aix || darwin
++//go:build aix || darwin || leptos
+ 
+ package syscall
+ 
+diff --git a/src/syscall/linkname_libc.go b/src/syscall/linkname_libc.go
+index f5a60f95..d538a218 100644
+--- a/src/syscall/linkname_libc.go
++++ b/src/syscall/linkname_libc.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build aix || darwin || openbsd || solaris
++//go:build aix || darwin || leptos || openbsd || solaris
+ 
+ package syscall
+ 
+diff --git a/src/syscall/sockcmsg_unix_other.go b/src/syscall/sockcmsg_unix_other.go
+index 845bd9df..15f24475 100644
+--- a/src/syscall/sockcmsg_unix_other.go
++++ b/src/syscall/sockcmsg_unix_other.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build aix || darwin || freebsd || linux || netbsd || openbsd || solaris
++//go:build aix || darwin || freebsd || leptos || linux || netbsd || openbsd || solaris
+ 
+ package syscall
+ 

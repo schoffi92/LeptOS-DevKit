@@ -1,0 +1,10 @@
+#!/bin/sh
+# leptos-go - the go command of ports/go (./build.sh first), for LeptOS:
+#
+#   ./leptos-go build -o hello .
+#
+# The programs are ELF executables for LeptOS: interpreter /lib/ld.so,
+# linked with libc.so.2. Strip them with -ldflags="-s -w".
+HERE=$(cd "$(dirname "$0")" && pwd)
+[ -x "$HERE/upstream/bin/go" ] || { echo "leptos-go: run $HERE/build.sh first" >&2; exit 1; }
+GOOS=leptos GOARCH=amd64 CGO_ENABLED=0 exec "$HERE/upstream/bin/go" "$@"
