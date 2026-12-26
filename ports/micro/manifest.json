@@ -1,0 +1,18 @@
+{
+  "format": 1,
+  "name": "micro",
+  "version": "2.0.15",
+  "type": "native-app",
+  "entry": { "exec": "bin/micro", "args": [] },
+  "terminal": true,
+  "title": "micro",
+  "description": "micro 2.0.15, a terminal text editor with the usual keys (Ctrl-S, Ctrl-C, Ctrl-V, Ctrl-Z), the mouse aside: syntax colouring, splits, tabs, a command bar, Lua plugins. Run it from a shell as /apps/micro/bin/micro [file].",
+  "company": "Zachary Yedidia and contributors (MIT; LeptOS port)",
+  "files": [
+    { "path": "bin/micro", "mode": "0755", "uid": 0, "gid": 0 },
+    { "path": "share/doc/micro/LICENSE", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "share/doc/micro/LICENSE-THIRD-PARTY", "mode": "0644", "uid": 0, "gid": 0 }
+  ],
+  "permissions": [],
+  "needs": []
+}

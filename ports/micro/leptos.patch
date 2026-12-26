@@ -1,0 +1,227 @@
+diff --git a/internal/action/actions_posix.go b/internal/action/actions_posix.go
+index 59f04ed..1054e8d 100644
+--- a/internal/action/actions_posix.go
++++ b/internal/action/actions_posix.go
+@@ -1,4 +1,4 @@
+-//go:build linux || darwin || dragonfly || solaris || openbsd || netbsd || freebsd
++//go:build linux || darwin || dragonfly || solaris || openbsd || netbsd || freebsd || leptos
+ 
+ package action
+ 
+diff --git a/internal/action/terminal_supported.go b/internal/action/terminal_supported.go
+index e24ae71..aae0490 100644
+--- a/internal/action/terminal_supported.go
++++ b/internal/action/terminal_supported.go
+@@ -1,4 +1,4 @@
+-//go:build linux || darwin || dragonfly || solaris || openbsd || netbsd || freebsd
++//go:build linux || darwin || dragonfly || solaris || openbsd || netbsd || freebsd || leptos
+ 
+ package action
+ 
+diff --git a/vendor/github.com/creack/pty/ioctl.go b/vendor/github.com/creack/pty/ioctl.go
+index 3cabedd..f1d64eb 100644
+--- a/vendor/github.com/creack/pty/ioctl.go
++++ b/vendor/github.com/creack/pty/ioctl.go
+@@ -1,5 +1,5 @@
+-//go:build !windows && !solaris && !aix
+-// +build !windows,!solaris,!aix
++//go:build !windows && !solaris && !aix && !leptos
++// +build !windows,!solaris,!aix,!leptos
+ 
+ package pty
+ 
+diff --git a/vendor/github.com/creack/pty/pty_unsupported.go b/vendor/github.com/creack/pty/pty_unsupported.go
+index c771020..aa6bcb6 100644
+--- a/vendor/github.com/creack/pty/pty_unsupported.go
++++ b/vendor/github.com/creack/pty/pty_unsupported.go
+@@ -1,5 +1,5 @@
+-//go:build !linux && !darwin && !freebsd && !dragonfly && !netbsd && !openbsd && !solaris
+-// +build !linux,!darwin,!freebsd,!dragonfly,!netbsd,!openbsd,!solaris
++//go:build !linux && !darwin && !freebsd && !dragonfly && !netbsd && !openbsd && !solaris && !leptos
++// +build !linux,!darwin,!freebsd,!dragonfly,!netbsd,!openbsd,!solaris,!leptos
+ 
+ package pty
+ 
+diff --git a/vendor/github.com/mattn/go-isatty/isatty_tcgets.go b/vendor/github.com/mattn/go-isatty/isatty_tcgets.go
+index 0337d8c..f1c24d3 100644
+--- a/vendor/github.com/mattn/go-isatty/isatty_tcgets.go
++++ b/vendor/github.com/mattn/go-isatty/isatty_tcgets.go
+@@ -1,5 +1,5 @@
+-//go:build (linux || aix || zos) && !appengine && !tinygo
+-// +build linux aix zos
++//go:build (linux || aix || leptos || zos) && !appengine && !tinygo
++// +build linux aix leptos zos
+ // +build !appengine
+ // +build !tinygo
+ 
+diff --git a/vendor/github.com/micro-editor/tcell/v2/terminfo/a/ansi/term.go b/vendor/github.com/micro-editor/tcell/v2/terminfo/a/ansi/term.go
+index c728e4d..27e1e78 100644
+--- a/vendor/github.com/micro-editor/tcell/v2/terminfo/a/ansi/term.go
++++ b/vendor/github.com/micro-editor/tcell/v2/terminfo/a/ansi/term.go
+@@ -1,4 +1,12 @@
+ // Generated automatically.  DO NOT HAND-EDIT.
++//
++// LeptOS (ports/micro): not generated. On LeptOS, "ansi" is what its
++// Terminal sets: this is the description ports/ncurses compiles in for it
++// (leptos|ansi|LeptOS Terminal), in place of tcell's stock ANSI.SYS-like
++// "ansi", whose line drawing (\E[11m and PC code points) and \E[0;10m the
++// Terminal does not have, and which lacks Delete, End, Page Up and Down
++// and the F-keys. The Terminal's keys are xterm's; \E[?2027h asks for the
++// F-keys and for keys with modifiers.
+ 
+ package ansi
+ 
+@@ -6,37 +14,52 @@ import "github.com/micro-editor/tcell/v2/terminfo"
+ 
+ func init() {
+ 
+-	// ansi/pc-term compatible with color
++	// LeptOS Terminal
+ 	terminfo.AddTerminfo(&terminfo.Terminfo{
+ 		Name:         "ansi",
++		Aliases:      []string{"leptos"},
+ 		Columns:      80,
+-		Lines:        24,
+-		Colors:       8,
++		Lines:        25,
++		Colors:       16,
+ 		Bell:         "\a",
+-		Clear:        "\x1b[H\x1b[J",
+-		AttrOff:      "\x1b[0;10m",
+-		Underline:    "\x1b[4m",
++		Clear:        "\x1b[H\x1b[2J",
++		ShowCursor:   "\x1b[?25h",
++		HideCursor:   "\x1b[?25l",
++		AttrOff:      "\x1b[0m",
+ 		Bold:         "\x1b[1m",
+-		Blink:        "\x1b[5m",
+ 		Reverse:      "\x1b[7m",
+-		SetFg:        "\x1b[3%p1%dm",
+-		SetBg:        "\x1b[4%p1%dm",
+-		SetFgBg:      "\x1b[3%p1%d;4%p2%dm",
++		EnterKeypad:  "\x1b[?2027h",
++		ExitKeypad:   "\x1b[?2027l",
++		SetFg:        "\x1b[%?%p1%{8}%<%t3%p1%d%e9%p1%{8}%-%d%;m",
++		SetBg:        "\x1b[%?%p1%{8}%<%t4%p1%d%e10%p1%{8}%-%d%;m",
+ 		ResetFgBg:    "\x1b[39;49m",
+-		PadChar:      "\x00",
+-		AltChars:     "+\x10,\x11-\x18.\x190\xdb`\x04a\xb1f\xf8g\xf1h\xb0j\xd9k\xbfl\xdam\xc0n\xc5o~p\xc4q\xc4r\xc4s_t\xc3u\xb4v\xc1w\xc2x\xb3y\xf3z\xf2{\xe3|\xd8}\x9c~\xfe",
+-		EnterAcs:     "\x1b[11m",
+-		ExitAcs:      "\x1b[10m",
+ 		SetCursor:    "\x1b[%i%p1%d;%p2%dH",
+-		CursorBack1:  "\x1b[D",
++		CursorBack1:  "\b",
+ 		CursorUp1:    "\x1b[A",
+ 		KeyUp:        "\x1b[A",
+ 		KeyDown:      "\x1b[B",
+ 		KeyRight:     "\x1b[C",
+ 		KeyLeft:      "\x1b[D",
+-		KeyInsert:    "\x1b[L",
+-		KeyBackspace: "\b",
++		KeyInsert:    "\x1b[2~",
++		KeyDelete:    "\x1b[3~",
++		KeyBackspace: "\x7f",
+ 		KeyHome:      "\x1b[H",
++		KeyEnd:       "\x1b[F",
++		KeyPgUp:      "\x1b[5~",
++		KeyPgDn:      "\x1b[6~",
++		KeyF1:        "\x1bOP",
++		KeyF2:        "\x1bOQ",
++		KeyF3:        "\x1bOR",
++		KeyF4:        "\x1bOS",
++		KeyF5:        "\x1b[15~",
++		KeyF6:        "\x1b[17~",
++		KeyF7:        "\x1b[18~",
++		KeyF8:        "\x1b[19~",
++		KeyF9:        "\x1b[20~",
++		KeyF10:       "\x1b[21~",
++		KeyF11:       "\x1b[23~",
++		KeyF12:       "\x1b[24~",
+ 		KeyBacktab:   "\x1b[Z",
++		Modifiers:    1,
+ 	})
+ }
+diff --git a/vendor/github.com/micro-editor/tcell/v2/tscreen.go b/vendor/github.com/micro-editor/tcell/v2/tscreen.go
+index f5849f2..c986088 100644
+--- a/vendor/github.com/micro-editor/tcell/v2/tscreen.go
++++ b/vendor/github.com/micro-editor/tcell/v2/tscreen.go
+@@ -287,7 +287,9 @@ func (t *tScreen) prepareKeyModXTerm(key Key, val string) {
+ 		t.prepareKeyMod(key, ModMeta|ModCtrl|ModShift, val+";14~")
+ 		t.prepareKeyMod(key, ModMeta|ModCtrl|ModAlt, val+";15~")
+ 		t.prepareKeyMod(key, ModMeta|ModCtrl|ModAlt|ModShift, val+";16~")
+-	} else if strings.HasPrefix(val, "\x1bO") && len(val) == 3 {
++	} else if (strings.HasPrefix(val, "\x1bO") || strings.HasPrefix(val, "\x1b[")) && len(val) == 3 {
++		// The arrows, Home and End, as \EOC or as \E[C (LeptOS's
++		// Terminal): xterm sends both with modifiers as \E[1;2C.
+ 		val = val[2:]
+ 		t.prepareKeyModReplace(key, key+12, ModShift, "\x1b[1;2"+val)
+ 		t.prepareKeyModReplace(key, key+48, ModAlt, "\x1b[1;3"+val)
+diff --git a/vendor/github.com/micro-editor/tcell/v2/tscreen_unix.go b/vendor/github.com/micro-editor/tcell/v2/tscreen_unix.go
+index 55e63c3..477c2cc 100644
+--- a/vendor/github.com/micro-editor/tcell/v2/tscreen_unix.go
++++ b/vendor/github.com/micro-editor/tcell/v2/tscreen_unix.go
+@@ -1,4 +1,4 @@
+-// +build aix darwin dragonfly freebsd linux netbsd openbsd solaris zos
++// +build aix darwin dragonfly freebsd leptos linux netbsd openbsd solaris zos
+ 
+ // Copyright 2019 The TCell Authors
+ //
+diff --git a/vendor/github.com/micro-editor/terminal/ioctl_posix.go b/vendor/github.com/micro-editor/terminal/ioctl_posix.go
+index 6ad6bb8..e1deb25 100644
+--- a/vendor/github.com/micro-editor/terminal/ioctl_posix.go
++++ b/vendor/github.com/micro-editor/terminal/ioctl_posix.go
+@@ -1,4 +1,4 @@
+-//go:build linux || darwin || dragonfly || solaris || openbsd || netbsd || freebsd
++//go:build linux || darwin || dragonfly || solaris || openbsd || netbsd || freebsd || leptos
+ 
+ package terminal
+ 
+diff --git a/vendor/github.com/micro-editor/terminal/vt_posix.go b/vendor/github.com/micro-editor/terminal/vt_posix.go
+index 022be99..ca201e6 100644
+--- a/vendor/github.com/micro-editor/terminal/vt_posix.go
++++ b/vendor/github.com/micro-editor/terminal/vt_posix.go
+@@ -1,4 +1,4 @@
+-//go:build linux || darwin || dragonfly || solaris || openbsd || netbsd || freebsd
++//go:build linux || darwin || dragonfly || solaris || openbsd || netbsd || freebsd || leptos
+ 
+ package terminal
+ 
+diff --git a/vendor/golang.org/x/term/term_unix.go b/vendor/golang.org/x/term/term_unix.go
+index 1ad0ddf..97651b0 100644
+--- a/vendor/golang.org/x/term/term_unix.go
++++ b/vendor/golang.org/x/term/term_unix.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build aix || darwin || dragonfly || freebsd || linux || netbsd || openbsd || solaris || zos
++//go:build aix || darwin || dragonfly || freebsd || leptos || linux || netbsd || openbsd || solaris || zos
+ 
+ package term
+ 
+diff --git a/vendor/golang.org/x/term/term_unix_other.go b/vendor/golang.org/x/term/term_unix_other.go
+index 1b36de7..047f80e 100644
+--- a/vendor/golang.org/x/term/term_unix_other.go
++++ b/vendor/golang.org/x/term/term_unix_other.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build aix || linux || solaris || zos
++//go:build aix || leptos || linux || solaris || zos
+ 
+ package term
+ 
+diff --git a/vendor/golang.org/x/term/term_unsupported.go b/vendor/golang.org/x/term/term_unsupported.go
+index 3c409e5..7172018 100644
+--- a/vendor/golang.org/x/term/term_unsupported.go
++++ b/vendor/golang.org/x/term/term_unsupported.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build !aix && !darwin && !dragonfly && !freebsd && !linux && !netbsd && !openbsd && !zos && !windows && !solaris && !plan9
++//go:build !aix && !darwin && !leptos && !dragonfly && !freebsd && !linux && !netbsd && !openbsd && !zos && !windows && !solaris && !plan9
+ 
+ package term
+ 
