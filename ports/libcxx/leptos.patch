@@ -38,6 +38,22 @@ index 9ae1fb5..eb60b84 100644
  
  static void __libcpp_platform_wait_on_address(__cxx_atomic_contention_t const volatile* __ptr,
                                                __cxx_contention_t __val)
+diff --git a/libcxxabi/src/CMakeLists.txt b/libcxxabi/src/CMakeLists.txt
+index a8e12aa..4a39bab 100644
+--- a/libcxxabi/src/CMakeLists.txt
++++ b/libcxxabi/src/CMakeLists.txt
+@@ -36,7 +36,10 @@ else()
+   )
+ endif()
+ 
+-if (LIBCXXABI_ENABLE_THREADS AND (UNIX OR FUCHSIA) AND NOT (APPLE OR CYGWIN))
++# LeptOS (CMAKE_SYSTEM_NAME Generic, so not UNIX): __cxa_thread_atexit,
++# for thread_local objects with destructors; the libc has no
++# __cxa_thread_atexit_impl, so this is libc++abi's own.
++if (LIBCXXABI_ENABLE_THREADS AND (UNIX OR FUCHSIA OR LEPTOS) AND NOT (APPLE OR CYGWIN))
+   list(APPEND LIBCXXABI_SOURCES
+     cxa_thread_atexit.cpp
+   )
 diff --git a/libunwind/src/AddressSpace.hpp b/libunwind/src/AddressSpace.hpp
 index 171318f..b67c98c 100644
 --- a/libunwind/src/AddressSpace.hpp
