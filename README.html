@@ -38,5 +38,7 @@ cd paint2 &amp;&amp; make &amp;&amp; make lapp     # paint2, then paint2.lapp</c
 <h2 id="what-you-need">What you need</h2>
 <ul><li>For Lua apps: nothing but this folder (and <code>make</code>). The simulator shows its screen in a window on Linux's desktop (X11 or Wayland), or on Windows; on Windows 10's WSL, run the Windows one (<code>LEPTOS_SIM_HOST=windows make run</code>, <a href="docs/simulator.html"><code>docs/simulator.md</code></a>).</li><li>For C apps: also <code>gcc</code> (or <code>clang</code>), <code>ld</code> and <code>strip</code> for x86-64, as any Linux has them (<code>sudo apt install build-essential</code>). No cross-compiler: <code>leptos-cc</code> gives gcc LeptOS's headers and libraries instead of the machine's own.</li><li>On LeptOS itself, <code>/bin/tcc</code> compiles C programs too (<a href="docs/tinycc.html"><code>docs/tinycc.md</code></a>).</li></ul>
 <p>This devkit is made by the LeptOS build (<code>make devkit</code>), so it matches the system it was built with. A new LeptOS release comes with a new devkit.</p>
+<h2 id="license">License</h2>
+<p>MIT (<a href="LICENSE">LICENSE</a>). The ports and the headers of other projects keep their own licenses: <a href="THIRD_PARTY_LICENSES.md">THIRD_PARTY_LICENSES.md</a>.</p>
 </body>
 </html>
