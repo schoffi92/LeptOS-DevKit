@@ -4,5 +4,5 @@
   "description": "The C++ compiler, for the PC.",
   "gives": "tools",
   "on_leptos": false,
-  "why": "Needs a C++ compiler, which LeptOS does not have"
+  "why": "It runs on the PC, and makes programs for LeptOS from there; ports/clang-native is the one that runs on LeptOS"
 }

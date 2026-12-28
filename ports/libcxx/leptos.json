@@ -4,5 +4,5 @@
   "description": "The C++ library.",
   "gives": "library",
   "on_leptos": false,
-  "why": "Needs a C++ compiler, which LeptOS does not have"
+  "why": "For leptos-c++, which runs on the PC; ports/clang-native brings its own"
 }

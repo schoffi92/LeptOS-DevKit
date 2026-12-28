@@ -4,5 +4,5 @@
   "description": "The 3D audio library, for programs you build on the PC.",
   "gives": "library",
   "on_leptos": false,
-  "why": "Needs a C++ compiler, which LeptOS does not have"
+  "why": "Written in C++: needs a compiler such as ports/clang-native; not tried on LeptOS yet"
 }

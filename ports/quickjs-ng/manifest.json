@@ -11,7 +11,8 @@
   "file_types": [".js", ".mjs"],
   "files": [
     { "path": "bin/qjs", "mode": "0755", "uid": 0, "gid": 0 },
-    { "path": "share/qjs/examples/notes.js", "mode": "0644", "uid": 0, "gid": 0 }
+    { "path": "share/qjs/examples/notes.js", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "share/doc/qjs/LICENSE", "mode": "0644", "uid": 0, "gid": 0 }
   ],
   "permissions": [],
   "needs": []

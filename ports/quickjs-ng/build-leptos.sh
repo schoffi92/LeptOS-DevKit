@@ -14,5 +14,6 @@ leptos-cc -O2 -w -D_GNU_SOURCE -DQUICKJS_NG_BUILD -DQJS_HAVE_MGF \
     -I. -Iupstream -o build/qjs $FILES -lmgf -lgfx -lm
 
 strip -o pack/qjs build/qjs
-mkpack qjs.lapp manifest.json bin/qjs=pack/qjs share/qjs/examples/notes.js=examples/notes.js
+mkpack qjs.lapp manifest.json bin/qjs=pack/qjs share/qjs/examples/notes.js=examples/notes.js \
+    share/doc/qjs/LICENSE=LICENSE
 rm -rf pack

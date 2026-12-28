@@ -7,8 +7,8 @@ the devkit. You get two things:
   `dist/lib/libsqlite3.a`, `dist/lib/pkgconfig/sqlite3.pc`, or in the
   devkit itself with `./build.sh install`.
 - **The `sqlite3` shell** as a pack: `sqlite3.lapp`. Once the pack is
-  installed, run it from a shell as `/apps/sqlite3/bin/sqlite3 file.db`
-  (packs are not on `PATH`), or from the desktop, which opens it in a
+  installed, run it from a shell as `sqlite3 file.db`,
+  or from the desktop, which opens it in a
   Terminal.
 
 ```sh

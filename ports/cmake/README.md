@@ -2,7 +2,9 @@
 
 CMake 3.31.8, built with the devkit as a pack: `cmake.lapp`, with `cmake`,
 `ctest` and `cpack` in `bin/`. Once the pack is installed, run it from a
-shell as `/apps/cmake/bin/cmake` (packs are not on `PATH`).
+shell as `cmake`, the others as `/apps/cmake/bin/ctest` and
+`/apps/cmake/bin/cpack` (packs are not on `PATH`: only a program named
+like its pack starts by its name alone).
 
 ```sh
 WORK=~/leptos-cmake JOBS=6 ./build.sh    # fetch, patch, build: cmake.lapp (on Linux or WSL)

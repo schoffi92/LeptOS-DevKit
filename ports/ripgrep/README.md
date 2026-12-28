@@ -2,7 +2,8 @@
 
 ripgrep 16.0.0, built with `ports/rust` as a pack, `ripgrep.lapp`: searches
 files and folders for text or a regular expression. Once the pack is installed
-it is `/apps/ripgrep/bin/rg` (packs are not on `PATH`). PCRE2 is in it, so `-P`
+it is `/apps/ripgrep/bin/rg` (packs are not on `PATH`: only a program named
+like its pack starts by its name alone). PCRE2 is in it, so `-P`
 works.
 
 ```sh

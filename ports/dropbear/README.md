@@ -7,8 +7,10 @@ Dropbear 2026.95, built with the devkit as a daemon pack:
 - the client tools: `dbclient` (an `ssh` client), `scp`, `dropbearkey`
   and `dropbearconvert`.
 
-Once the pack is installed they are in `/apps/dropbear/bin` (packs are
-not on `PATH`).
+Once the pack is installed they are in `/apps/dropbear/bin`. `dropbear`
+starts by its name alone; the others need the whole path (packs are not on
+`PATH`: only a program named
+like its pack starts by its name alone).
 
 ```sh
 ./build.sh          # fetch, patch, build: dropbear.lapp (on Linux or WSL)

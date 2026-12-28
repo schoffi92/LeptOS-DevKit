@@ -90,7 +90,8 @@ for f in "$SRC"/test/fixtures/*; do
         set -- "$@" "share/uv-tests/test/fixtures/$(basename "$f")=$f"
     fi
 done
-PACK_KEY=$KEY "$DK/bin/mkpack" uv-tests.lapp manifest.json "$@"
+PACK_KEY=$KEY "$DK/bin/mkpack" uv-tests.lapp manifest.json "$@" \
+    share/doc/uv-tests/LICENSE=LICENSE share/doc/uv-tests/LICENSE-extra="$SRC/LICENSE-extra"
 rm -rf pack
 if [ -n "$KEY" ]; then
     echo "uv-tests.lapp: signed with $KEY"

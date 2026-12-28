@@ -9,7 +9,8 @@
   "description": "SQLite 3.55.0's shell: open a database file and work in it with SQL. Run it from a shell as /apps/sqlite3/bin/sqlite3.",
   "company": "SQLite (public domain; LeptOS port)",
   "files": [
-    { "path": "bin/sqlite3", "mode": "0755", "uid": 0, "gid": 0 }
+    { "path": "bin/sqlite3", "mode": "0755", "uid": 0, "gid": 0 },
+    { "path": "share/doc/sqlite3/LICENSE", "mode": "0644", "uid": 0, "gid": 0 }
   ],
   "permissions": [],
   "needs": []

@@ -9,7 +9,8 @@
   "description": "GNU make 4.4.1: runs the commands a Makefile gives to bring its targets up to date. Run it from a shell as /apps/make/bin/make.",
   "company": "Free Software Foundation (LeptOS port)",
   "files": [
-    { "path": "bin/make", "mode": "0755", "uid": 0, "gid": 0 }
+    { "path": "bin/make", "mode": "0755", "uid": 0, "gid": 0 },
+    { "path": "share/doc/make/LICENSE", "mode": "0644", "uid": 0, "gid": 0 }
   ],
   "permissions": [],
   "needs": []

@@ -4,7 +4,7 @@ GNU nano 9.4, a small text editor for the terminal, built with the devkit
 on `ports/ncurses` as a pack: `nano.lapp`. It holds `bin/nano`, a global
 `etc/nanorc` and nano's syntax colouring files (`share/nano/*.nanorc`).
 Once the pack is installed, run it from a shell as
-`/apps/nano/bin/nano file` (packs are not on `PATH`), or from the
+`nano file`, or from the
 desktop, which opens it in a Terminal.
 
 ```sh

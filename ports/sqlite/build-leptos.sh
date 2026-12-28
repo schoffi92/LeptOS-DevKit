@@ -21,5 +21,5 @@ leptos-cc -O2 -c build/stack.c -o build/stack.o
 leptos-cc -o build/sqlite3 build/shell.o build/sqlite3.o build/leptos.o build/stack.o -lm
 
 strip -o pack/sqlite3 build/sqlite3
-mkpack sqlite3.lapp manifest.json bin/sqlite3=pack/sqlite3
+mkpack sqlite3.lapp manifest.json bin/sqlite3=pack/sqlite3 share/doc/sqlite3/LICENSE=LICENSE
 rm -rf pack

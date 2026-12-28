@@ -25,5 +25,5 @@ leptos-cc -O2 -w -DHAVE_CONFIG_H -DPOSIX -Ibuild/src -I$S -Ibuild/lib -I$L \
     -Wl,--export-dynamic -o build/make $FILES
 
 strip -o pack/make build/make
-mkpack make.lapp manifest.json bin/make=pack/make
+mkpack make.lapp manifest.json bin/make=pack/make share/doc/make/LICENSE=LICENSE
 rm -rf pack

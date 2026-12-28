@@ -46,7 +46,8 @@ cd "$HERE"
 strip -o qjs.stripped "$BUILD/qjs"
 if [ -f "$PACK_KEY" ]; then KEY=$PACK_KEY; else KEY=; fi
 PACK_KEY=$KEY "$DK/bin/mkpack" qjs.lapp manifest.json bin/qjs=qjs.stripped \
-    share/qjs/examples/notes.js=examples/notes.js
+    share/qjs/examples/notes.js=examples/notes.js \
+    share/doc/qjs/LICENSE=LICENSE
 rm -f qjs.stripped
 if [ -n "$KEY" ]; then
     echo "qjs.lapp: signed with $KEY"

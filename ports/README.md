@@ -17,7 +17,8 @@ folder builds it on Linux or in WSL; some also build on LeptOS itself.
 | `cpython-3.13` | Python | not yet: the same, and it needs a Python to build with |
 | `vnc` | a VNC server and viewer | not yet: needs CMake |
 | `libuv` | the event loop library | no: needs CMake and `sys/un.h` |
-| `cmake`, `libcxx`, `clang`, `v8`, `node`, `openal` | C++, and programs and libraries written in it | no: LeptOS has a C compiler only |
+| `clang`, `libcxx` | C and C++ compilers and the C++ library, for the PC | no: they make programs for LeptOS from there |
+| `cmake`, `v8`, `node`, `openal` | programs and libraries in C++ | not yet: they need a C++ compiler (`clang-native`), not tried there |
 | `clang-native` | clang and lld that run on LeptOS: a C and C++ compiler | no: needs the PC's `clang` and CMake |
 | `ninja`, `7zip` | a build tool and an archiver, in C++ | not yet: not tried with `clang-native` |
 | `go`, `micro` | Go, and an editor written in it | no: this Go runs on Linux |

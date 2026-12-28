@@ -1,8 +1,8 @@
 # fd for LeptOS
 
 fd 10.5.2, built with `ports/rust` as a pack, `fd.lapp`: finds files and folders
-by name, and can run a command for each. Once the pack is installed it is
-`/apps/fd/bin/fd` (packs are not on `PATH`).
+by name, and can run a command for each. Once the pack is installed, run it
+from a shell as `fd`.
 
 ```sh
 ./build.sh          # fetch, patch, build: fd.lapp (on Linux or WSL)

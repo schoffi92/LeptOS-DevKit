@@ -99,8 +99,10 @@ mkdir -p pack
 strip -o pack/sqlite3 "$BUILD/sqlite3"
 strip --strip-unneeded -o pack/lsqlite.so "$BUILD/lsqlite.so"
 if [ -f "$PACK_KEY" ]; then KEY=$PACK_KEY; else KEY=; fi
-PACK_KEY=$KEY "$DK/bin/mkpack" sqlite3.lapp manifest.json bin/sqlite3=pack/sqlite3
-PACK_KEY=$KEY "$DK/bin/mkpack" lsqlite.lapp lsqlite.json lib/lua/lsqlite.so=pack/lsqlite.so
+PACK_KEY=$KEY "$DK/bin/mkpack" sqlite3.lapp manifest.json bin/sqlite3=pack/sqlite3 \
+    share/doc/sqlite3/LICENSE=LICENSE
+PACK_KEY=$KEY "$DK/bin/mkpack" lsqlite.lapp lsqlite.json lib/lua/lsqlite.so=pack/lsqlite.so \
+    share/doc/lsqlite/LICENSE=LICENSE
 rm -rf pack
 if [ -n "$KEY" ]; then
     echo "sqlite3.lapp, lsqlite.lapp: signed with $KEY"

@@ -70,7 +70,8 @@ rm -rf pack
 mkdir -p pack
 strip -o pack/make "$BUILD/make"
 if [ -f "$PACK_KEY" ]; then KEY=$PACK_KEY; else KEY=; fi
-PACK_KEY=$KEY "$DK/bin/mkpack" make.lapp manifest.json bin/make=pack/make
+PACK_KEY=$KEY "$DK/bin/mkpack" make.lapp manifest.json bin/make=pack/make \
+    share/doc/make/LICENSE=LICENSE
 rm -rf pack
 if [ -n "$KEY" ]; then
     echo "make.lapp: signed with $KEY"

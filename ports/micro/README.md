@@ -5,7 +5,7 @@ desktop editors (Ctrl-S, Ctrl-Q, Ctrl-C, Ctrl-V, Ctrl-Z, Ctrl-F), built
 with `ports/go` (`GOOS=leptos`) as a pack: `micro.lapp`. It holds
 `bin/micro`, one Go program with micro's syntax files, colour schemes,
 help and Lua plugins inside. Once the pack is installed, run it from a
-shell as `/apps/micro/bin/micro file` (packs are not on `PATH`), or from
+shell as `micro file`, or from
 the desktop, which opens it in a Terminal.
 
 ```sh

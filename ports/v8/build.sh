@@ -88,7 +88,12 @@ ninja -C "$OUT" d8
 cd "$HERE"
 strip -o d8.stripped "$OUT/d8"
 if [ -f "$PACK_KEY" ]; then KEY=$PACK_KEY; else KEY=; fi
-PACK_KEY=$KEY "$DK/bin/mkpack" d8.lapp manifest.json bin/d8=d8.stripped
+PACK_KEY=$KEY "$DK/bin/mkpack" d8.lapp manifest.json bin/d8=d8.stripped \
+    share/doc/d8/LICENSE=LICENSE share/doc/d8/LICENSE.v8="$SRC/deps/v8/LICENSE.v8" \
+    share/doc/d8/LICENSE.fdlibm="$SRC/deps/v8/LICENSE.fdlibm" \
+    share/doc/d8/LICENSE.strongtalk="$SRC/deps/v8/LICENSE.strongtalk" \
+    share/doc/d8/LICENSE.python="$SRC/deps/v8/third_party/v8/builtins/LICENSE" \
+    share/doc/d8/LICENSE.zlib="$SRC/deps/v8/third_party/zlib/LICENSE"
 rm -f d8.stripped
 
 # For embedders: V8's headers, and its static libraries in one, libv8.a.

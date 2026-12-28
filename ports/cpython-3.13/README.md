@@ -2,7 +2,8 @@
 
 Python 3.13.18 with its standard library, cross-built with the devkit,
 as a pack: `python.lapp`. Once the pack is installed, run it from a shell
-as `/apps/python/bin/python3` (packs are not on `PATH`), or from the
+as `/apps/python/bin/python3` (packs are not on `PATH`: only a program named
+like its pack starts by its name alone), or from the
 desktop, which opens the interactive interpreter in a Terminal.
 
 ```sh

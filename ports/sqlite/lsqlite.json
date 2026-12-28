@@ -7,7 +7,8 @@
   "description": "The Lua module lsqlite, with SQLite 3.55.0 inside: databases for any Lua app.",
   "company": "SQLite (public domain; LeptOS port)",
   "files": [
-    { "path": "lib/lua/lsqlite.so", "mode": "0755", "uid": 0, "gid": 0 }
+    { "path": "lib/lua/lsqlite.so", "mode": "0755", "uid": 0, "gid": 0 },
+    { "path": "share/doc/lsqlite/LICENSE", "mode": "0644", "uid": 0, "gid": 0 }
   ],
   "permissions": [],
   "needs": []

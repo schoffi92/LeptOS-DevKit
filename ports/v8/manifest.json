@@ -10,7 +10,13 @@
   "company": "The V8 project (LeptOS port)",
   "file_types": [".js", ".mjs"],
   "files": [
-    { "path": "bin/d8", "mode": "0755", "uid": 0, "gid": 0 }
+    { "path": "bin/d8", "mode": "0755", "uid": 0, "gid": 0 },
+    { "path": "share/doc/d8/LICENSE", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "share/doc/d8/LICENSE.v8", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "share/doc/d8/LICENSE.fdlibm", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "share/doc/d8/LICENSE.strongtalk", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "share/doc/d8/LICENSE.python", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "share/doc/d8/LICENSE.zlib", "mode": "0644", "uid": 0, "gid": 0 }
   ],
   "permissions": [],
   "needs": []

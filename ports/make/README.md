@@ -2,7 +2,7 @@
 
 GNU make 4.4.1, built with the devkit as a pack: `make.lapp`, with
 `bin/make` in it. Once the pack is installed, run it from a shell as
-`/apps/make/bin/make` (packs are not on `PATH`).
+`make`.
 
 ```sh
 ./build.sh          # fetch, patch, build: make.lapp (on Linux or WSL)

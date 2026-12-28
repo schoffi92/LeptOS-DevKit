@@ -14,8 +14,8 @@ but it is not in the pack.
 pkg install qjs.lapp
 ```
 
-Once the pack is installed, run it from a shell as `/apps/qjs/bin/qjs`
-(packs are not on `PATH`), or open a `.js` or `.mjs` file from the desktop,
+Once the pack is installed, run it from a shell as `qjs`,
+or open a `.js` or `.mjs` file from the desktop,
 which runs it in a Terminal:
 
 ```sh
