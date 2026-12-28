@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "title": "OpenAL Soft",
+  "description": "The 3D audio library, for programs you build on the PC.",
+  "gives": "library",
+  "on_leptos": false,
+  "why": "Needs a C++ compiler, which LeptOS does not have"
+}

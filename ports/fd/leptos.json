@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "title": "fd",
+  "description": "Finds files and folders by name.",
+  "gives": "pack",
+  "on_leptos": false,
+  "why": "Written in Rust: needs ports/rust, which runs on Linux"
+}

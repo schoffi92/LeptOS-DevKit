@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "title": "CMake",
+  "description": "The build system.",
+  "gives": "pack",
+  "on_leptos": false,
+  "why": "Needs a C++ compiler, which LeptOS does not have"
+}

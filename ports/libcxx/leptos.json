@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "title": "libc++",
+  "description": "The C++ library.",
+  "gives": "library",
+  "on_leptos": false,
+  "why": "Needs a C++ compiler, which LeptOS does not have"
+}

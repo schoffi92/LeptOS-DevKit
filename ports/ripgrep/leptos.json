@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "title": "ripgrep",
+  "description": "Searches files and folders for text.",
+  "gives": "pack",
+  "on_leptos": false,
+  "why": "Written in Rust: needs ports/rust, which runs on Linux"
+}

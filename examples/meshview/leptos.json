@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "title": "Mesh Viewer",
+  "description": "Shows MD2, OBJ and FBX models.",
+  "gives": "pack",
+  "on_leptos": true,
+  "needs": [
+    "make"
+  ],
+  "build": [
+    "make",
+    "DEVKIT=",
+    "lapp"
+  ],
+  "pack": "meshview.lapp"
+}

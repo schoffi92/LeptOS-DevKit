@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "title": "Python",
+  "description": "Python 3.13 with its standard library.",
+  "gives": "pack",
+  "on_leptos": false,
+  "why": "Its build runs configure and needs a Python on the build machine; not tried on LeptOS yet"
+}

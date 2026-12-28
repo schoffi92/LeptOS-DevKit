@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "title": "libuv",
+  "description": "The event loop library CMake uses.",
+  "gives": "library",
+  "on_leptos": false,
+  "why": "Its build needs CMake, and its headers one that LeptOS lacks (sys/un.h)"
+}

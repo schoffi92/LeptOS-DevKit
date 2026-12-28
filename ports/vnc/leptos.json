@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "title": "VNC",
+  "description": "A VNC server for the screen, and a viewer.",
+  "gives": "pack",
+  "on_leptos": false,
+  "why": "Its build needs CMake; not tried on LeptOS yet"
+}
