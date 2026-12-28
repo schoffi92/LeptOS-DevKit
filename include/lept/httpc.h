@@ -17,10 +17,6 @@
 
 #include <stddef.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 enum http_error {
     HTTP_OK = 0,
     HTTP_E_URL,             /* not a URL we understand */
@@ -91,7 +87,3 @@ int http_url_is_https(const char *url);
    Returns HTTP_OK, HTTP_E_URL or HTTP_E_SCHEME. */
 int http_parse_url(const char *url, char *host, size_t hostlen, unsigned *port,
                    char *path, size_t pathlen);
-
-#ifdef __cplusplus
-}
-#endif

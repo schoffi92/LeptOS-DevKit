@@ -14,14 +14,6 @@ struct utsname {
     char machine[_UTSNAME_LENGTH];      /* "x86_64" */
 };
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 int uname(struct utsname *u);
-
-#ifdef __cplusplus
-}
-#endif
 
 #endif

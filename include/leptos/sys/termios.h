@@ -122,10 +122,6 @@ struct winsize {
 #define TCIOFF    2
 #define TCION     3
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 int tcgetattr(int fd, struct termios *t);
 int tcsetattr(int fd, int when, const struct termios *t);
 speed_t cfgetispeed(const struct termios *t);
@@ -143,7 +139,3 @@ int tcsetwinsize(int fd, const struct winsize *w);
 
 /* Raw mode in one call: no lines, no echo, no output processing. */
 void cfmakeraw(struct termios *t);
-
-#ifdef __cplusplus
-}
-#endif
