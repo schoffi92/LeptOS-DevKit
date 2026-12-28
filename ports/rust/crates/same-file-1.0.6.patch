@@ -1,0 +1,83 @@
+--- a/src/unix.rs
++++ b/src/unix.rs
+@@ -13,6 +13,38 @@
+     is_std: bool,
+     dev: u64,
+     ino: u64,
++    /// On LeptOS an inode number has 16 bits, too few to tell files apart, so
++    /// this says which it is, if it was opened by its name: the path without
++    /// links and dots.
++    #[cfg(target_os = "leptos")]
++    path: Option<std::path::PathBuf>,
++}
++
++#[cfg(target_os = "leptos")]
++impl Handle {
++    fn len(&self) -> Option<u64> {
++        match (&self.file, &self.path) {
++            (Some(f), _) => f.metadata().ok().map(|md| md.len()),
++            (None, Some(p)) => std::fs::metadata(p).ok().map(|md| md.len()),
++            _ => None,
++        }
++    }
++
++    /// Of two with the same number.
++    fn same(&self, other: &Handle) -> bool {
++        if let (Some(a), Some(b)) = (&self.path, &other.path) {
++            return a == b;
++        }
++        // One is an open file, such as stdout, whose name nobody knows: they
++        // are the same if they are equally long, and still are when it grows.
++        for _ in 0..100 {
++            let (a, b, c) = (self.len(), other.len(), self.len());
++            if a == c {
++                return a == b;
++            }
++        }
++        true
++    }
+ }
+ 
+ impl Drop for Handle {
+@@ -29,6 +61,10 @@
+ 
+ impl PartialEq for Handle {
+     fn eq(&self, other: &Handle) -> bool {
++        #[cfg(target_os = "leptos")]
++        if (self.dev, self.ino) == (other.dev, other.ino) {
++            return self.same(other);
++        }
+         (self.dev, self.ino) == (other.dev, other.ino)
+     }
+ }
+@@ -57,6 +93,21 @@
+ }
+ 
+ impl Handle {
++    #[cfg(target_os = "leptos")]
++    pub fn from_path<P: AsRef<Path>>(p: P) -> io::Result<Handle> {
++        // A folder cannot be opened there: it goes without a file.
++        let md = std::fs::metadata(&p)?;
++        let file = if md.is_dir() { None } else { Some(OpenOptions::new().read(true).open(&p)?) };
++        Ok(Handle {
++            file,
++            is_std: false,
++            dev: md.dev(),
++            ino: md.ino(),
++            path: Some(std::fs::canonicalize(&p)?),
++        })
++    }
++
++    #[cfg(not(target_os = "leptos"))]
+     pub fn from_path<P: AsRef<Path>>(p: P) -> io::Result<Handle> {
+         Handle::from_file(OpenOptions::new().read(true).open(p)?)
+     }
+@@ -68,6 +119,8 @@
+             is_std: false,
+             dev: md.dev(),
+             ino: md.ino(),
++            #[cfg(target_os = "leptos")]
++            path: None,
+         })
+     }
+ 

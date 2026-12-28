@@ -25,9 +25,12 @@
 #pragma GCC visibility push(hidden)
 /* The same types on both sides. Failure: -1 (or 0) and Linux's errno. */
 struct nstat { long dev, ino, mode, nlink, uid, gid, rdev, size, blksize, blocks, t[6]; };
+struct nuser { char *name, *passwd, *gecos, *dir, *shell; int uid, gid; };
 extern const int h_errnos[], h_signals[], h_oflags[], h_sysconfs[], h_maps[], h_fcntls[], h_ioctls[];
 extern const int l_errnos[], l_signals[], l_oflags[], l_sysconfs[], l_maps[], l_fcntls[], l_ioctls[];
 int *h_errno_p(void);
+int h_user(const char *name, int uid, char *buf, unsigned long n, struct nuser *u);
+int h_group(const char *name, struct nuser *u);
 long h_open(const char *path, int flags, int mode);
 int h_stat(int how, int fd, const char *path, struct nstat *st);
 long h_fcntl(int fd, int cmd, long arg);

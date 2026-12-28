@@ -1,0 +1,12 @@
+--- a/build.rs
++++ b/build.rs
+@@ -137,5 +137,9 @@
+     if target.contains("apple-ios") || target.contains("apple-tvos") {
+         return;
+     }
++    // LeptOS gives no memory that is writable and executable at once.
++    if target.contains("leptos") {
++        return;
++    }
+     builder.define("SUPPORT_JIT", "1");
+ }

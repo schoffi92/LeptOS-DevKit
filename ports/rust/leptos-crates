@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+"""leptos-crates - crates from crates.io that need a change for LeptOS.
+
+    leptos-crates patch Cargo.lock DIR
+        For each NAME-VERSION.patch in crates/ here that the lock file has:
+        fetch that crate into DIR and patch it. DIR/config.toml then tells
+        cargo about them:  leptos-cargo --config DIR/config.toml build ...
+
+    leptos-crates licenses PROJECT CONFIG.TOML [FEATURES...]
+        Prints the licenses of all that goes into the project's programs.
+        FEATURES: --features and such, as for the build.
+"""
+import glob, hashlib, io, json, os, re, subprocess, sys, tarfile, urllib.request
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def patch(lock, out):
+    text = open(lock, encoding='utf-8').read()
+    has = {}
+    for p in text.split('[[package]]')[1:]:
+        f = dict(re.findall(r'^(name|version|checksum) = "(.*)"', p, re.M))
+        has.setdefault(f['name'], []).append(f)
+    os.makedirs(out, exist_ok=True)
+    config = []
+    for diff in sorted(glob.glob(HERE + '/crates/*.patch')):
+        base = os.path.basename(diff)[:-6]
+        name, version = re.fullmatch(r'(.+?)-(\d.*)', base).groups()
+        if name not in has:
+            continue
+        found = [f for f in has[name] if f['version'] == version]
+        if not found:
+            sys.exit(f"leptos-crates: the patch is for {base}, the lock file has "
+                     + ', '.join(f['version'] for f in has[name])
+                     + f": cargo update -p {name} --precise {version}, or a new patch")
+        url = f'https://static.crates.io/crates/{name}/{base}.crate'
+        data = urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'curl'})).read()
+        if hashlib.sha256(data).hexdigest() != found[0]['checksum']:
+            sys.exit(f'leptos-crates: {url} is not what the lock file says')
+        with tarfile.open(fileobj=io.BytesIO(data)) as t:
+            for m in t.getmembers():
+                if not m.isfile() or not m.name.startswith(base + '/') or '..' in m.name:
+                    sys.exit(f'leptos-crates: {base}: odd entry {m.name}')
+            t.extractall(out)
+        d = os.path.join(os.path.abspath(out), base)
+        with open(diff, 'rb') as f:
+            subprocess.run(['patch', '-s', '-p1', '-d', d], stdin=f, check=True)
+        config.append(f'patch.crates-io.{name}.path = {json.dumps(d)}\n')
+    with open(os.path.join(out, 'config.toml'), 'w') as f:
+        f.writelines(config)
+
+
+def licenses(project, config, features):
+    def cargo(*args):
+        return subprocess.run(['sh', HERE + '/leptos-cargo', '--config', config, *args, *features],
+                              cwd=project, check=True, stdout=subprocess.PIPE, universal_newlines=True).stdout
+    used = cargo('tree', '-e', 'normal,no-proc-macro', '--prefix', 'none', '-f', '{p}').splitlines()
+    used = {tuple(l.split()[:2]) for l in used if l}
+    texts = {}      # text -> the crates it is for
+    for p in json.loads(cargo('metadata', '--format-version', '1'))['packages']:
+        d = os.path.dirname(p['manifest_path'])
+        if (p['name'], 'v' + p['version']) not in used or (d + '/').startswith(os.path.abspath(project) + '/'):
+            continue
+        files = [f for f in glob.glob(d + '/*') + glob.glob(d + '/upstream/*')
+                 if re.match(r'(un)?licen[sc]e|copying|notice', os.path.basename(f), re.I) and os.path.isfile(f)]
+        mit = [f for f in files if 'MIT' in os.path.basename(f).upper()]
+        if mit and 'AND' not in (p['license'] or 'AND'):    # one of several to choose from
+            files = mit + [f for f in files if '/upstream/' in f]
+        who = f"{p['name']} {p['version']} ({p['license']})"
+        if not files:
+            print('no license file:', who, file=sys.stderr)
+            texts.setdefault('(It brings no text of its license. Authors: ' + (', '.join(p['authors']) or 'not named')
+                             + '. ' + (p['repository'] or '') + ')', []).append(who)
+        for f in files:
+            texts.setdefault(open(f, encoding='utf-8', errors='replace').read().strip(), []).append(who)
+        # PCRE2 comes without its license file: the text is at the top of its sources.
+        c = d + '/upstream/src/pcre2_compile.c'
+        if p['name'] == 'pcre2-sys':
+            text = open(c, encoding='utf-8').read()
+            text = text[text.index('PCRE is a library'):text.index('*/', text.index('PCRE is a library'))]
+            texts.setdefault(text.strip(), []).append('PCRE2, in pcre2-sys ' + p['version'] + ' (BSD-3-Clause)')
+    std = open(HERE + '/LICENSE-MIT', encoding='utf-8').read().strip()
+    texts.setdefault(std, []).append('the Rust standard library (MIT OR Apache-2.0)')
+    out = ['The libraries in this program, and their licenses.\n']
+    for text, who in sorted(texts.items(), key=lambda t: t[1]):
+        out.append('\n' + '=' * 78 + '\n' + '\n'.join(sorted(set(who))) + '\n' + '-' * 78 + '\n' + text + '\n')
+    sys.stdout.buffer.write(''.join(out).encode())
+
+
+if len(sys.argv) == 4 and sys.argv[1] == 'patch':
+    patch(*sys.argv[2:])
+elif len(sys.argv) > 3 and sys.argv[1] == 'licenses':
+    licenses(sys.argv[2], sys.argv[3], sys.argv[4:])
+else:
+    sys.exit(__doc__)

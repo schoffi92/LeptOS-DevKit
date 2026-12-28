@@ -5,6 +5,7 @@ __tls_get_addr
 _exit
 abort
 accept4
+access
 bcmp
 bind
 calloc
@@ -34,10 +35,13 @@ getpid
 getrandom
 getsockname
 getsockopt
+getuid
+isatty
 listen
 lseek
 malloc
 memalign
+memchr
 memcmp
 memcpy
 memmove
@@ -48,13 +52,14 @@ nanosleep
 pipe
 poll
 pread
+pthread_getspecific
 pthread_key_create
 pthread_key_delete
-pthread_getspecific
 pthread_setspecific
 pwrite
 read
 readlink
+readv
 realloc
 recv
 recvfrom

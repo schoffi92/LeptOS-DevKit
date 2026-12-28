@@ -1,0 +1,18 @@
+{
+  "format": 1,
+  "name": "ripgrep",
+  "version": "16.0.0",
+  "type": "native-app",
+  "entry": { "exec": "bin/rg", "args": ["--help"] },
+  "terminal": true,
+  "title": "ripgrep",
+  "description": "ripgrep 16.0.0: searches files and folders for text or a regular expression, fast, and leaves out what .gitignore names. Run it from a shell as /apps/ripgrep/bin/rg.",
+  "company": "Andrew Gallant (MIT or Unlicense; LeptOS port)",
+  "files": [
+    { "path": "bin/rg", "mode": "0755", "uid": 0, "gid": 0 },
+    { "path": "share/doc/ripgrep/LICENSE", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "share/doc/ripgrep/LICENSE-THIRD-PARTY", "mode": "0644", "uid": 0, "gid": 0 }
+  ],
+  "permissions": [],
+  "needs": []
+}

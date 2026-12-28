@@ -39,6 +39,22 @@ devkit snapshot run `build.sh` again: the copies are renewed.
   `cargo check`. Those that call the system themselves have to learn
   LeptOS first: `getrandom` (so `rand`), `mio` and `socket2` (so `tokio`)
   and `rustix` (so `crossterm`) don't build yet.
+  `crates/` has patches for some (`argmax`, `pcre2-sys`, `same-file`,
+  `terminal_size`, so clap's `wrap_help`): `leptos-crates` fetches the
+  ones your `Cargo.lock` has, and patches them:
+
+  ```sh
+  leptos-crates patch Cargo.lock /tmp/crates
+  leptos-cargo --config /tmp/crates/config.toml build --release
+  ```
+- **File numbers** (`MetadataExt::ino`) have 16 bits: two files of one disk
+  can have the same. Compare paths (`fs::canonicalize`) to know a file
+  again. The patched `same-file` (so `walkdir`) does.
+- **Descriptors:** a program has 32. A thread that starts a command and
+  reads its output needs seven for a moment.
+- **A pack of somebody's Rust program:** `port.sh`, `test/program.sh` and
+  `test/simulator.sh` have what is the same for all; see `../ripgrep` and
+  `../fd`.
 - **Stacks:** the main thread has 1 MiB. For another size:
   `#[unsafe(no_mangle)] pub static posix_stack_size: usize = 4 << 20;`.
   A thread has 1 MiB as well, and that is real memory from the start:

@@ -1,0 +1,70 @@
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -35,7 +35,7 @@
+ name = "main"
+ path = "tests/main.rs"
+ 
+-[dependencies.nix]
++[target."cfg(not(target_os = \"leptos\"))".dependencies.nix]
+ version = "0.30.1"
+ features = ["feature"]
+ default-features = false
+--- a/src/leptos.rs
++++ b/src/leptos.rs
+@@ -0,0 +1,25 @@
++// LeptOS (include/rat/abi.h): the strings of the arguments and the environment
++// have at most 4096 bytes together, and there are at most 64 arguments. A script
++// gets its interpreter's words in front, so some of both is left free.
++
++use std::ffi::OsStr;
++
++const ARGS_MAX: i64 = 4096 - 256;
++pub(crate) const ARGC_MAX: usize = 64 - 4;
++
++pub(crate) fn arg_size<O: AsRef<OsStr>>(arg: O) -> i64 {
++    arg.as_ref().len() as i64 + 1
++}
++
++pub(crate) fn available_argument_length<O: AsRef<OsStr>>(
++    fixed_args: impl Iterator<Item = O>,
++) -> Option<i64> {
++    let env: i64 = std::env::vars_os()
++        .map(|(key, value)| (key.len() + value.len() + 2) as i64)
++        .sum();
++    Some((ARGS_MAX - env - fixed_args.map(arg_size).sum::<i64>()).max(0))
++}
++
++pub(crate) fn max_single_argument_length() -> i64 {
++    ARGS_MAX
++}
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -27,7 +27,10 @@
+ mod constants;
+ #[cfg(not(unix))]
+ mod other;
+-#[cfg(unix)]
++#[cfg(target_os = "leptos")]
++#[path = "leptos.rs"]
++mod unix;
++#[cfg(all(unix, not(target_os = "leptos")))]
+ mod unix;
+ 
+ #[cfg(not(unix))]
+@@ -70,7 +73,16 @@
+         S: AsRef<OsStr>,
+     {
+         let mut size = 0;
++        #[cfg(target_os = "leptos")]
++        let mut count = 1 + self.inner.get_args().len(); // with the program's name
+         for arg in args {
++            #[cfg(target_os = "leptos")]
++            {
++                count += 1;
++                if count > platform::ARGC_MAX {
++                    return Err(Self::e2big());
++                }
++            }
+             let arg = arg.as_ref();
+             if arg.len() as i64 > platform::max_single_argument_length() {
+                 return Err(Self::e2big());
