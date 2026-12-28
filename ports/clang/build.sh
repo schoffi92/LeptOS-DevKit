@@ -99,7 +99,7 @@ if [ "$1" != runtimes ]; then
         -DCMAKE_INSTALL_PREFIX="$PREFIX" \
         -DLLVM_ENABLE_PROJECTS="clang;lld" \
         -DLLVM_TARGETS_TO_BUILD=X86 \
-        -DLLVM_ENABLE_ASSERTIONS=OFF \
+        -DLLVM_ENABLE_ASSERTIONS=OFF -DLLVM_APPEND_VC_REV=OFF \
         -DLLVM_INCLUDE_TESTS=OFF -DLLVM_INCLUDE_BENCHMARKS=OFF \
         -DLLVM_INCLUDE_EXAMPLES=OFF -DLLVM_INCLUDE_DOCS=OFF \
         -DCLANG_INCLUDE_TESTS=OFF -DCLANG_INCLUDE_DOCS=OFF \
@@ -140,10 +140,13 @@ set(CMAKE_RANLIB "$PREFIX/bin/llvm-ranlib")
 set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
 TOOLCHAIN
 STAGE=$B/stage
+# These libraries go into programs: not with the folder they were built in.
+MAP="-ffile-prefix-map=$SRC/= -fno-ident"
 "$CMAKE" -S "$SRC/runtimes" -B "$B" -G Ninja \
     -DCMAKE_TOOLCHAIN_FILE="$B/toolchain.cmake" \
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_INSTALL_PREFIX="$STAGE" \
+    -DCMAKE_C_FLAGS="$MAP" -DCMAKE_CXX_FLAGS="$MAP" -DCMAKE_ASM_FLAGS="$MAP" \
     -DLLVM_ENABLE_RUNTIMES="libcxx;libcxxabi;libunwind" \
     -DRUNTIMES_USE_LIBC=newlib \
     -DLLVM_INCLUDE_TESTS=OFF -DLLVM_INCLUDE_DOCS=OFF \
@@ -167,7 +170,7 @@ STAGE=$B/stage
 # What gcc's crtbegin.o and a fuller libc would give: into libc++abi.a (as
 # in ports/libcxx).
 for f in dso_handle posix_memalign; do
-    "$DK/bin/leptos-clang" -O2 -c "$DK/ports/libcxx/support/$f.c" -o "$B/$f.o"
+    "$DK/bin/leptos-clang" -O2 $MAP -c "$DK/ports/libcxx/support/$f.c" -o "$B/$f.o"
 done
 
 "$CMAKE" --install "$B" >/dev/null
@@ -176,4 +179,10 @@ rm -rf "$PREFIX/leptos"
 mkdir -p "$PREFIX/leptos/include/c++" "$PREFIX/leptos/lib"
 cp -R "$STAGE/include/c++/v1" "$PREFIX/leptos/include/c++/v1"
 cp "$STAGE/lib/libc++.a" "$STAGE/lib/libc++abi.a" "$STAGE/lib/libunwind.a" "$PREFIX/leptos/lib/"
+# Destructors of thread_local objects (CMake leaves them out: LeptOS is not UNIX
+# to it). With the headers just installed.
+"$DK/bin/leptos-clang++" -std=c++23 -O2 $MAP -D_LIBCXXABI_BUILDING_LIBRARY \
+    -I"$SRC/libcxxabi/include" -I"$SRC/libcxxabi/src" \
+    -c "$SRC/libcxxabi/src/cxa_thread_atexit.cpp" -o "$B/cxa_thread_atexit.o"
+"$PREFIX/bin/llvm-ar" rcs "$PREFIX/leptos/lib/libc++abi.a" "$B/cxa_thread_atexit.o"
 echo "libc++ $VERSION for LeptOS installed: $PREFIX/leptos"
