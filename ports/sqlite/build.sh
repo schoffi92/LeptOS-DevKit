@@ -1,9 +1,10 @@
 #!/bin/sh
-# build.sh - SQLite for LeptOS: the library and its headers (dist/), and
-# the sqlite3 shell as a pack (sqlite3.lapp), run as /apps/sqlite3/bin/sqlite3
-# once the pack is installed.
+# build.sh - SQLite for LeptOS: the library and its headers (dist/), the
+# sqlite3 shell as a pack (sqlite3.lapp), run as /apps/sqlite3/bin/sqlite3
+# once the pack is installed, and SQLite for Lua apps as a library pack
+# (lsqlite.lapp): require "lsqlite".
 #
-#   ./build.sh            fetch, build: dist/ and sqlite3.lapp
+#   ./build.sh            fetch, build: dist/ and both packs
 #   ./build.sh install    and put the library in the devkit: include/sqlite3.h,
 #                         include/sqlite3ext.h, lib/libsqlite3.a,
 #                         lib/pkgconfig/sqlite3.pc
@@ -26,7 +27,7 @@ PACK_KEY=${PACK_KEY:-$HOME/.config/leptos/pack.key}
 MODE=$1
 
 if [ "$MODE" = clean ]; then
-    rm -rf "$SRC" "$BUILD" "$DIST" "$HERE/sqlite3.lapp" "$HERE/pack"
+    rm -rf "$SRC" "$BUILD" "$DIST" "$HERE/sqlite3.lapp" "$HERE/lsqlite.lapp" "$HERE/pack"
     exit 0
 fi
 
@@ -54,14 +55,24 @@ FLAGS="-O2 -DSQLITE_THREADSAFE=1 -DSQLITE_MAX_MMAP_SIZE=0 -DHAVE_MREMAP=0 \
 rm -rf "$BUILD"
 mkdir -p "$BUILD"
 cd "$BUILD"
-"$DK/bin/leptos-cc" $FLAGS -c "$SRC/sqlite3.c" -o sqlite3.o
-"$DK/bin/leptos-cc" -O2 -c "$HERE/leptos.c" -o leptos.o
+# -fPIC: so that it can go into a shared object too, as lsqlite.so
+# (in the background: shell.c below is compiled meanwhile)
+"$DK/bin/leptos-cc" $FLAGS -fPIC -c "$SRC/sqlite3.c" -o sqlite3.o &
+library=$!
+"$DK/bin/leptos-cc" $FLAGS -c "$SRC/shell.c" -o shell.o
+wait $library
+"$DK/bin/leptos-cc" -O2 -fPIC -c "$HERE/leptos.c" -o leptos.o
 ar rcs libsqlite3.a sqlite3.o leptos.o
 # The shell: its SQL parser recurses, so a bigger stack than LeptOS's 16 KiB.
 echo 'const unsigned long posix_stack_size = 1024 * 1024;' > stack.c
-"$DK/bin/leptos-cc" $FLAGS -c "$SRC/shell.c" -o shell.o
 "$DK/bin/leptos-cc" -O2 -c stack.c -o stack.o
 "$DK/bin/leptos-cc" -o sqlite3 shell.o stack.o libsqlite3.a -lm
+# The Lua module; only luaopen_lsqlite is seen from outside.
+"$DK/bin/leptos-cc" -O2 -Wall -Wextra -fPIC -I"$SRC" -c "$HERE/lsqlite.c" -o lsqlite.o
+"$DK/bin/leptos-cc" -shared -Wl,--exclude-libs,ALL -o lsqlite.so lsqlite.o libsqlite3.a -lm
+if nm -D --undefined-only lsqlite.so | grep sqlite3_; then
+    echo "build.sh: SQLite is not in lsqlite.so" >&2; exit 1
+fi
 
 # ---- dist/: the library for programs of yours ---------------------------
 rm -rf "$DIST"
@@ -86,13 +97,15 @@ cd "$HERE"
 rm -rf pack
 mkdir -p pack
 strip -o pack/sqlite3 "$BUILD/sqlite3"
+strip --strip-unneeded -o pack/lsqlite.so "$BUILD/lsqlite.so"
 if [ -f "$PACK_KEY" ]; then KEY=$PACK_KEY; else KEY=; fi
 PACK_KEY=$KEY "$DK/bin/mkpack" sqlite3.lapp manifest.json bin/sqlite3=pack/sqlite3
+PACK_KEY=$KEY "$DK/bin/mkpack" lsqlite.lapp lsqlite.json lib/lua/lsqlite.so=pack/lsqlite.so
 rm -rf pack
 if [ -n "$KEY" ]; then
-    echo "sqlite3.lapp: signed with $KEY"
+    echo "sqlite3.lapp, lsqlite.lapp: signed with $KEY"
 else
-    echo "sqlite3.lapp: NOT signed (no $PACK_KEY): pkg install --allow-untrusted"
+    echo "sqlite3.lapp, lsqlite.lapp: NOT signed (no $PACK_KEY): pkg install --allow-untrusted"
 fi
 
 # ---- install: into the devkit --------------------------------------------
@@ -103,4 +116,4 @@ if [ "$MODE" = install ]; then
     cp "$DIST/lib/pkgconfig/sqlite3.pc" "$DK/lib/pkgconfig/"
     echo "installed: include/sqlite3.h, include/sqlite3ext.h, lib/libsqlite3.a, lib/pkgconfig/sqlite3.pc"
 fi
-echo "dist/include, dist/lib/libsqlite3.a, sqlite3.lapp: done"
+echo "dist/include, dist/lib/libsqlite3.a, sqlite3.lapp, lsqlite.lapp: done"

@@ -24,6 +24,26 @@ A program of yours links it statically:
 leptos-cc -o app app.c -Iports/sqlite/dist/include ports/sqlite/dist/lib/libsqlite3.a -lm
 ```
 
+## For Lua apps
+
+`build.sh` also makes `lsqlite.lapp`, a library pack with the Lua module
+`lsqlite` (SQLite is inside it; the shell's pack is not needed):
+
+```lua
+local ok, lsqlite = pcall(require, "lsqlite")       -- optional: carry on without it
+local db = assert(lsqlite.open(path))
+db:exec("CREATE TABLE IF NOT EXISTS t (a INTEGER, b TEXT)")
+db:run("INSERT INTO t VALUES (?, ?)", 1, "x")        -- rows changed, last rowid
+for _, r in ipairs(db:rows("SELECT * FROM t WHERE a > ?", 0)) do print(r.a, r.b) end
+db:close()
+```
+
+What SQLite refuses is `nil, message`. An app that cannot do without it names
+it in its manifest: `"needs": [{ "lib": "lua/lsqlite.so" }]`. SQLite works in
+a thread with a stack of its own, so the app needs no larger one.
+`examples/chess-teacher` uses it, and has its tests (`tests/host/`,
+`tests/leptos/`).
+
 ## What is in it
 
 The usual SQL engine, with threads (`SQLITE_THREADSAFE=1`), and these

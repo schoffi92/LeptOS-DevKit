@@ -1,0 +1,14 @@
+{
+  "format": 1,
+  "name": "lsqlite",
+  "version": "1.0",
+  "type": "library",
+  "title": "SQLite for Lua",
+  "description": "The Lua module lsqlite, with SQLite 3.55.0 inside: databases for any Lua app.",
+  "company": "SQLite (public domain; LeptOS port)",
+  "files": [
+    { "path": "lib/lua/lsqlite.so", "mode": "0755", "uid": 0, "gid": 0 }
+  ],
+  "permissions": [],
+  "needs": []
+}
