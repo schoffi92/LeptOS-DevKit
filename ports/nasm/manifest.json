@@ -1,0 +1,18 @@
+{
+  "format": 1,
+  "name": "nasm",
+  "version": "3.02",
+  "type": "native-app",
+  "entry": { "exec": "bin/nasm", "args": ["--help"] },
+  "terminal": true,
+  "title": "NASM",
+  "description": "NASM 3.02, an assembler for x86, and its disassembler, ndisasm. Run it from a shell as nasm.",
+  "company": "The NASM authors (BSD-2-Clause; LeptOS port)",
+  "files": [
+    { "path": "bin/nasm", "mode": "0755", "uid": 0, "gid": 0 },
+    { "path": "bin/ndisasm", "mode": "0755", "uid": 0, "gid": 0 },
+    { "path": "share/doc/nasm/LICENSE", "mode": "0644", "uid": 0, "gid": 0 }
+  ],
+  "permissions": [],
+  "needs": []
+}

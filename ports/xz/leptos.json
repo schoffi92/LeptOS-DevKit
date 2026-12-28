@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "title": "XZ Utils",
+  "description": "Packs and unpacks .xz and .lzma files.",
+  "gives": "pack",
+  "on_leptos": false,
+  "why": "Its build runs configure; not tried on LeptOS yet"
+}

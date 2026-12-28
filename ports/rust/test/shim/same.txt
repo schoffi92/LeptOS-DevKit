@@ -37,7 +37,9 @@ getsockname
 getsockopt
 getuid
 isatty
+ldexp
 listen
+log
 lseek
 malloc
 memalign
@@ -51,6 +53,7 @@ munmap
 nanosleep
 pipe
 poll
+powf
 pread
 pthread_getspecific
 pthread_key_create
@@ -75,10 +78,14 @@ setsid
 setsockopt
 setuid
 shutdown
+snprintf
 socket
+socketpair
 strlen
 symlink
+ttyname
 unlink
 unsetenv
+vsnprintf
 write
 writev

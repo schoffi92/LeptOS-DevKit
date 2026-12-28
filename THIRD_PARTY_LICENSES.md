@@ -17,7 +17,9 @@ port builds, along with the licenses of the libraries inside it.
 
 | Port | License |
 |---|---|
-| `clang`, `libcxx` | Apache-2.0 with LLVM exceptions |
+| `7zip` | LGPL-2.1-or-later; the RAR code with the unRAR restriction (it may not be used to make a RAR packer); some parts BSD |
+| `bat`, `hexyl` | MIT or Apache-2.0, as you choose (their `LICENSE` is the MIT one); the libraries, and the syntaxes and themes in bat, have others: the pack's `LICENSE-THIRD-PARTY` |
+| `clang`, `clang-native`, `libcxx` | Apache-2.0 with LLVM exceptions |
 | `cmake` | BSD-3-Clause |
 | `cpython-3.13` | Python Software Foundation License |
 | `dropbear` | MIT and similar (several authors) |
@@ -27,7 +29,9 @@ port builds, along with the licenses of the libraries inside it.
 | `make` | GPL-3.0-or-later |
 | `micro` | MIT; the libraries in it, some of them patched: `LICENSE-THIRD-PARTY` |
 | `nano` | GPL-3.0-or-later |
+| `nasm` | BSD-2-Clause |
 | `ncurses` | MIT-X11 |
+| `ninja` | Apache-2.0 |
 | `node` | MIT; the libraries in it have others, all in its `LICENSE` |
 | `openal` | LGPL-2.0-or-later |
 | `quickjs-ng` | MIT |
@@ -36,7 +40,9 @@ port builds, along with the licenses of the libraries inside it.
 | `rust` | MIT or Apache-2.0, as you choose (`LICENSE-MIT`, `LICENSE-APACHE`); `crates/`: each patch under its crate's license, MIT for all of them; the changes to LLVM's libunwind: Apache-2.0 with LLVM exceptions (`../libcxx/LICENSE`) |
 | `sqlite` | public domain |
 | `v8` | BSD-3-Clause |
+| `vim` | the Vim license (free, GPL-compatible) |
 | `vnc` | GPL-2.0-or-later, the programs written for it (`vncd`, `vncview`, `vncpasswd`) too: they are linked with LibVNCServer |
+| `xz` | 0BSD |
 
 ## Examples
 

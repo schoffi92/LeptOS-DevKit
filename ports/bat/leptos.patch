@@ -1,0 +1,16 @@
+diff --git a/src/output.rs b/src/output.rs
+index 7369e3d..479ae6f 100644
+--- a/src/output.rs
++++ b/src/output.rs
+@@ -117,6 +117,11 @@ impl OutputType {
+ 
+         let resolved_path = match grep_cli::resolve_binary(&pager.bin) {
+             Ok(path) => path,
++            // LeptOS comes without less: where nobody chose a pager, the built-in one.
++            #[cfg(target_os = "leptos")]
++            Err(_) if pager.source == PagerSource::Default => {
++                return Ok(OutputType::BuiltinPager(BuiltinPager::new()));
++            }
+             Err(_) => {
+                 crate::bat_warning!(
+                     "Pager '{}' not found, outputting to stdout instead",

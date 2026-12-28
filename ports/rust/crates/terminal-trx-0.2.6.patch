@@ -1,0 +1,35 @@
+--- a/src/unix.rs
++++ b/src/unix.rs
+@@ -274,7 +274,7 @@
+ }
+ 
+ /// `ttyname_r` returns the path to the terminal device.
+-#[cfg(not(target_os = "macos"))]
++#[cfg(not(any(target_os = "leptos", target_os = "macos")))]
+ fn ttyname_r(fd: BorrowedFd) -> io::Result<CString> {
+     let mut buf = Vec::with_capacity(64);
+ 
+@@ -289,6 +289,23 @@
+         }
+     }
+ }
++
++/// LeptOS does not have `ttyname_r`. Its `ttyname` keeps the name in a buffer of its own: it is copied
++/// under a lock.
++#[cfg(target_os = "leptos")]
++fn ttyname_r(fd: BorrowedFd) -> io::Result<CString> {
++    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
++    let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
++    // SAFETY: a name it returns is null-terminated.
++    unsafe {
++        let name = libc::ttyname(fd.as_raw_fd());
++        if name.is_null() {
++            Err(io::Error::last_os_error())
++        } else {
++            Ok(CStr::from_ptr(name).to_owned())
++        }
++    }
++}
+ 
+ /// macOS does not have `ttyname_r` (the race free version), so we have to resort to `fcntl`.
+ #[cfg(target_os = "macos")]

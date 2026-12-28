@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "title": "NASM",
+  "description": "An assembler and disassembler for x86.",
+  "gives": "pack",
+  "on_leptos": false,
+  "why": "Its build runs configure; not tried on LeptOS yet"
+}

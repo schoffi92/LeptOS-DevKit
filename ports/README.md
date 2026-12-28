@@ -9,12 +9,15 @@ folder builds it on Linux or in WSL; some also build on LeptOS itself.
 | `sqlite` | the `sqlite3` shell (and, on the PC, the library) | yes |
 | `quickjs-ng` | QuickJS, a JavaScript interpreter | yes |
 | `ncurses`, `nano`, `dropbear`, `rsync` | the terminal library, an editor, SSH, copying files | not yet: their builds run `configure`, not tried there |
+| `nasm`, `xz`, `vim` | an assembler, a file packer, an editor | not yet: the same |
 | `cpython-3.13` | Python | not yet: the same, and it needs a Python to build with |
 | `vnc` | a VNC server and viewer | not yet: needs CMake |
 | `libuv` | the event loop library | no: needs CMake and `sys/un.h` |
 | `cmake`, `libcxx`, `clang`, `v8`, `node`, `openal` | C++, and programs and libraries written in it | no: LeptOS has a C compiler only |
+| `clang-native` | clang and lld that run on LeptOS: a C and C++ compiler | no: needs the PC's `clang` and CMake |
+| `ninja`, `7zip` | a build tool and an archiver, in C++ | not yet: not tried with `clang-native` |
 | `go`, `micro` | Go, and an editor written in it | no: this Go runs on Linux |
-| `rust`, `ripgrep`, `fd` | Rust, and two search tools written in it | no: this Rust runs on Linux |
+| `rust`, `ripgrep`, `fd`, `bat`, `hexyl` | Rust, and tools written in it: search, and showing files | no: this Rust runs on Linux |
 
 ## Building on LeptOS
 

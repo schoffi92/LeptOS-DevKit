@@ -1,0 +1,19 @@
+{
+  "format": 1,
+  "name": "7zz",
+  "version": "26.06",
+  "type": "native-app",
+  "entry": { "exec": "bin/7zz", "args": ["--help"] },
+  "terminal": true,
+  "title": "7-Zip",
+  "description": "7-Zip 26.06: packs and unpacks 7z, zip, tar, gz, xz and more, and unpacks rar, iso and many others. Run it from a shell as 7zz.",
+  "company": "Igor Pavlov (LGPL-2.1-or-later with the unRAR restriction; LeptOS port)",
+  "files": [
+    { "path": "bin/7zz", "mode": "0755", "uid": 0, "gid": 0 },
+    { "path": "share/doc/7zz/LICENSE", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "share/doc/7zz/copying.txt", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "share/doc/7zz/unRarLicense.txt", "mode": "0644", "uid": 0, "gid": 0 }
+  ],
+  "permissions": [],
+  "needs": []
+}

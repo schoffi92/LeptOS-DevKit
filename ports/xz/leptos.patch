@@ -1,0 +1,40 @@
+diff --git a/src/xz/file_io.c b/src/xz/file_io.c
+index 8744a0e..1531e5e 100644
+--- a/src/xz/file_io.c
++++ b/src/xz/file_io.c
+@@ -19,6 +19,12 @@
+ #	include <poll.h>
+ #	include <libgen.h>
+ static bool warn_fchown;
++
++#ifdef __LeptOS__
++// They are not in its C library: by the name of the file just created.
++#	define fchown(fd, uid, gid) chown(pair->dest_name, uid, gid)
++#	define fchmod(fd, mode) chmod(pair->dest_name, mode)
++#endif
+ #endif
+ 
+ #if defined(HAVE_FUTIMES) || defined(HAVE_FUTIMESAT) || defined(HAVE_UTIMES)
+@@ -496,7 +502,8 @@ io_sync_dest(file_pair *pair)
+ 		return true;
+ 	}
+ 
+-#if !defined(TUKLIB_DOSLIKE) && !defined(_AIX) && !defined(__QNX__)
++#if !defined(TUKLIB_DOSLIKE) && !defined(_AIX) && !defined(__QNX__) \
++		&& !defined(__LeptOS__)
+ 	// On AIX, this would fail with EBADF.
+         // On QNX, this would fail with EINVAL.
+ 	if (fsync(pair->dir_fd)) {
+@@ -908,7 +915,12 @@ io_open_dest_real(file_pair *pair)
+ 			// after the source file was opened.)
+ 			pair->dir_fd = open(dir_name, O_SEARCH | O_DIRECTORY
+ 					| O_NOCTTY | O_NONBLOCK);
++#ifdef __LeptOS__
++			// It opens no directories, and has none to sync.
++			if (pair->dir_fd == -1 && errno != EISDIR) {
++#else
+ 			if (pair->dir_fd == -1) {
++#endif
+ 				// Since we did open the source file
+ 				// successfully, we should rarely get here.
+ 				// Perhaps something has been renamed or

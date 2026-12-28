@@ -1,0 +1,411 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 9e189b6..709125f 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -129,6 +129,7 @@ add_library(libninja OBJECT
+ 	src/build.cc
+ 	src/clean.cc
+ 	src/clparser.cc
++	src/content_times.cc
+ 	src/dyndep.cc
+ 	src/dyndep_parser.cc
+ 	src/debug_flags.cc
+diff --git a/src/build.cc b/src/build.cc
+index 7ad0811..cc57a29 100644
+--- a/src/build.cc
++++ b/src/build.cc
+@@ -13,6 +13,9 @@
+ // limitations under the License.
+ 
+ #include "build.h"
++#ifdef NINJA_CONTENT_TIMES
++#include "content_times.h"
++#endif
+ 
+ #include <assert.h>
+ #include <errno.h>
+@@ -919,6 +922,16 @@ bool Builder::FinishCommand(CommandRunner::Result* result, string* err) {
+     const bool generator = edge->GetBindingBool("generator");
+     bool node_cleaned = false;
+     record_mtime = edge->command_start_time_;
++#ifdef NINJA_CONTENT_TIMES
++    // Before anything looks at them. (A restat rule asks for the opposite:
++    // that an output with the same contents counts as untouched.)
++    if (!restat) {
++      for (Node* o : edge->outputs_)
++        ContentTimes::Instance()->Written(o->path());
++    }
++    for (Node* n : deps_nodes)
++      ContentTimes::Instance()->Read(n->path(), record_mtime);
++#endif
+ 
+     // restat and generator rules must restat the outputs after the build
+     // has finished. if record_mtime == 0, then there was an error while
+diff --git a/src/content_times.cc b/src/content_times.cc
+new file mode 100644
+index 0000000..7fb384c
+--- /dev/null
++++ b/src/content_times.cc
+@@ -0,0 +1,135 @@
++#include "content_times.h"
++
++#ifdef NINJA_CONTENT_TIMES
++
++#include <inttypes.h>
++#include <stdio.h>
++#include <string.h>
++#include <sys/stat.h>
++#include <sys/time.h>
++
++#include <algorithm>
++#include <vector>
++
++using namespace std;
++
++namespace {
++const char kFile[] = ".ninja_times";
++const char kHeader[] = "# ninja times v1\n";
++
++/// FNV-1a over 8 bytes at a time, and the length.
++uint64_t Hash(const string& path) {
++  uint64_t h = 14695981039346656037ull, n = 0;
++  FILE* f = fopen(path.c_str(), "rb");
++  if (!f)
++    return 0;  // a directory, or not for us to read: it never changes
++  vector<char> buf(1 << 16);
++  size_t len;
++  while ((len = fread(buf.data(), 1, buf.size(), f)) > 0) {
++    n += len;
++    memset(buf.data() + len, 0, min<size_t>(8, buf.size() - len));
++    for (size_t i = 0; i < len; i += 8) {
++      uint64_t w;
++      memcpy(&w, &buf[i], 8);
++      h = (h ^ w) * 1099511628211ull;
++      h ^= h >> 32;
++    }
++  }
++  fclose(f);
++  return (h ^ n) * 1099511628211ull | 1;
++}
++
++bool HasNoTime(const string& path) {
++  struct stat st;
++  return stat(path.c_str(), &st) == 0 && st.st_mtime == 0;
++}
++}  // namespace
++
++ContentTimes* ContentTimes::Instance() {
++  static ContentTimes times;
++  return &times;
++}
++
++TimeStamp ContentTimes::Now() {
++  struct timeval tv;
++  gettimeofday(&tv, NULL);
++  last_ = max<TimeStamp>(last_ + 1,
++                         (TimeStamp)tv.tv_sec * 1000000000LL + tv.tv_usec * 1000);
++  return last_;
++}
++
++TimeStamp ContentTimes::Get(const string& path) {
++  Load();
++  uint64_t hash = Hash(path);
++  auto i = files_.find(path);
++  if (i != files_.end() && i->second.hash == hash)
++    return i->second.time;
++  changed_ = true;
++  return (files_[path] = File{ Now(), hash }).time;
++}
++
++void ContentTimes::Written(const string& path) {
++  if (!HasNoTime(path))
++    return;
++  Load();
++  changed_ = true;
++  files_[path] = File{ Now(), Hash(path) };
++}
++
++void ContentTimes::Read(const string& path, TimeStamp start) {
++  Load();
++  if (files_.count(path) || !HasNoTime(path))
++    return;
++  changed_ = true;
++  files_[path] = File{ start, Hash(path) };
++}
++
++void ContentTimes::Load() {
++  if (loaded_)
++    return;
++  loaded_ = true;
++  FILE* f = fopen(kFile, "rb");
++  if (!f)
++    return;
++  string text;
++  char buf[4096];
++  size_t len;
++  while ((len = fread(buf, 1, sizeof(buf), f)) > 0)
++    text.append(buf, len);
++  fclose(f);
++  if (text.compare(0, sizeof(kHeader) - 1, kHeader) != 0)
++    return;
++  for (size_t at = sizeof(kHeader) - 1, end;
++       (end = text.find('\n', at)) != string::npos; at = end + 1) {
++    string line = text.substr(at, end - at);
++    File file;
++    int used = 0;
++    if (sscanf(line.c_str(), "%" SCNd64 " %" SCNx64 " %n", &file.time,
++               &file.hash, &used) != 2 || !used)
++      continue;
++    files_[line.substr(used)] = file;
++    last_ = max(last_, file.time);
++  }
++}
++
++void ContentTimes::Save() {
++  if (!changed_)
++    return;
++  changed_ = false;
++  // Whole or not at all. (Without it, everything is built again.)
++  string tmp = string(kFile) + ".tmp";
++  FILE* f = fopen(tmp.c_str(), "wb");
++  if (!f)
++    return;
++  bool ok = fputs(kHeader, f) >= 0;
++  for (const auto& i : files_) {
++    struct stat st;
++    if (i.first.find('\n') == string::npos && stat(i.first.c_str(), &st) == 0)
++      ok = ok && fprintf(f, "%" PRId64 " %" PRIx64 " %s\n", i.second.time,
++                         i.second.hash, i.first.c_str()) > 0;
++  }
++  if (fclose(f) != 0 || !ok || rename(tmp.c_str(), kFile) != 0)
++    remove(tmp.c_str());
++}
++
++#endif  // NINJA_CONTENT_TIMES
+diff --git a/src/content_times.h b/src/content_times.h
+new file mode 100644
+index 0000000..ff1f15b
+--- /dev/null
++++ b/src/content_times.h
+@@ -0,0 +1,48 @@
++// Times for files on a file system that keeps none, such as RatFS, LeptOS's
++// own: there every file says it was changed in 1970, and ninja would never see
++// that one was edited. So ninja remembers the contents of such a file (a hash)
++// and when it first saw them; that is the file's time from then on. They are
++// kept in .ninja_times, in the folder ninja runs in. A file it has not seen
++// before counts as changed just now, so at worst too much is built.
++
++#ifndef NINJA_CONTENT_TIMES_H_
++#define NINJA_CONTENT_TIMES_H_
++
++#include <stdint.h>
++
++#include <string>
++#include <unordered_map>
++
++#include "timestamp.h"
++
++struct ContentTimes {
++  ~ContentTimes() { Save(); }
++
++  /// The time of a file that has none.
++  TimeStamp Get(const std::string& path);
++
++  /// PATH was just written, even if with the contents it had.
++  void Written(const std::string& path);
++
++  /// A command that started at START read PATH: unless it is known already, it
++  /// is as it was then.
++  void Read(const std::string& path, TimeStamp start);
++
++  static ContentTimes* Instance();
++
++ private:
++  struct File {
++    TimeStamp time;
++    uint64_t hash;
++  };
++  void Load();
++  void Save();
++  TimeStamp Now();
++
++  std::unordered_map<std::string, File> files_;
++  TimeStamp last_ = 0;
++  bool loaded_ = false;
++  bool changed_ = false;
++};
++
++#endif  // NINJA_CONTENT_TIMES_H_
+diff --git a/src/disk_interface.cc b/src/disk_interface.cc
+index ffd4ee5..089ad3b 100644
+--- a/src/disk_interface.cc
++++ b/src/disk_interface.cc
+@@ -13,6 +13,9 @@
+ // limitations under the License.
+ 
+ #include "disk_interface.h"
++#ifdef NINJA_CONTENT_TIMES
++#include "content_times.h"
++#endif
+ 
+ #include <algorithm>
+ 
+@@ -231,7 +234,11 @@ TimeStamp RealDiskInterface::Stat(const string& path, string* err) const {
+   // and avoids conflicting with our return value of 0 meaning
+   // that it doesn't exist.
+   if (st.st_mtime == 0)
++#ifdef NINJA_CONTENT_TIMES
++    return ContentTimes::Instance()->Get(path);
++#else
+     return 1;
++#endif
+ #if defined(_AIX)
+   return (int64_t)st.st_mtime * 1000000000LL + st.st_mtime_n;
+ #elif defined(__APPLE__)
+@@ -273,6 +280,9 @@ bool RealDiskInterface::WriteFile(const string& path, const string& contents,
+     return false;
+   }
+ 
++#ifdef NINJA_CONTENT_TIMES
++  ContentTimes::Instance()->Written(path);
++#endif
+   return true;
+ }
+ 
+diff --git a/src/ninja.cc b/src/ninja.cc
+index 92d0761..4bd3cba 100644
+--- a/src/ninja.cc
++++ b/src/ninja.cc
+@@ -58,6 +58,11 @@
+ 
+ using namespace std;
+ 
++#ifdef __LeptOS__
++// A program starts on 16 KiB of stack unless it asks for more.
++extern "C" const size_t posix_stack_size = 8 * 1024 * 1024;
++#endif
++
+ #ifdef _WIN32
+ // Defined in msvc_helper_main-win32.cc.
+ int MSVCHelperMain(int argc, char** argv);
+@@ -1721,6 +1726,9 @@ int ReadFlags(int* argc, char*** argv,
+         // is close enough to infinite for most sane builds.
+         config->parallelism =
+             static_cast<int>((value > 0 && value < INT_MAX) ? value : INT_MAX);
++#ifdef __LeptOS__  // Each takes one of the 32 descriptors a process has.
++        config->parallelism = min(config->parallelism, 20);
++#endif
+         config->disable_jobserver_client = true;
+         deferGuessParallelism.needGuess = false;
+         break;
+diff --git a/src/subprocess-posix.cc b/src/subprocess-posix.cc
+index 0e62b3b..2d343d5 100644
+--- a/src/subprocess-posix.cc
++++ b/src/subprocess-posix.cc
+@@ -41,6 +41,35 @@ namespace {
+   ExitStatus ParseExitStatus(int status);
+ }
+ 
++#ifdef __LeptOS__
++#include <poll.h>
++#include <limits.h>
++
++// LeptOS has neither ppoll nor pselect. The end of a command shows on its pipe;
++// only a signal that comes between the first two lines of the loop is seen
++// late, by a tenth of a second at most.
++static int leptos_ppoll(pollfd* fds, nfds_t nfds, const sigset_t* mask,
++                        const volatile sig_atomic_t* a,
++                        const volatile sig_atomic_t* b) {
++  sigset_t old;
++  int ret, err;
++  do {
++    sigprocmask(SIG_SETMASK, mask, &old);
++    ret = *a || *b ? (errno = EINTR, -1) : poll(fds, nfds, 100);
++    err = errno;
++    sigprocmask(SIG_SETMASK, &old, NULL);
++    if (*a || *b) {
++      ret = -1;
++      err = EINTR;
++    }
++  } while (ret == 0);
++  errno = err;
++  return ret;
++}
++#define ppoll(fds, nfds, timeout, mask) \
++  leptos_ppoll(fds, nfds, mask, &interrupted_, &s_sigchld_received)
++#endif
++
+ Subprocess::Subprocess(bool use_console) : fd_(-1), pid_(-1),
+                                            use_console_(use_console) {
+ }
+@@ -132,6 +161,11 @@ bool Subprocess::Start(SubprocessSet* set, const string& command) {
+   const char* spawned_args[] = { "/bin/sh", "-c", command.c_str(), NULL };
+   err = posix_spawn(&pid_, "/bin/sh", &action, &attr,
+         const_cast<char**>(spawned_args), environ);
++#ifdef __LeptOS__
++  if (err == E2BIG)
++    Fatal("a command of %d bytes: with the environment, LeptOS takes 4096 "
++          "(use a response file)", static_cast<int>(command.size()));
++#endif
+   if (err != 0)
+     Fatal("posix_spawn: %s", strerror(err));
+ 
+diff --git a/src/util.cc b/src/util.cc
+index aeb1ce4..f97f135 100644
+--- a/src/util.cc
++++ b/src/util.cc
+@@ -49,7 +49,7 @@
+ #include <sys/loadavg.h>
+ #elif defined(_AIX) && !defined(__PASE__)
+ #include <libperfstat.h>
+-#elif defined(__linux__) || defined(__GLIBC__)
++#elif (defined(__linux__) || defined(__GLIBC__)) && !defined(__LeptOS__)
+ #include <sys/sysinfo.h>
+ #include <fstream>
+ #include <map>
+@@ -591,7 +591,7 @@ string StripAnsiEscapeCodes(const string& in) {
+   return stripped;
+ }
+ 
+-#if defined(__linux__) || defined(__GLIBC__)
++#if (defined(__linux__) || defined(__GLIBC__)) && !defined(__LeptOS__)
+ std::pair<int64_t, bool> readCount(const std::string& path) {
+   std::ifstream file(path.c_str());
+   if (!file.is_open())
+@@ -860,7 +860,7 @@ int GetProcessorCount() {
+ #else
+   int cgroupCount = -1;
+   int schedCount = -1;
+-#if defined(__linux__) || defined(__GLIBC__)
++#if (defined(__linux__) || defined(__GLIBC__)) && !defined(__LeptOS__)
+   cgroupCount = ParseCPUFromCGroup();
+ #endif
+   // The number of exposed processors might not represent the actual number of
+@@ -973,7 +973,7 @@ double GetLoadAverage() {
+     return -0.0f;
+   return 1.0 / (1 << SI_LOAD_SHIFT) * si.loads[0];
+ }
+-#elif defined(__HAIKU__)
++#elif defined(__HAIKU__) || defined(__LeptOS__)
+ double GetLoadAverage() {
+     return -0.0f;
+ }
+@@ -1012,6 +1012,18 @@ bool Truncate(const string& path, size_t size, string* err) {
+   _close(fh);
+ #else
+   int success = truncate(path.c_str(), size);
++#ifdef __LeptOS__
++  if (success < 0) {  // RatFS cuts a file only to nothing: copy what stays
++    string contents, copy = path + ".tmp";
++    FILE* f;
++    if (ReadFile(path, &contents, err) == 0 && contents.size() >= size &&
++        (f = fopen(copy.c_str(), "wb")) != NULL) {
++      bool ok = fwrite(contents.data(), 1, size, f) == size;
++      ok = fclose(f) == 0 && ok;
++      success = ok && rename(copy.c_str(), path.c_str()) == 0 ? 0 : -1;
++    }
++  }
++#endif
+ #endif
+   // Both truncate() and _chsize() return 0 on success and set errno and return
+   // -1 on failure.
