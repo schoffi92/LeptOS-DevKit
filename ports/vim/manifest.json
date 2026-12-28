@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "name": "vim",
+  "version": "9.2.1611",
+  "type": "native-app",
+  "entry": { "exec": "bin/vim", "args": [] },
+  "terminal": true,
+  "title": "Vim",
+  "description": "Vim 9.2.1611, a text editor, with syntax colours, help and spell checking, and xxd. Run it from a shell as vim.",
+  "company": "Bram Moolenaar and the Vim developers (Vim license; LeptOS port)",
+  "files": [
+    { "path": "bin/vim", "mode": "0755", "uid": 0, "gid": 0 },
+    { "path": "bin/xxd", "mode": "0755", "uid": 0, "gid": 0 },
+    { "path": "share/vim/runtime.tar.gz", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "share/vim/runtime.id", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "share/doc/vim/LICENSE", "mode": "0644", "uid": 0, "gid": 0 }
+  ],
+  "permissions": [],
+  "needs": []
+}

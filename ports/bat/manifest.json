@@ -1,0 +1,18 @@
+{
+  "format": 1,
+  "name": "bat",
+  "version": "0.27.0",
+  "type": "native-app",
+  "entry": { "exec": "bin/bat", "args": ["--help"] },
+  "terminal": true,
+  "title": "bat",
+  "description": "bat 0.27.0: shows files with syntax colours, line numbers and a pager. Run it from a shell as bat.",
+  "company": "David Peter and the bat developers (MIT or Apache-2.0; LeptOS port)",
+  "files": [
+    { "path": "bin/bat", "mode": "0755", "uid": 0, "gid": 0 },
+    { "path": "share/doc/bat/LICENSE", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "share/doc/bat/LICENSE-THIRD-PARTY", "mode": "0644", "uid": 0, "gid": 0 }
+  ],
+  "permissions": [],
+  "needs": []
+}

@@ -1,0 +1,98 @@
+--- a/src/poll.rs
++++ b/src/poll.rs
+@@ -8,6 +8,7 @@
+         target_os = "haiku",
+         target_os = "hermit",
+         target_os = "hurd",
++        target_os = "leptos",
+         target_os = "nto",
+         target_os = "solaris",
+         target_os = "vita",
+@@ -451,6 +452,7 @@
+         target_os = "haiku",
+         target_os = "hermit",
+         target_os = "hurd",
++        target_os = "leptos",
+         target_os = "nto",
+         target_os = "solaris",
+         target_os = "vita",
+@@ -753,6 +755,7 @@
+         target_os = "fuchsia",
+         target_os = "hermit",
+         target_os = "hurd",
++        target_os = "leptos",
+         target_os = "nto",
+         target_os = "solaris",
+         target_os = "vita",
+@@ -775,6 +778,7 @@
+         target_os = "fuchsia",
+         target_os = "hermit",
+         target_os = "hurd",
++        target_os = "leptos",
+         target_os = "nto",
+         target_os = "solaris",
+         target_os = "vita",
+@@ -796,6 +800,7 @@
+             target_os = "espidf",
+             target_os = "hermit",
+             target_os = "hurd",
++            target_os = "leptos",
+             target_os = "nto",
+             target_os = "solaris",
+             target_os = "vita",
+--- a/src/sys/unix/mod.rs
++++ b/src/sys/unix/mod.rs
+@@ -46,6 +46,7 @@
+         target_os = "haiku",
+         target_os = "hermit",
+         target_os = "hurd",
++        target_os = "leptos",
+         target_os = "nto",
+         target_os = "solaris",
+         target_os = "vita",
+@@ -97,6 +98,7 @@
+         target_os = "dragonfly",
+         target_os = "haiku",
+         target_os = "hurd",
++        target_os = "leptos",
+         target_os = "netbsd",
+         target_os = "nto",
+         target_os = "openbsd",
+@@ -148,6 +150,7 @@
+             target_os = "dragonfly",
+             target_os = "haiku",
+             target_os = "hurd",
++            target_os = "leptos",
+             target_os = "netbsd",
+             target_os = "nto",
+             target_os = "openbsd",
+--- a/src/sys/unix/net.rs
++++ b/src/sys/unix/net.rs
+@@ -18,6 +18,7 @@
+         target_os = "dragonfly",
+         target_os = "freebsd",
+         target_os = "hurd",
++        target_os = "leptos",
+         target_os = "illumos",
+         target_os = "linux",
+         target_os = "netbsd",
+--- a/src/sys/unix/pipe.rs
++++ b/src/sys/unix/pipe.rs
+@@ -33,6 +33,7 @@
+         target_os = "aix",
+         target_os = "haiku",
+         target_os = "ios",
++        target_os = "leptos",
+         target_os = "macos",
+         target_os = "tvos",
+         target_os = "visionos",
+--- a/src/sys/unix/tcp.rs
++++ b/src/sys/unix/tcp.rs
+@@ -68,6 +68,7 @@
+         target_os = "freebsd",
+         target_os = "fuchsia",
+         target_os = "hurd",
++        target_os = "leptos",
+         target_os = "illumos",
+         target_os = "linux",
+         target_os = "netbsd",

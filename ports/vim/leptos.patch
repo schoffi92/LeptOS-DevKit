@@ -1,0 +1,257 @@
+diff --git a/src/channel.c b/src/channel.c
+index 34abff3..dba64e3 100644
+--- a/src/channel.c
++++ b/src/channel.c
+@@ -48,7 +48,14 @@ typedef struct sockaddr_un {
+ # include <netinet/in.h>
+ # include <arpa/inet.h>
+ # include <sys/socket.h>
+-# include <sys/un.h>
++# ifdef __LeptOS__	// no Unix domain sockets: making one fails
++struct sockaddr_un {
++    sa_family_t	sun_family;
++    char	sun_path[108];
++};
++# else
++#  include <sys/un.h>
++# endif
+ # ifdef HAVE_LIBGEN_H
+ #  include <libgen.h>
+ # endif
+diff --git a/src/macros.h b/src/macros.h
+index b5db77a..149ff8f 100644
+--- a/src/macros.h
++++ b/src/macros.h
+@@ -186,12 +186,22 @@
+ #  ifdef STAT_IGNORES_SLASH
+ #   define mch_stat(n, p)	vim_stat((n), (p))
+ #  else
+-#   define mch_stat(n, p)	stat((n), (p))
++#   define mch_stat(n, p)	stat_leptos_or_libc((n), (p))
+ #  endif
+ # endif
+ #endif
+ 
+-#ifdef HAVE_LSTAT
++#ifdef __LeptOS__	// the whole number of a file (leptos.c)
++int leptos_stat(const char *path, struct stat *st);
++int leptos_lstat(const char *path, struct stat *st);
++# define stat_leptos_or_libc	leptos_stat
++#else
++# define stat_leptos_or_libc	stat
++#endif
++
++#ifdef __LeptOS__
++# define mch_lstat(n, p)	leptos_lstat((n), (p))
++#elif defined(HAVE_LSTAT)
+ # define mch_lstat(n, p)	lstat((n), (p))
+ #else
+ # ifdef MSWIN
+diff --git a/src/main.c b/src/main.c
+index 29743c0..4e26c46 100644
+--- a/src/main.c
++++ b/src/main.c
+@@ -22,6 +22,10 @@
+ #endif
+ 
+ // Values for edit_type.
++#ifdef __LeptOS__
++void vim_leptos_start(void);	// leptos.c
++#endif
++
+ #define EDIT_NONE   0	    // no edit type yet
+ #define EDIT_FILE   1	    // file name argument[s] given, use argument list
+ #define EDIT_STDIN  2	    // read file from stdin
+@@ -105,6 +109,10 @@ main
+      * Do any system-specific initialisations.  These can NOT use IObuff or
+      * NameBuff.  Thus emsg2() cannot be called!
+      */
++#ifdef __LeptOS__
++    vim_leptos_start();
++#endif
++
+     mch_early_init();
+ 
+ #  ifdef MSWIN
+diff --git a/src/mbyte.c b/src/mbyte.c
+index 0295108..d70b2b2 100644
+--- a/src/mbyte.c
++++ b/src/mbyte.c
+@@ -4895,6 +4895,10 @@ enc_locale_env(char *locale)
+     char_u *
+ enc_locale(void)
+ {
++#ifdef __LeptOS__
++    // Its terminal and its files are UTF-8, whatever $LANG says.
++    return vim_strsave((char_u *)"utf-8");
++#else
+ #ifdef MSWIN
+     char	buf[50];
+     long	acp = GetACP();
+@@ -4922,6 +4926,7 @@ enc_locale(void)
+ 
+     return enc_locale_env(s);
+ #endif
++#endif
+ }
+ 
+ #if defined(MSWIN) || defined(FEAT_CYGWIN_WIN32_CLIPBOARD)
+diff --git a/src/os_unix.c b/src/os_unix.c
+index 7a74a83..3d93589 100644
+--- a/src/os_unix.c
++++ b/src/os_unix.c
+@@ -24,6 +24,10 @@
+ # include "if_mzsch.h"
+ #endif
+ 
++#ifdef __LeptOS__
++# include <pty.h>
++#endif
++
+ #include "os_unixx.h"	    // unix includes for os_unix.c only
+ 
+ #ifdef USE_XSMP
+@@ -4654,6 +4658,20 @@ open_pty(int *pty_master_fd, int *pty_slave_fd, char_u **name1, char_u **name2)
+     if (name2 != NULL)
+ 	*name2 = NULL;
+ 
++# ifdef __LeptOS__
++    // Its terminals have no names: both ends come at once.  The program's end
++    // becomes the child's controlling terminal by TIOCSCTTY.
++    if (openpty(pty_master_fd, pty_slave_fd, NULL, NULL, NULL) != 0)
++    {
++	*pty_master_fd = *pty_slave_fd = -1;
++	return;
++    }
++    if (name1 != NULL)
++	*name1 = vim_strsave((char_u *)"pty");
++    if (name2 != NULL)
++	*name2 = vim_strsave((char_u *)"pty");
++    return;
++# endif
+     *pty_master_fd = mch_openpty(&tty_name);	    // open pty
+     if (*pty_master_fd < 0)
+ 	return;
+diff --git a/src/osdef.sh b/src/osdef.sh
+index ead1aef..ea52f49 100755
+--- a/src/osdef.sh
++++ b/src/osdef.sh
+@@ -1,100 +1,3 @@
+ #! /bin/sh
+-#
+-# osdef.sh -- copy osdef.h.in to osdef.h while removing declarations
+-# found in the system header files. Caution: weird sed magic going on here.
+-# Warnings are printed if sed did not survive.
+-#
+-# (C) Michael Schroeder, Juergen Weigert
+-#
+-# osdef.h.in has been split into osdef1.h.in and osdef2.h.in, because some
+-# sed's could not handle the amount of commands (is 50 commands the limit?).
+-#
+-# 31.10.95 jw.
+-
+-if test -z "$CC"; then
+-  CC=cc
+-fi
+-if test -z "$srcdir"; then
+-  srcdir=.
+-fi
+-
+-# Make sure collation works as expected
+-# swedish range [a-z] does not match 'w'
+-export LC_COLLATE=C
+-export LC_ALL=
+-
+-rm -f core* *.core
+-
+-cat << EOF > osdef0.c
+-#ifndef __APPLE__
+-# define select select_declared_wrong
+-#endif
+-#define tgetstr tgetstr_declared_wrong
+-#include "auto/config.h"
+-#include "os_unix.h"	/* bring in most header files, more follow below */
+-#include "os_unixx.h"	/* bring in header files for os_unix.c */
+-
+-#ifdef HAVE_TERMCAP_H
+-# include <termcap.h>	/* only for term.c */
+-#endif
+-
+-#ifdef HAVE_FCNTL_H
+-# include <fcntl.h>		/* only used in a few files */
+-#endif
+-
+-#ifdef HAVE_SYS_STATFS_H
+-# include <sys/types.h>
+-# include <sys/statfs.h>	/* only for memfile.c */
+-#endif
+-
+-#ifdef HAVE_X11
+-# include <X11/Intrinsic.h>
+-#endif
+-EOF
+-
+-$CC -I. -I$srcdir -E osdef0.c >osdef0.cc
+-
+-# insert a space in front of each line, so that a function name at the
+-# start of the line is matched with "[)*, 	]\1[ 	(]"
+-sed < osdef0.cc -e '/\(..*\)/s// \1/' > osdef0.ccc
+-
+-sed < $srcdir/osdef1.h.in -n -e '/^extern/s@.*[)* 	][)* 	]*\([a-zA-Z_][a-zA-Z0-9_]*\)(.*@/[)*, 	][(]*\1[)]*[ 	(]/i\\\
+-\\/\\[^a-zA-Z_\\]\1(\\/d@p' > osdef11.sed
+-
+-sed < $srcdir/osdef2.h.in -n -e '/^extern/s@.*[)* 	][)* 	]*\([a-zA-Z_][a-zA-Z0-9_]*\)(.*@/[)*, 	][(]*\1[)]*[ 	(]/i\\\
+-\\/\\[^a-zA-Z_\\]\1(\\/d@p' > osdef21.sed
+-
+-cat << EOF > osdef2.sed
+-1i\\
+-/*
+-1i\\
+- * osdef.h is automagically created from osdef?.h.in by osdef.sh -- DO NOT EDIT
+-1i\\
+- */
+-EOF
+-
+-cat osdef0.ccc | sed -n -f osdef11.sed >> osdef2.sed
+-sed -f osdef2.sed < $srcdir/osdef1.h.in > auto/osdef.h
+-
+-cat osdef0.ccc | sed -n -f osdef21.sed > osdef2.sed
+-sed -f osdef2.sed < $srcdir/osdef2.h.in >> auto/osdef.h
+-
+-rm osdef0.c osdef0.cc osdef0.ccc osdef11.sed osdef21.sed osdef2.sed
+-
+-if test -f core*; then
+-  file core*
+-  echo "  Sorry, your sed is broken. Call the system administrator."
+-  echo "  Meanwhile, you may try to compile Vim with an empty osdef.h file."
+-  echo "  If you compiler complains about missing prototypes, move the needed"
+-  echo "  ones from osdef1.h.in and osdef2.h.in to osdef.h."
+-  exit 1
+-fi
+-cat $srcdir/osdef1.h.in $srcdir/osdef2.h.in >osdefX.h.in
+-if eval test "`diff auto/osdef.h osdefX.h.in | wc -l`" -eq 4; then
+-  echo "  Hmm, sed is very pessimistic about your system header files."
+-  echo "  But it did not dump core -- strange! Let's continue carefully..."
+-  echo "  If this fails, you may want to remove offending lines from osdef.h"
+-  echo "  or try with an empty osdef.h file, if your compiler can do without"
+-  echo "  function declarations."
+-fi
+-rm osdefX.h.in
++# LeptOS: its headers declare all that Vim uses.
++echo "/* nothing missing */" > auto/osdef.h
+diff --git a/src/viminfo.c b/src/viminfo.c
+index afda1e8..ca73b75 100644
+--- a/src/viminfo.c
++++ b/src/viminfo.c
+@@ -3165,7 +3165,11 @@ write_viminfo(char_u *file, int forceit)
+ 	// write the new viminfo into, in the same directory as the
+ 	// existing viminfo file, which will be renamed once all writing is
+ 	// successful.
++#ifdef __LeptOS__	// compared with mch_stat() below: it must know as much
++	if (mch_stat((char *)fname, &st_old) < 0
++#else
+ 	if (mch_fstat(fileno(fp_in), &st_old) < 0
++#endif
+ 		|| S_ISDIR(st_old.st_mode)
+ #ifdef UNIX
+ 		// For Unix we check the owner of the file.  It's not very nice

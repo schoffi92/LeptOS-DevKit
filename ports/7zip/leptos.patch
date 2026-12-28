@@ -1,0 +1,144 @@
+diff --git a/CPP/7zip/Common/FileStreams.cpp b/CPP/7zip/Common/FileStreams.cpp
+index 37c1f49..78ea21f 100755
+--- a/CPP/7zip/Common/FileStreams.cpp
++++ b/CPP/7zip/Common/FileStreams.cpp
+@@ -28,6 +28,9 @@ you should undefine it after including <sys/types.h>
+ #if defined(__APPLE__) || defined(__DragonFly__) || \
+     defined(BSD) || defined(__FreeBSD__) || defined(__NetBSD__) || defined(__OpenBSD__)
+ #include <sys/types.h>
++#elif defined(__LeptOS__) // devices are not numbered
++#define major(dev) 0
++#define minor(dev) 0
+ #else
+ #include <sys/sysmacros.h>
+ #endif
+diff --git a/CPP/7zip/UI/Common/UpdateCallback.cpp b/CPP/7zip/UI/Common/UpdateCallback.cpp
+index bea31ce..5c841e8 100755
+--- a/CPP/7zip/UI/Common/UpdateCallback.cpp
++++ b/CPP/7zip/UI/Common/UpdateCallback.cpp
+@@ -11,6 +11,9 @@
+ #if defined(__APPLE__) || defined(__DragonFly__) || \
+     defined(BSD) || defined(__FreeBSD__) || defined(__NetBSD__) || defined(__OpenBSD__)
+ #include <sys/types.h>
++#elif defined(__LeptOS__) // devices are not numbered
++#define major(dev) 0
++#define minor(dev) 0
+ #else
+ #include <sys/sysmacros.h>
+ #endif
+diff --git a/CPP/7zip/UI/Console/Main.cpp b/CPP/7zip/UI/Console/Main.cpp
+index 34636cf..6305f2f 100755
+--- a/CPP/7zip/UI/Console/Main.cpp
++++ b/CPP/7zip/UI/Console/Main.cpp
+@@ -822,7 +822,7 @@ int Main2(
+   SetFileApisToOEM();
+   #endif
+ 
+-#if 1 && !defined(_WIN32)
++#if 1 && !defined(_WIN32) && !defined(__LeptOS__)
+   {
+     // We increase RLIMIT_NOFILE because a high limit makes it easier for 7-Zip to work with multi-volume archives.
+     struct rlimit a;
+diff --git a/CPP/Windows/FileFind.cpp b/CPP/Windows/FileFind.cpp
+index 9902eff..7715e18 100755
+--- a/CPP/Windows/FileFind.cpp
++++ b/CPP/Windows/FileFind.cpp
+@@ -1037,6 +1037,16 @@ bool MyGetLogicalDriveStrings(CObjectVector<FString> &driveStrings)
+ 
+ // ---------- POSIX ----------
+ 
++#ifdef __LeptOS__
++// stat with the whole number of a file (leptos.c): hard links go by it.
++extern "C" int leptos_stat(const char *path, struct stat *st);
++extern "C" int leptos_lstat(const char *path, struct stat *st);
++#define lstat leptos_lstat
++#define leptos_or_stat leptos_stat
++#else
++#define leptos_or_stat stat
++#endif
++
+ static int MY_lstat(CFSTR path, struct stat *st, bool followLink)
+ {
+   memset(st, 0, sizeof(*st));
+@@ -1051,7 +1061,7 @@ static int MY_lstat(CFSTR path, struct stat *st, bool followLink)
+   // #endif
+   {
+     // printf("\nstat\n");
+-    res = stat(path, st);
++    res = leptos_or_stat(path, st);
+   }
+ #if 0
+ #if defined(__clang__) && __clang_major__ >= 14
+@@ -1435,7 +1445,12 @@ bool CEnumerator::Fill_FileInfo(const CDirEntry &de, CFileInfo &fileInfo, bool f
+   // printf("\nCEnumerator::Fill_FileInfo()\n");
+   struct stat st;
+   // probably it's OK to use fstatat() even if it changes file position dirfd(_dir)
++#ifdef __LeptOS__ // no fstatat; _wildcard is the folder, with its /
++  const FString path = _wildcard + de.Name;
++  int res = MY_lstat(path, &st, followLink);
++#else
+   int res = fstatat(dirfd(_dir), de.Name, &st, followLink ? 0 : AT_SYMLINK_NOFOLLOW);
++#endif
+   // if fstatat() is not supported, we can use stat() / lstat()
+   
+   /*
+diff --git a/CPP/Windows/FileIO.cpp b/CPP/Windows/FileIO.cpp
+index 8be06fc..04b077a 100755
+--- a/CPP/Windows/FileIO.cpp
++++ b/CPP/Windows/FileIO.cpp
+@@ -1082,7 +1082,11 @@ bool COutFile::Close()
+       // fchmod() function ignores the file creation mask set by umask()
+       // so we can restore any of (07777) mode bits
+       // mode_for_Close |= (0xffff << 12); // for debug
++#ifdef __LeptOS__ // no fchmod: by its name
++      if (chmod(Path, mode_for_Close) == 0)
++#else
+       if (fchmod(_handle, mode_for_Close) == 0)
++#endif
+       {
+         mode_for_Close_defined = false;
+         PRF(printf("\n COutFile::Close() fchmod() == 0\n");)
+diff --git a/CPP/Windows/System.cpp b/CPP/Windows/System.cpp
+index c6e065a..42a6cd5 100755
+--- a/CPP/Windows/System.cpp
++++ b/CPP/Windows/System.cpp
+@@ -9,7 +9,7 @@
+     || defined(BSD) || defined(__FreeBSD__) || defined(__NetBSD__) || defined(__OpenBSD__) \
+     || defined(__QNXNTO__)
+ #include <sys/sysctl.h>
+-#else
++#elif !defined(__LeptOS__)
+ #include <sys/sysinfo.h>
+ #endif
+ #endif
+@@ -360,6 +360,9 @@ bool GetRamSize(size_t &size)
+   // fixme
+   #else
+ 
++#ifdef __LeptOS__
++  return false; // it does not say
++#else
+   struct sysinfo info;
+   if (::sysinfo(&info) != 0)
+     return false;
+@@ -369,6 +372,7 @@ bool GetRamSize(size_t &size)
+   printf("\n totalram  = %lld", (UInt64)info.totalram);
+   printf("\n freeram   = %lld", (UInt64)info.freeram);
+   */
++#endif
+ 
+   #endif
+ 
+diff --git a/CPP/Windows/SystemInfo.cpp b/CPP/Windows/SystemInfo.cpp
+index 82c6fd3..16d9013 100755
+--- a/CPP/Windows/SystemInfo.cpp
++++ b/CPP/Windows/SystemInfo.cpp
+@@ -1196,7 +1196,7 @@ void GetCompiler(AString &s)
+     s.Add_UInt32(__EDG_VERSION__ % 10);
+   #endif
+ 
+-  #ifdef __VERSION__
++  #if defined(__VERSION__) && !defined(__LeptOS__) // it names a folder of the PC that built it
+     s.Add_Space();
+     s += "ver:";
+     s += __VERSION__;

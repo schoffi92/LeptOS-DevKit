@@ -9,6 +9,7 @@
 #                            builds the project's own tests for this machine and
 #                            runs them on that script, with one CPU as on
 #                            LeptOS, and with 12: ENV=the variable they take it from
+#                            (TESTS: which of its test programs, if there are several)
 #   finish                   says how it went
 RUST=$(cd "${HERE:?}/../rust" && pwd)
 DK=$(cd "$RUST/../.." && pwd)
@@ -50,16 +51,24 @@ upstream() {
     local var=$1 features=$2 t cpus n
     shift 2
     sh "$HERE/build.sh" source "$OUT/tree" || { fail "source"; return; }
+    # On a Windows drive git does not see which files are programs.
+    grep -rlIZ -m1 '^#!' "$OUT/tree/src/tests" | xargs -0 -r chmod +x
     (cd "$OUT/tree/src" && CARGO_BUILD_TARGET=x86_64-unknown-linux-gnu sh "$RUST/leptos-cargo" \
-        --config "$OUT/tree/crates/config.toml" test --no-run -j "${JOBS:-6}" $features --test '*' \
+        --config "$OUT/tree/crates/config.toml" test --no-run -j "${JOBS:-6}" $features --test "${TESTS:-*}" \
         > "$OUT/tests.log" 2>&1) || { tail -20 "$OUT/tests.log"; fail "building the tests"; return; }
     t=$(sed -n 's/.*Executable.*(\(.*\))$/\1/p' "$OUT/tests.log")
+    # Some tests know where cargo put the program, and do not ask for it.
+    printf '#!/bin/sh\necho >> %s\nexec %s "$@"\n' "$OUT/ran" "$OUT/$PROGRAM" > "$OUT/counted"
+    chmod +x "$OUT/counted"; : > "$OUT/ran"
+    find "$OUT/tree/src/target" -name "$PROGRAM" -type f -perm -u+x > "$OUT/built"
+    while read -r n; do cp --remove-destination "$OUT/counted" "$n"; done < "$OUT/built"
     for cpus in 1 12; do
         mkdir "$OUT/tmp.$cpus"
-        (cd "$OUT/tree/src" && $CLEAN TMPDIR="$OUT/tmp.$cpus" SHIM_CPUS=$cpus "$var=$OUT/$PROGRAM" "$t" --test-threads 5 "$@") \
+        (cd "$OUT/tree/src" && $CLEAN TMPDIR="$OUT/tmp.$cpus" SHIM_CPUS=$cpus CARGO_MANIFEST_DIR="$OUT/tree/src" "$var=$OUT/counted" "$t" --test-threads 5 "$@") \
             > "$OUT/upstream.$cpus" 2>&1 &
     done
     wait
+    check "the tests ran the pack's program" yes "$([ "$(wc -l < "$OUT/ran")" -gt 20 ] && echo yes)"
     for cpus in 1 12; do
         n=$(grep -aoE '[0-9]+ passed; [0-9]+ failed' "$OUT/upstream.$cpus")
         echo "upstream's tests, $cpus CPU(s): $n"

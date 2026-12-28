@@ -11,6 +11,7 @@
 #include <pthread.h>
 #include <pwd.h>
 #include <signal.h>
+#include <termios.h>
 #include <spawn.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -223,19 +224,55 @@ static int hsig(int s) { return number(l_signals, h_signals, COUNT(l_signals), s
 int kill(pid_t pid, int sig) { return h_kill(pid, sig ? hsig(sig) : 0); }
 int raise(int sig) { return kill(getpid(), sig); }
 static _sig_func_ptr handlers[64];
+static char wants_info[64];         /* sigaction with SA_SIGINFO */
 static void deliver(int h)
 {
     int s = number(h_signals, l_signals, COUNT(l_signals), h, "signal");
-    handlers[s](s);
+    if (wants_info[s]) {
+        siginfo_t info;
+        memset(&info, 0, sizeof info);
+        info.si_signo = s;
+        ((void (*)(int, siginfo_t *, void *))handlers[s])(s, &info, NULL);
+    } else
+        handlers[s](s);
 }
 _sig_func_ptr signal(int sig, _sig_func_ptr f)
 {
     _sig_func_ptr old = handlers[sig & 63];
     int own = f != SIG_DFL && f != SIG_IGN;
-    if (own) handlers[sig & 63] = f;
+    if (own) { handlers[sig & 63] = f; wants_info[sig & 63] = 0; }
     void *was = h_signal(hsig(sig), own ? (void *)deliver : (void *)f);
     return was == (void *)deliver ? old : (_sig_func_ptr)was;
 }
+/* As signal(), which restarts calls: the mask and the other flags do nothing. */
+int sigaction(int sig, const struct sigaction *act, struct sigaction *old)
+{
+    int info = wants_info[sig & 63];
+    _sig_func_ptr was = signal(sig, act ? act->sa_handler : SIG_DFL);
+    if (was == SIG_ERR) return -1;
+    if (act)
+        wants_info[sig & 63] = act->sa_handler != SIG_DFL && act->sa_handler != SIG_IGN && (act->sa_flags & SA_SIGINFO);
+    else {
+        signal(sig, was);
+        wants_info[sig & 63] = info;
+    }
+    if (old) {
+        memset(old, 0, sizeof *old);
+        old->sa_handler = was;
+        if (was != SIG_DFL && was != SIG_IGN) old->sa_flags = SA_RESTART | (info ? SA_SIGINFO : 0);
+    }
+    return 0;
+}
+/* Terminals are not here: a program may only ask whether something is one. */
+int tcgetattr(int fd, struct termios *t)
+{
+    (void)t;
+    if (isatty(fd)) h_fatal("tcgetattr of a terminal");
+    errno = ENOTTY;
+    return -1;
+}
+int tcsetattr(int fd, int how, const struct termios *t) { (void)how; return tcgetattr(fd, (struct termios *)t); }
+void cfmakeraw(struct termios *t) { (void)t; h_fatal("cfmakeraw"); }
 int sigemptyset(sigset_t *s) { *s = 0; return 0; }
 int sigaddset(sigset_t *s, const int n) { *s |= 1ul << n; return 0; }
 int pthread_sigmask(int how, const sigset_t *set, sigset_t *old)

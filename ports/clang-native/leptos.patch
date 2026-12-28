@@ -1,0 +1,1135 @@
+diff --git a/clang/lib/Basic/Targets.cpp b/clang/lib/Basic/Targets.cpp
+index 8c01cfca..ea7b833e 100644
+--- a/clang/lib/Basic/Targets.cpp
++++ b/clang/lib/Basic/Targets.cpp
+@@ -681,6 +681,8 @@ std::unique_ptr<TargetInfo> AllocateTarget(const llvm::Triple &Triple,
+     }
+     case llvm::Triple::Haiku:
+       return std::make_unique<HaikuTargetInfo<X86_64TargetInfo>>(Triple, Opts);
++    case llvm::Triple::LeptOS:
++      return std::make_unique<LeptOSTargetInfo<X86_64TargetInfo>>(Triple, Opts);
+     case llvm::Triple::PS4:
+       return std::make_unique<PS4OSTargetInfo<X86_64TargetInfo>>(Triple, Opts);
+     case llvm::Triple::PS5:
+diff --git a/clang/lib/Basic/Targets/OSTargets.h b/clang/lib/Basic/Targets/OSTargets.h
+index 7c466660..5ae1d0cd 100644
+--- a/clang/lib/Basic/Targets/OSTargets.h
++++ b/clang/lib/Basic/Targets/OSTargets.h
+@@ -288,6 +288,36 @@ public:
+   using OSTargetInfo<Target>::OSTargetInfo;
+ };
+ 
++// LeptOS Target: Linux's ABI, and newlib, which LeptOS builds as for Linux:
++// its headers must see __linux__ to agree with libc.so.
++template <typename Target>
++class LLVM_LIBRARY_VISIBILITY LeptOSTargetInfo : public OSTargetInfo<Target> {
++protected:
++  void getOSDefines(const LangOptions &Opts, const llvm::Triple &Triple,
++                    MacroBuilder &Builder) const override {
++    Builder.defineMacro("__LeptOS__");
++    DefineStd(Builder, "unix", Opts);
++    DefineStd(Builder, "linux", Opts);
++    Builder.defineMacro("_POSIX_TIMERS", "200809L");
++    Builder.defineMacro("_POSIX_MONOTONIC_CLOCK", "200809L");
++    if (Opts.POSIXThreads)
++      Builder.defineMacro("_REENTRANT");
++    if (Opts.CPlusPlus) {
++      Builder.defineMacro("_GNU_SOURCE");
++      Builder.defineMacro("_Static_assert", "static_assert"); // in its headers
++    }
++    if (this->HasFloat128)
++      Builder.defineMacro("__FLOAT128__");
++  }
++
++public:
++  LeptOSTargetInfo(const llvm::Triple &Triple, const TargetOptions &Opts)
++      : OSTargetInfo<Target>(Triple, Opts) {
++    this->WIntType = TargetInfo::UnsignedInt;
++    this->HasFloat128 = true;
++  }
++};
++
+ // Haiku Target
+ template <typename Target>
+ class LLVM_LIBRARY_VISIBILITY HaikuTargetInfo : public OSTargetInfo<Target> {
+diff --git a/clang/lib/Driver/CMakeLists.txt b/clang/lib/Driver/CMakeLists.txt
+index 506536cd..ef6404a0 100644
+--- a/clang/lib/Driver/CMakeLists.txt
++++ b/clang/lib/Driver/CMakeLists.txt
+@@ -75,6 +75,7 @@ add_clang_library(clangDriver
+   ToolChains/HLSL.cpp
+   ToolChains/Hurd.cpp
+   ToolChains/LFILinux.cpp
++  ToolChains/LeptOS.cpp
+   ToolChains/Linux.cpp
+   ToolChains/Managarm.cpp
+   ToolChains/MipsLinux.cpp
+diff --git a/clang/lib/Driver/Driver.cpp b/clang/lib/Driver/Driver.cpp
+index e606cdc4..bf9a1303 100644
+--- a/clang/lib/Driver/Driver.cpp
++++ b/clang/lib/Driver/Driver.cpp
+@@ -30,6 +30,7 @@
+ #include "ToolChains/Hurd.h"
+ #include "ToolChains/LFILinux.h"
+ #include "ToolChains/Lanai.h"
++#include "ToolChains/LeptOS.h"
+ #include "ToolChains/Linux.h"
+ #include "ToolChains/MSP430.h"
+ #include "ToolChains/MSVC.h"
+@@ -7110,6 +7111,9 @@ const ToolChain &Driver::getToolChain(const ArgList &Args,
+     case llvm::Triple::Haiku:
+       TC = std::make_unique<toolchains::Haiku>(*this, Target, Args);
+       break;
++    case llvm::Triple::LeptOS:
++      TC = std::make_unique<toolchains::LeptOS>(*this, Target, Args);
++      break;
+     case llvm::Triple::Darwin:
+     case llvm::Triple::MacOSX:
+     case llvm::Triple::IOS:
+diff --git a/clang/lib/Driver/ToolChains/CommonArgs.cpp b/clang/lib/Driver/ToolChains/CommonArgs.cpp
+index 08c06951..552847e5 100644
+--- a/clang/lib/Driver/ToolChains/CommonArgs.cpp
++++ b/clang/lib/Driver/ToolChains/CommonArgs.cpp
+@@ -950,7 +950,7 @@ llvm::StringRef tools::getLTOParallelism(const ArgList &Args, const Driver &D) {
+ 
+ // PS4/PS5 uses -ffunction-sections and -fdata-sections by default.
+ bool tools::isUseSeparateSections(const llvm::Triple &Triple) {
+-  return Triple.isPS();
++  return Triple.isPS() || Triple.isOSLeptOS();
+ }
+ 
+ void tools::addSeparateSectionFlags(const llvm::Triple &Triple,
+diff --git a/clang/lib/Driver/ToolChains/LeptOS.cpp b/clang/lib/Driver/ToolChains/LeptOS.cpp
+new file mode 100644
+index 00000000..054baf56
+--- /dev/null
++++ b/clang/lib/Driver/ToolChains/LeptOS.cpp
+@@ -0,0 +1,151 @@
++//===--- LeptOS.cpp - LeptOS ToolChain Implementation -----------*- C++ -*-===//
++//
++// Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
++// See https://llvm.org/LICENSE.txt for license information.
++// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
++//
++//===----------------------------------------------------------------------===//
++
++#include "LeptOS.h"
++#include "clang/Driver/CommonArgs.h"
++#include "clang/Driver/Compilation.h"
++#include "clang/Driver/Driver.h"
++#include "clang/Options/Options.h"
++#include "llvm/Option/ArgList.h"
++#include "llvm/Support/Path.h"
++
++using namespace clang::driver;
++using namespace clang::driver::tools;
++using namespace clang::driver::toolchains;
++using namespace clang;
++using namespace llvm::opt;
++
++void leptos::Linker::ConstructJob(Compilation &C, const JobAction &JA,
++                                  const InputInfo &Output,
++                                  const InputInfoList &Inputs,
++                                  const ArgList &Args,
++                                  const char *LinkingOutput) const {
++  const auto &TC = static_cast<const toolchains::LeptOS &>(getToolChain());
++  const Driver &D = TC.getDriver();
++  const bool Shared = Args.hasArg(options::OPT_shared);
++  const bool Relocatable = Args.hasArg(options::OPT_r);
++  const bool NoStdLib = Args.hasArg(options::OPT_nostdlib) || Relocatable;
++  const bool DefaultLibs =
++      !NoStdLib && !Args.hasArg(options::OPT_nodefaultlibs);
++  ArgStringList CmdArgs;
++
++  Args.ClaimAllArgs(options::OPT_g_Group);
++  Args.ClaimAllArgs(options::OPT_emit_llvm);
++  Args.ClaimAllArgs(options::OPT_w);
++  // A program has a fixed address, and threads are in libc.so.
++  Args.ClaimAllArgs(options::OPT_pie);
++  Args.ClaimAllArgs(options::OPT_no_pie);
++  Args.ClaimAllArgs(options::OPT_pthread);
++  Args.ClaimAllArgs(options::OPT_stdlib_EQ);
++  Args.ClaimAllArgs(options::OPT_static_libstdcxx);
++  Args.ClaimAllArgs(options::OPT_static_libgcc);
++  if (const Arg *A = Args.getLastArg(options::OPT_static, options::OPT_static_pie))
++    D.Diag(diag::err_drv_unsupported_opt_for_target)
++        << A->getAsString(Args) << TC.getTriple().str();
++
++  if (!D.SysRoot.empty())
++    CmdArgs.push_back(Args.MakeArgString("--sysroot=" + D.SysRoot));
++
++  if (Shared)
++    CmdArgs.push_back("-shared");
++  if (!Relocatable) {
++    // ld.so reads only the older hash table, and binds everything at start.
++    for (const char *A : {"-z", "max-page-size=0x1000", "-z", "separate-code",
++                          "-z", "now", "-z", "relro", "-z", "noexecstack",
++                          "--hash-style=sysv", "--eh-frame-hdr"})
++      CmdArgs.push_back(A);
++    CmdArgs.push_back("--gc-sections");
++    if (!Shared) {
++      CmdArgs.push_back("--image-base=0x400000");
++      CmdArgs.push_back("-dynamic-linker");
++      CmdArgs.push_back(Args.MakeArgString(TC.getDynamicLinker(Args)));
++      if (Args.hasArg(options::OPT_rdynamic))
++        CmdArgs.push_back("-export-dynamic");
++      if (!NoStdLib && !Args.hasArg(options::OPT_nostartfiles)) {
++        CmdArgs.push_back("-u"); // libc.so calls it
++        CmdArgs.push_back("main");
++      }
++    }
++  }
++
++  assert((Output.isFilename() || Output.isNothing()) && "Invalid output.");
++  if (Output.isFilename()) {
++    CmdArgs.push_back("-o");
++    CmdArgs.push_back(Output.getFilename());
++  }
++
++  if (!Shared && !NoStdLib && !Args.hasArg(options::OPT_nostartfiles))
++    CmdArgs.push_back(Args.MakeArgString(TC.GetFilePath("crt1.o")));
++
++  Args.addAllArgs(CmdArgs, {options::OPT_L, options::OPT_u, options::OPT_T_Group,
++                            options::OPT_s, options::OPT_t, options::OPT_r});
++  TC.AddFilePathLibArgs(Args, CmdArgs);
++
++  if (auto LTO = TC.getLTOMode(Args); LTO != LTOK_None)
++    addLTOOptions(TC, Args, CmdArgs, Output, Inputs, LTO == LTOK_Thin);
++  addLinkerCompressDebugSectionsOption(TC, Args, CmdArgs);
++  AddLinkerInputs(TC, Inputs, Args, CmdArgs, JA);
++
++  if (DefaultLibs) {
++    if (D.CCCIsCXX() && TC.ShouldLinkCXXStdlib(Args))
++      TC.AddCXXStdlibLibArgs(Args, CmdArgs);
++    if (!Args.hasArg(options::OPT_nolibc))
++      CmdArgs.push_back("-lc");
++    CmdArgs.push_back("-lclang_rt.builtins"); // __udivti3 and such
++  }
++
++  const char *Exec = Args.MakeArgString(TC.GetLinkerPath());
++  C.addCommand(std::make_unique<Command>(JA, *this,
++                                         ResponseFileSupport::AtFileCurCP(),
++                                         Exec, CmdArgs, Inputs, Output));
++}
++
++LeptOS::LeptOS(const Driver &D, const llvm::Triple &Triple, const ArgList &Args)
++    : Generic_ELF(D, Triple, Args) {
++  // clang's own: libc++.a and such, and empty libraries for what libc.so has.
++  getFilePaths().push_back(
++      concat(llvm::sys::path::parent_path(D.Dir), "/lib/leptos"));
++  getFilePaths().push_back(concat(D.SysRoot, "/lib"));
++  getFilePaths().push_back(concat(D.SysRoot, "/usr/lib")); // crt1.o
++}
++
++Tool *LeptOS::buildLinker() const { return new tools::leptos::Linker(*this); }
++
++void LeptOS::AddClangSystemIncludeArgs(const ArgList &DriverArgs,
++                                       ArgStringList &CC1Args) const {
++  const Driver &D = getDriver();
++  if (DriverArgs.hasArg(options::OPT_nostdinc))
++    return;
++  // LeptOS's POSIX headers wrap newlib's, and clang's own come after them.
++  if (!DriverArgs.hasArg(options::OPT_nostdlibinc)) {
++    addSystemInclude(DriverArgs, CC1Args,
++                     concat(D.SysRoot, "/usr/include/leptos"));
++    addSystemInclude(DriverArgs, CC1Args, concat(D.SysRoot, "/usr/include"));
++  }
++  if (!DriverArgs.hasArg(options::OPT_nobuiltininc))
++    addSystemInclude(DriverArgs, CC1Args, concat(D.ResourceDir, "/include"));
++  if (!DriverArgs.hasArg(options::OPT_nostdlibinc))
++    addSystemInclude(DriverArgs, CC1Args,
++                     concat(D.SysRoot, "/usr/include/SDL2"));
++}
++
++void LeptOS::AddClangCXXStdlibIncludeArgs(const ArgList &DriverArgs,
++                                          ArgStringList &CC1Args) const {
++  if (DriverArgs.hasArg(options::OPT_nostdinc, options::OPT_nostdlibinc,
++                        options::OPT_nostdincxx))
++    return;
++  addSystemInclude(DriverArgs, CC1Args,
++                   concat(getDriver().ResourceDir, "/c++/v1"));
++}
++
++void LeptOS::AddCXXStdlibLibArgs(const ArgList &Args,
++                                 ArgStringList &CmdArgs) const {
++  CmdArgs.push_back("-lc++");
++  CmdArgs.push_back("-lc++abi");
++  CmdArgs.push_back("-lunwind");
++}
+diff --git a/clang/lib/Driver/ToolChains/LeptOS.h b/clang/lib/Driver/ToolChains/LeptOS.h
+new file mode 100644
+index 00000000..59fe702d
+--- /dev/null
++++ b/clang/lib/Driver/ToolChains/LeptOS.h
+@@ -0,0 +1,79 @@
++//===--- LeptOS.h - LeptOS ToolChain Implementation -------------*- C++ -*-===//
++//
++// Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
++// See https://llvm.org/LICENSE.txt for license information.
++// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
++//
++//===----------------------------------------------------------------------===//
++
++#ifndef LLVM_CLANG_LIB_DRIVER_TOOLCHAINS_LEPTOS_H
++#define LLVM_CLANG_LIB_DRIVER_TOOLCHAINS_LEPTOS_H
++
++#include "Gnu.h"
++#include "clang/Driver/Tool.h"
++#include "clang/Driver/ToolChain.h"
++
++namespace clang {
++namespace driver {
++namespace tools {
++namespace leptos {
++class LLVM_LIBRARY_VISIBILITY Linker final : public Tool {
++public:
++  Linker(const ToolChain &TC) : Tool("leptos::Linker", "linker", TC) {}
++
++  bool hasIntegratedCPP() const override { return false; }
++  bool isLinkJob() const override { return true; }
++
++  void ConstructJob(Compilation &C, const JobAction &JA,
++                    const InputInfo &Output, const InputInfoList &Inputs,
++                    const llvm::opt::ArgList &Args,
++                    const char *LinkingOutput) const override;
++};
++} // end namespace leptos
++} // end namespace tools
++
++namespace toolchains {
++
++/// What the devkit's leptos-cc and leptos-c++ do, on LeptOS itself: its C
++/// library's headers in /usr/include, its libraries in /lib, and libc++,
++/// which programs link statically, from beside clang.
++class LLVM_LIBRARY_VISIBILITY LeptOS final : public Generic_ELF {
++public:
++  LeptOS(const Driver &D, const llvm::Triple &Triple,
++         const llvm::opt::ArgList &Args);
++
++  void
++  AddClangSystemIncludeArgs(const llvm::opt::ArgList &DriverArgs,
++                            llvm::opt::ArgStringList &CC1Args) const override;
++  void AddClangCXXStdlibIncludeArgs(
++      const llvm::opt::ArgList &DriverArgs,
++      llvm::opt::ArgStringList &CC1Args) const override;
++  void AddCXXStdlibLibArgs(const llvm::opt::ArgList &Args,
++                           llvm::opt::ArgStringList &CmdArgs) const override;
++
++  RuntimeLibType GetDefaultRuntimeLibType() const override {
++    return ToolChain::RLT_CompilerRT;
++  }
++  UnwindLibType GetUnwindLibType(const llvm::opt::ArgList &) const override {
++    return ToolChain::UNW_None; // with libc++
++  }
++  CXXStdlibType GetDefaultCXXStdlibType() const override {
++    return ToolChain::CST_Libcxx;
++  }
++  const char *getDefaultLinker() const override { return "ld.lld"; }
++  std::string getDynamicLinker(const llvm::opt::ArgList &) const override {
++    return "/lib/ld.so";
++  }
++  bool HasNativeLLVMSupport() const override { return true; }
++  bool isPICDefault() const override { return false; }
++  bool isPIEDefault(const llvm::opt::ArgList &) const override { return false; }
++
++protected:
++  Tool *buildLinker() const override;
++};
++
++} // end namespace toolchains
++} // end namespace driver
++} // end namespace clang
++
++#endif // LLVM_CLANG_LIB_DRIVER_TOOLCHAINS_LEPTOS_H
+diff --git a/clang/lib/Lex/InitHeaderSearch.cpp b/clang/lib/Lex/InitHeaderSearch.cpp
+index e894086b..1de0f095 100644
+--- a/clang/lib/Lex/InitHeaderSearch.cpp
++++ b/clang/lib/Lex/InitHeaderSearch.cpp
+@@ -219,6 +219,7 @@ bool InitHeaderSearch::ShouldAddDefaultIncludePaths(
+   case llvm::Triple::Fuchsia:
+   case llvm::Triple::Haiku:
+   case llvm::Triple::Hurd:
++  case llvm::Triple::LeptOS:
+   case llvm::Triple::Linux:
+   case llvm::Triple::LiteOS:
+   case llvm::Triple::Managarm:
+diff --git a/clang/lib/Options/CMakeLists.txt b/clang/lib/Options/CMakeLists.txt
+index a762e991..7b964a21 100644
+--- a/clang/lib/Options/CMakeLists.txt
++++ b/clang/lib/Options/CMakeLists.txt
+@@ -5,6 +5,7 @@ set(LLVM_LINK_COMPONENTS
+ 
+ add_clang_library(clangOptions
+   DriverOptions.cpp
++  LeptOSHeaders.cpp
+   OptionUtils.cpp
+   
+   DEPENDS
+diff --git a/clang/lib/Options/LeptOSHeaders.cpp b/clang/lib/Options/LeptOSHeaders.cpp
+new file mode 100644
+index 00000000..a5e8e2b8
+--- /dev/null
++++ b/clang/lib/Options/LeptOSHeaders.cpp
+@@ -0,0 +1,132 @@
++//===--- LeptOSHeaders.cpp - clang's headers out of a LeptOS pack ----------===//
++//
++// Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
++// See https://llvm.org/LICENSE.txt for license information.
++// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
++//
++//===----------------------------------------------------------------------===//
++//
++// A LeptOS pack holds at most 256 files, and clang's and libc++'s headers are
++// some 1200: the pack carries them as one archive, lib/clang/<N>.tar.gz,
++// beside lib/clang/<N>.id, which names that archive (a hash of it). The first
++// run unpacks it into ~/.cache/clang-<N>-<id>: a new pack gets a folder of its
++// own, and one in use is never replaced.
++//
++//===----------------------------------------------------------------------===//
++
++#ifdef __LeptOS__
++
++#include "llvm/ADT/SmallString.h"
++#include "llvm/ADT/StringExtras.h"
++#include "llvm/Support/FileSystem.h"
++#include "llvm/Support/MemoryBuffer.h"
++#include "llvm/Support/Path.h"
++#include "llvm/Support/Process.h"
++#include "llvm/Support/raw_ostream.h"
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <string>
++#include <unistd.h>
++#include <vector>
++#include <zlib.h>
++
++using namespace llvm;
++
++// The whole archive, unpacked in memory (some 12 MB).
++static bool readArchive(const std::string &Name, std::vector<char> &Out) {
++  gzFile F = gzopen(Name.c_str(), "rb");
++  if (!F)
++    return false;
++  size_t Used = 0;
++  int N;
++  do {
++    Out.resize(Used + (1 << 20));
++    N = gzread(F, Out.data() + Used, 1 << 20);
++    if (N > 0)
++      Used += N;
++  } while (N > 0);
++  Out.resize(Used);
++  return gzclose(F) == Z_OK && N == 0;
++}
++
++// A ustar archive with only files, in folders below Dir.
++static bool untar(const std::vector<char> &Tar, StringRef Dir) {
++  std::string Made;
++  size_t At = 0;
++  while (At + 512 <= Tar.size()) {
++    const char *H = &Tar[At];
++    if (!*H)
++      return At > 0; // the end
++    std::string Name(H, strnlen(H, 100));
++    if (H[345])
++      Name = std::string(H + 345, strnlen(H + 345, 155)) + "/" + Name;
++    size_t Size = strtoul(std::string(H + 124, 12).c_str(), nullptr, 8);
++    At += 512;
++    if (H[156] != '0' || Size > Tar.size() - At || Name[0] == '/' ||
++        StringRef(Name).contains(".."))
++      return false;
++    SmallString<256> Path(Dir);
++    sys::path::append(Path, Name);
++    std::string Parent = sys::path::parent_path(Path).str();
++    if (Parent != Made && sys::fs::create_directories(Parent))
++      return false;
++    Made = Parent;
++    FILE *F = fopen(Path.c_str(), "wb");
++    if (!F)
++      return false;
++    bool OK = fwrite(Tar.data() + At, 1, Size, F) == Size;
++    if (fclose(F) != 0 || !OK)
++      return false;
++    At += (Size + 511) & ~size_t(511);
++  }
++  return false; // cut short
++}
++
++/// Dir is <prefix>/lib/clang/<N>; the result is the folder to use.
++std::string LeptOSUnpackHeaders(std::string Dir) {
++  if (!sys::fs::exists(Dir + ".tar.gz"))
++    return Dir;
++  std::string Id = "0";
++  if (auto B = MemoryBuffer::getFile(Dir + ".id")) {
++    StringRef S = (*B)->getBuffer().trim();
++    if (!S.empty() && all_of(S, isAlnum))
++      Id = S.str();
++  }
++  std::string Cache;
++  if (auto Home = sys::Process::GetEnv("HOME"); Home && !Home->empty())
++    Cache = *Home + "/.cache";
++  else // No home: a folder of this user's own, not one shared in /tmp.
++    Cache = "/tmp/clang-cache-" + utostr(getuid());
++  std::string Prefix = ("clang-" + sys::path::filename(Dir) + "-").str();
++  std::string To = Cache + "/" + Prefix + Id;
++  if (sys::fs::exists(To))
++    return To;
++
++  // Unpack beside it, then rename it into place: whole or not at all, and
++  // another clang may be doing the same.
++  errs() << "clang: unpacking its headers into " << To << "\n";
++  std::string Tmp = To + ".tmp-" + utostr(getpid());
++  std::vector<char> Tar;
++  bool OK = !sys::fs::create_directories(Tmp) &&
++            readArchive(Dir + ".tar.gz", Tar) && untar(Tar, Tmp) &&
++            rename(Tmp.c_str(), To.c_str()) == 0;
++  if (OK) { // The folders of earlier packs of this version: theirs are gone.
++    std::error_code EC;
++    for (sys::fs::directory_iterator I(Cache, EC), E; I != E && !EC;
++         I.increment(EC)) {
++      StringRef Name = sys::path::filename(I->path());
++      if (Name.starts_with(Prefix) && Name != Prefix + Id &&
++          !Name.contains(".tmp-"))
++        sys::fs::remove_directories(I->path());
++    }
++    return To;
++  }
++  sys::fs::remove_directories(Tmp);
++  if (!sys::fs::exists(To)) // (else another clang's got there first)
++    errs() << "clang: could not unpack " << Dir << ".tar.gz into " << To
++           << "\n";
++  return To;
++}
++
++#endif
+diff --git a/clang/lib/Options/OptionUtils.cpp b/clang/lib/Options/OptionUtils.cpp
+index 77f89552..9e1a56bc 100644
+--- a/clang/lib/Options/OptionUtils.cpp
++++ b/clang/lib/Options/OptionUtils.cpp
+@@ -206,6 +206,10 @@ StringRef clang::parseMRecipOption(clang::DiagnosticsEngine &Diags,
+   return Out;
+ }
+ 
++#ifdef __LeptOS__
++std::string LeptOSUnpackHeaders(std::string Dir);
++#endif
++
+ std::string clang::GetResourcesPath(StringRef BinaryPath) {
+   // Since the resource directory is embedded in the module hash, it's important
+   // that all places that need it call this function, so that they get the
+@@ -236,7 +240,16 @@ std::string clang::GetResourcesPath(StringRef BinaryPath) {
+                             CLANG_VERSION_MAJOR_STRING);
+   }
+ 
++#ifdef __LeptOS__
++  static std::string Last, Is; // (it is asked for more than once)
++  if (Last != P.str()) {
++    Last = P.str().str();
++    Is = LeptOSUnpackHeaders(Last);
++  }
++  return Is;
++#else
+   return std::string(P);
++#endif
+ }
+ 
+ std::string clang::GetResourcesPath(const char *Argv0, void *MainAddr) {
+diff --git a/clang/tools/driver/cc1_main.cpp b/clang/tools/driver/cc1_main.cpp
+index 89b0a340..37fb316b 100644
+--- a/clang/tools/driver/cc1_main.cpp
++++ b/clang/tools/driver/cc1_main.cpp
+@@ -55,6 +55,9 @@
+ #include "llvm/TargetParser/RISCVISAInfo.h"
+ #include <cstdio>
+ 
++#ifdef __LeptOS__ // the driver says how much stack it has (posix_stack_size)
++#undef CLANG_HAVE_RLIMITS
++#endif
+ #ifdef CLANG_HAVE_RLIMITS
+ #include <sys/resource.h>
+ #endif
+diff --git a/clang/tools/driver/driver.cpp b/clang/tools/driver/driver.cpp
+index d4d913a8..7be43607 100644
+--- a/clang/tools/driver/driver.cpp
++++ b/clang/tools/driver/driver.cpp
+@@ -366,7 +366,11 @@ int clang_main(int Argc, char **Argv, const llvm::ToolContext &ToolContext) {
+   // PrependArg which should be clang-*. Checking just CanonicalPrefixes is
+   // safe even in the normal case because PrependArg will be null so
+   // setPrependArg will be a no-op.
++#ifdef __LeptOS__ // clang is no link to llvm there, but a program that starts it
++  if (ToolContext.NeedsPrependArg)
++#else
+   if (ToolContext.NeedsPrependArg || CanonicalPrefixes)
++#endif
+     TheDriver.setPrependArg(ToolContext.PrependArg);
+ 
+   insertTargetAndModeArgs(TargetAndMode, Args, SavedStrings);
+diff --git a/llvm/include/llvm/Support/ExitCodes.h b/llvm/include/llvm/Support/ExitCodes.h
+index 4eb5dedc..213ee053 100644
+--- a/llvm/include/llvm/Support/ExitCodes.h
++++ b/llvm/include/llvm/Support/ExitCodes.h
+@@ -20,7 +20,7 @@
+ 
+ #if HAVE_SYSEXITS_H
+ #include <sysexits.h>
+-#elif __MVS__ || defined(_WIN32)
++#elif __MVS__ || defined(_WIN32) || defined(__LeptOS__)
+ // <sysexits.h> does not exist on z/OS and Windows. The only value used in LLVM
+ // is EX_IOERR, which is used to signal a special error condition (broken pipe).
+ // Define the macro with its usual value from BSD systems, which is chosen to
+diff --git a/llvm/include/llvm/Support/FileSystem.h b/llvm/include/llvm/Support/FileSystem.h
+index 1f66bca3..48a3764c 100644
+--- a/llvm/include/llvm/Support/FileSystem.h
++++ b/llvm/include/llvm/Support/FileSystem.h
+@@ -226,6 +226,9 @@ class file_status : public basic_file_status {
+   dev_t fs_st_dev = 0;
+   nlink_t fs_st_nlinks = 0;
+   ino_t fs_st_ino = 0;
++#ifdef __LeptOS__ // ino_t has 16 bits, too few to tell files apart
++  uint64_t WholeDev = 0, WholeIno = 0;
++#endif
+ #elif defined(_WIN32)
+   uint32_t NumLinks = 0;
+   uint32_t VolumeSerialNumber = 0;
+@@ -258,6 +261,13 @@ public:
+         PathHash(PathHash) {}
+   #endif
+ 
++#ifdef __LeptOS__
++  void setLeptOSNumber(uint64_t Dev, uint64_t Ino) {
++    WholeDev = Dev;
++    WholeIno = Ino;
++  }
++#endif
++
+   LLVM_ABI UniqueID getUniqueID() const;
+   LLVM_ABI uint32_t getLinkCount() const;
+ };
+diff --git a/llvm/include/llvm/TargetParser/Triple.h b/llvm/include/llvm/TargetParser/Triple.h
+index c5af2325..60b87053 100644
+--- a/llvm/include/llvm/TargetParser/Triple.h
++++ b/llvm/include/llvm/TargetParser/Triple.h
+@@ -309,6 +309,7 @@ public:
+     Linux,
+     Lv2, // PS3
+     MacOSX,
++    LeptOS,
+     Managarm,
+     NetBSD,
+     OpenBSD,
+@@ -766,6 +767,9 @@ public:
+            Env == Triple::GNUSF || Env == Triple::GNUX32;
+   }
+ 
++  /// Tests whether the OS is LeptOS.
++  bool isOSLeptOS() const { return getOS() == Triple::LeptOS; }
++
+   /// Tests whether the OS is Haiku.
+   bool isOSHaiku() const { return getOS() == Triple::Haiku; }
+ 
+diff --git a/llvm/include/llvm/TargetParser/TripleName.def b/llvm/include/llvm/TargetParser/TripleName.def
+index bbc03b31..cc432f42 100644
+--- a/llvm/include/llvm/TargetParser/TripleName.def
++++ b/llvm/include/llvm/TargetParser/TripleName.def
+@@ -39,6 +39,7 @@ TRIPLE_OS(Linux, "linux")
+ TRIPLE_OS(Lv2, "lv2")
+ TRIPLE_OS(MacOSX, "macosx")
+ TRIPLE_OS_ALIAS(MacOSX, "macos")
++TRIPLE_OS(LeptOS, "leptos")
+ TRIPLE_OS(Managarm, "managarm")
+ TRIPLE_OS(NetBSD, "netbsd")
+ TRIPLE_OS(OpenBSD, "openbsd")
+diff --git a/llvm/lib/Support/CMakeLists.txt b/llvm/lib/Support/CMakeLists.txt
+index 1a3fa39c..ffc5dcde 100644
+--- a/llvm/lib/Support/CMakeLists.txt
++++ b/llvm/lib/Support/CMakeLists.txt
+@@ -1,5 +1,12 @@
+ include(GetLibraryName)
+ 
++# LeptOS's compilers say __linux__, for its headers; its system calls are its
++# own: what is written here for any Unix fits, what is for Linux does not.
++if(LEPTOS)
++  add_compile_options(-U__linux__)
++  include_directories(BEFORE ${CMAKE_CURRENT_SOURCE_DIR}/Unix/leptos)
++endif()
++
+ # Ensure that libSupport does not carry any static global initializer.
+ # libSupport can be embedded in use cases where we don't want to load all
+ # cl::opt unless we want to parse the command line.
+diff --git a/llvm/lib/Support/FileOutputBuffer.cpp b/llvm/lib/Support/FileOutputBuffer.cpp
+index c8b03598..b0213f94 100644
+--- a/llvm/lib/Support/FileOutputBuffer.cpp
++++ b/llvm/lib/Support/FileOutputBuffer.cpp
+@@ -186,6 +186,9 @@ FileOutputBuffer::create(StringRef Path, size_t Size, unsigned Flags) {
+   case fs::file_type::regular_file:
+   case fs::file_type::file_not_found:
+   case fs::file_type::status_error:
++#ifdef __LeptOS__ // no writable mapping of a file, whatever its size
++    return createInMemoryBuffer(Path, Size, Mode);
++#endif
+     if (Flags & F_mmap)
+       return createInMemoryBuffer(Path, Size, Mode);
+     else
+diff --git a/llvm/lib/Support/FileUtilities.cpp b/llvm/lib/Support/FileUtilities.cpp
+index dbd6c324..69ecda7a 100644
+--- a/llvm/lib/Support/FileUtilities.cpp
++++ b/llvm/lib/Support/FileUtilities.cpp
+@@ -318,7 +318,7 @@ Error FilePermissionsApplier::apply(
+     sys::fs::perms Perm = Status.permissions();
+     if (OutputFilename != InputFilename)
+       Perm = static_cast<sys::fs::perms>(Perm & ~sys::fs::getUmask() & ~06000);
+-#ifdef _WIN32
++#if defined(_WIN32) || defined(__LeptOS__) // no fchmod
+     if (std::error_code EC = sys::fs::setPermissions(OutputFilename, Perm))
+ #else
+     if (std::error_code EC = sys::fs::setPermissions(FD, Perm))
+diff --git a/llvm/lib/Support/ProgramStack.cpp b/llvm/lib/Support/ProgramStack.cpp
+index 1f234ab5..b748188a 100644
+--- a/llvm/lib/Support/ProgramStack.cpp
++++ b/llvm/lib/Support/ProgramStack.cpp
+@@ -42,7 +42,7 @@ uintptr_t llvm::getStackPointer() {
+ }
+ 
+ unsigned llvm::getDefaultStackSize() {
+-#ifdef LLVM_ON_UNIX
++#if defined(LLVM_ON_UNIX) && !defined(__LeptOS__)
+   rlimit RL;
+   getrlimit(RLIMIT_STACK, &RL);
+   return RL.rlim_cur;
+diff --git a/llvm/lib/Support/Unix/Path.inc b/llvm/lib/Support/Unix/Path.inc
+index d0196733..72d0c8d9 100644
+--- a/llvm/lib/Support/Unix/Path.inc
++++ b/llvm/lib/Support/Unix/Path.inc
+@@ -33,6 +33,12 @@
+ #include <dirent.h>
+ #include <pwd.h>
+ 
++#ifdef __LeptOS__
++extern "C" {
++#include <lept/fs.h>
++}
++#endif
++
+ #ifdef __APPLE__
+ #include <copyfile.h>
+ #include <mach-o/dyld.h>
+@@ -130,7 +136,7 @@ const file_t kInvalidFile = -1;
+     defined(__CYGWIN__) || defined(__DragonFly__) || defined(_AIX) ||          \
+     defined(__GNU__) ||                                                        \
+     (defined(__sun__) && defined(__svr4__) || defined(__HAIKU__)) ||           \
+-    defined(__managarm__)
++    defined(__managarm__) || defined(__LeptOS__)
+ static int test_dir(char ret[PATH_MAX], const char *dir, const char *bin) {
+   struct stat sb;
+   char fullpath[PATH_MAX];
+@@ -194,7 +200,12 @@ static char *getprogpath(char ret[PATH_MAX], const char *bin) {
+ std::string getMainExecutable(const char *argv0, void *MainAddr) {
+   auto BypassSandbox = sandbox::scopedDisable();
+ 
+-#if defined(__APPLE__)
++#if defined(__LeptOS__)
++  // No /proc: by argv[0], which the pack's launchers give in full.
++  char exe_path[PATH_MAX];
++  if (getprogpath(exe_path, argv0) != NULL)
++    return exe_path;
++#elif defined(__APPLE__)
+   // On OS X the executable path is saved to the stack by dyld. Reading it
+   // from there is much faster than calling dladdr, especially for large
+   // binaries with symbols.
+@@ -353,6 +364,10 @@ TimePoint<> basic_file_status::getLastModificationTime() const {
+ }
+ 
+ UniqueID file_status::getUniqueID() const {
++#ifdef __LeptOS__
++  if (WholeIno)
++    return UniqueID(WholeDev, WholeIno);
++#endif
+   return UniqueID(fs_st_dev, fs_st_ino);
+ }
+ 
+@@ -569,6 +584,8 @@ static bool is_local_impl(struct STATVFS &Vfs) {
+   // The file system can have an arbitrary structure on z/OS; must go with the
+   // conservative answer.
+   return false;
++#elif defined(__LeptOS__)
++  return true; // it has no others
+ #else
+   return !!(STATVFS_F_FLAG(Vfs) & MNT_LOCAL);
+ #endif
+@@ -664,6 +681,10 @@ bool can_execute(const Twine &Path) {
+ 
+ bool equivalent(file_status A, file_status B) {
+   assert(status_known(A) && status_known(B));
++#ifdef __LeptOS__
++  if (A.WholeIno && B.WholeIno)
++    return A.getUniqueID() == B.getUniqueID();
++#endif
+   return A.fs_st_dev == B.fs_st_dev && A.fs_st_ino == B.fs_st_ino;
+ }
+ 
+@@ -783,6 +804,21 @@ static std::error_code fillStatus(int StatRet, const struct stat &Status,
+   return std::error_code();
+ }
+ 
++#ifdef __LeptOS__
++// stat's file numbers have 16 bits, too few to tell some thousand headers
++// apart; the file system server knows the whole of them, and which volume.
++static std::error_code wholeNumber(const char *Path, bool Follow,
++                                   file_status &Result) {
++  SmallString<256> Full(Path);
++  if (std::error_code EC = make_absolute(Full))
++    return EC;
++  struct fs_stat Server;
++  if ((Follow ? fs_stat : fs_lstat)(Full.c_str(), &Server) >= 0)
++    Result.setLeptOSNumber(Server.volume, Server.inode);
++  return std::error_code();
++}
++#endif
++
+ std::error_code status(const Twine &Path, file_status &Result, bool Follow) {
+   sandbox::violationIfEnabled();
+ 
+@@ -791,7 +827,13 @@ std::error_code status(const Twine &Path, file_status &Result, bool Follow) {
+ 
+   struct stat Status;
+   int StatRet = (Follow ? ::stat : ::lstat)(P.begin(), &Status);
++#ifdef __LeptOS__
++  if (std::error_code EC = fillStatus(StatRet, Status, Result))
++    return EC;
++  return wholeNumber(P.begin(), Follow, Result);
++#else
+   return fillStatus(StatRet, Status, Result);
++#endif
+ }
+ 
+ std::error_code status(int FD, file_status &Result) {
+@@ -820,9 +862,13 @@ std::error_code setPermissions(const Twine &Path, perms Permissions) {
+ }
+ 
+ std::error_code setPermissions(int FD, perms Permissions) {
++#ifdef __LeptOS__
++  return make_error_code(errc::function_not_supported); // no fchmod
++#else
+   if (::fchmod(FD, Permissions))
+     return errnoAsErrorCode();
+   return std::error_code();
++#endif
+ }
+ 
+ std::error_code setLastAccessAndModificationTime(int FD, TimePoint<> AccessTime,
+@@ -913,16 +959,20 @@ void mapped_file_region::unmapImpl() {
+ }
+ 
+ std::error_code mapped_file_region::sync() const {
++#ifdef __LeptOS__ // no writable mappings of files
++  return make_error_code(errc::function_not_supported);
++#else
+   if (int Res = sys::RetryAfterSignal(-1, ::msync, Mapping, Size, MS_SYNC))
+     return std::error_code(Res, std::generic_category());
+   return std::error_code();
++#endif
+ }
+ 
+ void mapped_file_region::dontNeedImpl() {
+   assert(Mode == mapped_file_region::readonly);
+   if (!Mapping)
+     return;
+-#if defined(__MVS__) || defined(_AIX)
++#if defined(__MVS__) || defined(_AIX) || defined(__LeptOS__)
+     // If we don't have madvise, or it isn't beneficial, treat this as a no-op.
+ #elif defined(POSIX_MADV_DONTNEED)
+   ::posix_madvise(Mapping, Size, POSIX_MADV_DONTNEED);
+@@ -935,7 +985,7 @@ void mapped_file_region::willNeedImpl() {
+   assert(Mode == mapped_file_region::readonly);
+   if (!Mapping)
+     return;
+-#if defined(__MVS__) || defined(_AIX)
++#if defined(__MVS__) || defined(_AIX) || defined(__LeptOS__)
+   // If we don't have madvise, or it isn't beneficial, treat this as a no-op.
+ #elif defined(POSIX_MADV_WILLNEED)
+   ::posix_madvise(Mapping, Size, POSIX_MADV_WILLNEED);
+@@ -948,7 +998,7 @@ void mapped_file_region::randomAccessImpl() {
+   assert(Mode == mapped_file_region::readonly);
+   if (!Mapping)
+     return;
+-#if defined(__MVS__) || defined(_AIX)
++#if defined(__MVS__) || defined(_AIX) || defined(__LeptOS__)
+   // If we don't have madvise, or it isn't beneficial, treat this as a no-op.
+ #elif defined(POSIX_MADV_RANDOM)
+   ::posix_madvise(Mapping, Size, POSIX_MADV_RANDOM);
+@@ -1587,6 +1637,9 @@ static const char *getEnvTempDir() {
+   const char *EnvironmentVariables[] = {"TMPDIR", "TMP", "TEMP", "TEMPDIR"};
+   for (const char *Env : EnvironmentVariables) {
+     if (const char *Dir = std::getenv(Env))
++#ifdef __LeptOS__ // ~/.tmp there, which need not exist
++      if (::access(Dir, W_OK) == 0)
++#endif
+       return Dir;
+   }
+ 
+diff --git a/llvm/lib/Support/Unix/Process.inc b/llvm/lib/Support/Unix/Process.inc
+index 1c0a2978..f72aa56f 100644
+--- a/llvm/lib/Support/Unix/Process.inc
++++ b/llvm/lib/Support/Unix/Process.inc
+@@ -136,6 +136,7 @@ void Process::GetTimeUsage(TimePoint<> &elapsed,
+ // their operation. To prevent the disk from filling up, this function does
+ // what's necessary to prevent their generation.
+ void Process::PreventCoreFiles() {
++#ifndef __LeptOS__ // which writes none
+   struct rlimit rlim;
+   getrlimit(RLIMIT_CORE, &rlim);
+ #ifdef __linux__
+@@ -158,6 +159,7 @@ void Process::PreventCoreFiles() {
+   rlim.rlim_cur = 0;
+ #endif
+   setrlimit(RLIMIT_CORE, &rlim);
++#endif
+ 
+ #if defined(HAVE_MACH_MACH_H) && !defined(__GNU__)
+   // Disable crash reporting on Mac OS X 10.0-10.4
+diff --git a/llvm/lib/Support/Unix/Program.inc b/llvm/lib/Support/Unix/Program.inc
+index 489ca03b..775a168c 100644
+--- a/llvm/lib/Support/Unix/Program.inc
++++ b/llvm/lib/Support/Unix/Program.inc
+@@ -137,6 +137,7 @@ static bool RedirectIO_PS(const std::string *Path, int FD, std::string *ErrMsg,
+ static void TimeOutHandler(int Sig) {}
+ 
+ static void SetMemoryLimits(unsigned size) {
++#ifndef __LeptOS__ // no limits to set
+   struct rlimit r;
+   __typeof__(r.rlim_cur) limit = (__typeof__(r.rlim_cur))(size)*1048576;
+ 
+@@ -150,6 +151,7 @@ static void SetMemoryLimits(unsigned size) {
+   r.rlim_cur = limit;
+   setrlimit(RLIMIT_RSS, &r);
+ #endif
++#endif
+ }
+ 
+ static std::vector<const char *>
+@@ -336,6 +338,11 @@ namespace sys {
+ 
+ #if defined(_AIX)
+ static pid_t(wait4)(pid_t pid, int *status, int options, struct rusage *usage);
++#elif defined(__LeptOS__) // it does not tell what a child used
++static pid_t(wait4)(pid_t pid, int *status, int options, struct rusage *usage) {
++  memset(usage, 0, sizeof(*usage));
++  return ::waitpid(pid, status, options);
++}
+ #elif !defined(__Fuchsia__)
+ using ::wait4;
+ #endif
+@@ -460,7 +467,7 @@ ProcessInfo llvm::sys::Wait(const ProcessInfo &PI,
+     std::chrono::microseconds UserT = toDuration(Info.ru_utime);
+     std::chrono::microseconds KernelT = toDuration(Info.ru_stime);
+     uint64_t PeakMemory = 0;
+-#if !defined(__HAIKU__) && !defined(__MVS__)
++#if !defined(__HAIKU__) && !defined(__MVS__) && !defined(__LeptOS__)
+     PeakMemory = static_cast<uint64_t>(Info.ru_maxrss);
+ #endif
+     *ProcStat = ProcessStatistics{UserT + KernelT, UserT, PeakMemory};
+@@ -547,6 +554,15 @@ llvm::sys::writeFileWithEncoding(StringRef FileName, StringRef Contents,
+ 
+ bool llvm::sys::commandLineFitsWithinSystemLimits(StringRef Program,
+                                                   ArrayRef<StringRef> Args) {
++#ifdef __LeptOS__
++  // At most 64 arguments, and 4096 bytes of them and the environment.
++  size_t Bytes = Program.size() + 1;
++  for (StringRef Arg : Args)
++    Bytes += Arg.size() + 1;
++  for (char **E = environ; E && *E; ++E)
++    Bytes += strlen(*E) + 1;
++  return Args.size() <= 60 && Bytes <= 4000;
++#endif
+   static long ArgMax = sysconf(_SC_ARG_MAX);
+   // POSIX requires that _POSIX_ARG_MAX is 4096, which is the lowest possible
+   // value for ARG_MAX on a POSIX compliant system.
+diff --git a/llvm/lib/Support/Unix/leptos/sys/ioctl.h b/llvm/lib/Support/Unix/leptos/sys/ioctl.h
+new file mode 100644
+index 00000000..080830be
+--- /dev/null
++++ b/llvm/lib/Support/Unix/leptos/sys/ioctl.h
+@@ -0,0 +1,9 @@
++/* LeptOS's <sys/ioctl.h> does not say that its functions are C. */
++#pragma once
++#ifdef __cplusplus
++extern "C" {
++#endif
++#include_next <sys/ioctl.h>
++#ifdef __cplusplus
++}
++#endif
+diff --git a/llvm/lib/Support/Unix/leptos/sys/random.h b/llvm/lib/Support/Unix/leptos/sys/random.h
+new file mode 100644
+index 00000000..e4409af0
+--- /dev/null
++++ b/llvm/lib/Support/Unix/leptos/sys/random.h
+@@ -0,0 +1,9 @@
++/* LeptOS's <sys/random.h> does not say that its functions are C. */
++#pragma once
++#ifdef __cplusplus
++extern "C" {
++#endif
++#include_next <sys/random.h>
++#ifdef __cplusplus
++}
++#endif
+diff --git a/llvm/lib/Support/Unix/leptos/sys/stat.h b/llvm/lib/Support/Unix/leptos/sys/stat.h
+new file mode 100644
+index 00000000..f3b9c16d
+--- /dev/null
++++ b/llvm/lib/Support/Unix/leptos/sys/stat.h
+@@ -0,0 +1,9 @@
++/* LeptOS's <sys/stat.h> does not say that its functions are C. */
++#pragma once
++#ifdef __cplusplus
++extern "C" {
++#endif
++#include_next <sys/stat.h>
++#ifdef __cplusplus
++}
++#endif
+diff --git a/llvm/lib/Support/Unix/leptos/sys/statvfs.h b/llvm/lib/Support/Unix/leptos/sys/statvfs.h
+new file mode 100644
+index 00000000..70993d6c
+--- /dev/null
++++ b/llvm/lib/Support/Unix/leptos/sys/statvfs.h
+@@ -0,0 +1,9 @@
++/* LeptOS's <sys/statvfs.h> does not say that its functions are C. */
++#pragma once
++#ifdef __cplusplus
++extern "C" {
++#endif
++#include_next <sys/statvfs.h>
++#ifdef __cplusplus
++}
++#endif
+diff --git a/llvm/lib/Support/Unix/leptos/sys/termios.h b/llvm/lib/Support/Unix/leptos/sys/termios.h
+new file mode 100644
+index 00000000..4e1a5b1e
+--- /dev/null
++++ b/llvm/lib/Support/Unix/leptos/sys/termios.h
+@@ -0,0 +1,9 @@
++/* LeptOS's <sys/termios.h> does not say that its functions are C. */
++#pragma once
++#ifdef __cplusplus
++extern "C" {
++#endif
++#include_next <sys/termios.h>
++#ifdef __cplusplus
++}
++#endif
+diff --git a/llvm/lib/Support/Unix/leptos/sys/utsname.h b/llvm/lib/Support/Unix/leptos/sys/utsname.h
+new file mode 100644
+index 00000000..30c2593f
+--- /dev/null
++++ b/llvm/lib/Support/Unix/leptos/sys/utsname.h
+@@ -0,0 +1,9 @@
++/* LeptOS's <sys/utsname.h> does not say that its functions are C. */
++#pragma once
++#ifdef __cplusplus
++extern "C" {
++#endif
++#include_next <sys/utsname.h>
++#ifdef __cplusplus
++}
++#endif
+diff --git a/llvm/lib/Support/VirtualFileSystem.cpp b/llvm/lib/Support/VirtualFileSystem.cpp
+index 42e8bb4f..059ad94c 100644
+--- a/llvm/lib/Support/VirtualFileSystem.cpp
++++ b/llvm/lib/Support/VirtualFileSystem.cpp
+@@ -320,8 +320,13 @@ private:
+         adjustPath(Name, Storage), Flags, &RealName);
+     if (!FDOrErr)
+       return errorToErrorCode(FDOrErr.takeError());
+-    return std::unique_ptr<File>(
++    auto F = std::unique_ptr<RealFile>(
+         new RealFile(*FDOrErr, Name.str(), RealName.str()));
++#ifdef __LeptOS__ // Its number, whole, is known only by its name.
++    if (ErrorOr<Status> S = status(Name))
++      F->S = *S;
++#endif
++    return std::unique_ptr<File>(std::move(F));
+   }
+ 
+   struct WorkingDirectory {
+diff --git a/llvm/lib/Support/raw_socket_stream.cpp b/llvm/lib/Support/raw_socket_stream.cpp
+index 50fc680a..60398cc9 100644
+--- a/llvm/lib/Support/raw_socket_stream.cpp
++++ b/llvm/lib/Support/raw_socket_stream.cpp
+@@ -23,7 +23,14 @@
+ #ifndef _WIN32
+ #include <poll.h>
+ #include <sys/socket.h>
++#ifdef __LeptOS__ // no Unix domain sockets: making one fails
++struct sockaddr_un {
++  sa_family_t sun_family;
++  char sun_path[108];
++};
++#else
+ #include <sys/un.h>
++#endif
+ #else
+ #include "llvm/Support/Windows/WindowsSupport.h"
+ // winsock2.h must be included before afunix.h. Briefly turn off clang-format to
+diff --git a/llvm/lib/TargetParser/CMakeLists.txt b/llvm/lib/TargetParser/CMakeLists.txt
+index 89f54ab6..82268841 100644
+--- a/llvm/lib/TargetParser/CMakeLists.txt
++++ b/llvm/lib/TargetParser/CMakeLists.txt
+@@ -8,6 +8,10 @@ if (HAS_WERROR_GLOBAL_CTORS AND NOT LLVM_HAS_NOGLOBAL_CTOR_MUTEX)
+   SET(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Werror=global-constructors")
+ endif()
+ 
++if(LEPTOS) # C++ wrappers for its headers
++  include_directories(BEFORE ${LLVM_MAIN_SRC_DIR}/lib/Support/Unix/leptos)
++endif()
++
+ # Solaris code uses kstat, so specify dependency explicitly for shared builds.
+ if ("${CMAKE_SYSTEM_NAME}" MATCHES "SunOS")
+   set(system_libs kstat)
+diff --git a/llvm/lib/TargetParser/Host.cpp b/llvm/lib/TargetParser/Host.cpp
+index 70c95a60..d5d3ac4b 100644
+--- a/llvm/lib/TargetParser/Host.cpp
++++ b/llvm/lib/TargetParser/Host.cpp
+@@ -576,7 +576,7 @@ StringRef sys::detail::getHostCPUNameForRISCV(StringRef ProcCpuinfoContent) {
+ }
+ 
+ StringRef sys::detail::getHostCPUNameForBPF() {
+-#if !defined(__linux__) || !defined(__x86_64__)
++#if !defined(__linux__) || !defined(__x86_64__) || defined(__LeptOS__)
+   return "generic";
+ #else
+   uint8_t v3_insns[40] __attribute__ ((aligned (8))) =
+diff --git a/llvm/tools/llvm-driver/llvm-driver.cpp b/llvm/tools/llvm-driver/llvm-driver.cpp
+index 14ce162f..f958d831 100644
+--- a/llvm/tools/llvm-driver/llvm-driver.cpp
++++ b/llvm/tools/llvm-driver/llvm-driver.cpp
+@@ -84,3 +84,27 @@ int main(int Argc, char **Argv) {
+   llvm::InitLLVM X(Argc, Argv);
+   return findTool(Argc, Argv, Argv[0]);
+ }
++
++#ifdef __LeptOS__
++// What LLVM calls and LeptOS's libc lacks.
++#include <cerrno>
++#include <cstdio>
++#include <sys/types.h>
++
++extern "C" {
++// A LeptOS program starts on 16 KiB of stack without it.
++extern const size_t posix_stack_size;
++const size_t posix_stack_size = 8 * 1024 * 1024;
++
++// It names the machine in lock files, which only have to agree with each other.
++int gethostname(char *Name, size_t Size) {
++  snprintf(Name, Size, "leptos");
++  return 0;
++}
++
++int fchown(int, uid_t, gid_t) {
++  errno = EPERM;
++  return -1;
++}
++}
++#endif

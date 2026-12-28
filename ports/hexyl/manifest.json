@@ -1,0 +1,18 @@
+{
+  "format": 1,
+  "name": "hexyl",
+  "version": "0.17.0",
+  "type": "native-app",
+  "entry": { "exec": "bin/hexyl", "args": ["--help"] },
+  "terminal": true,
+  "title": "hexyl",
+  "description": "hexyl 0.17.0: shows the bytes of a file, coloured by kind. Run it from a shell as hexyl.",
+  "company": "David Peter and the hexyl developers (MIT or Apache-2.0; LeptOS port)",
+  "files": [
+    { "path": "bin/hexyl", "mode": "0755", "uid": 0, "gid": 0 },
+    { "path": "share/doc/hexyl/LICENSE", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "share/doc/hexyl/LICENSE-THIRD-PARTY", "mode": "0644", "uid": 0, "gid": 0 }
+  ],
+  "permissions": [],
+  "needs": []
+}
