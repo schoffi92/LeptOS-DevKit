@@ -10,6 +10,20 @@ programs: `ports/nano` is built on them.
 ./build.sh clean
 ```
 
+**On LeptOS itself** `devkit install ncurses` builds the same libraries
+with `build-leptos.sh` and installs them as a pack, `ncurses.lapp`:
+headers in `/apps/ncurses/include/ncursesw`, libraries in
+`/apps/ncurses/lib`, and the program `tput`.
+
+```sh
+export PKG_CONFIG_PATH=/apps/ncurses/lib/pkgconfig
+leptos-cc $(pkg-config --cflags ncursesw) -o app app.c $(pkg-config --libs ncursesw)
+/apps/ncurses/bin/tput colors
+```
+
+`generated/` holds what `configure` and ncurses's own tools make, which
+do not run there (`ports/mk-leptos.sh`).
+
 A program of yours:
 
 ```sh
@@ -65,4 +79,5 @@ as `\EOP`..`\EOS`, F5 on as `\E[15~`..) and for keys with modifiers
 `ports/nano/test/run_host_tests.sh` builds this ncurses for Linux or WSL
 with the same patch and fallbacks, and runs nano on a screen that does
 only what the Terminal does: every sequence nano sends must be one of
-the left column above. Nothing has run on LeptOS itself.
+the left column above. On LeptOS itself (in QEMU), nano passed the same
+test, and `tput` and a program built with `ncursesw.pc` ran.
