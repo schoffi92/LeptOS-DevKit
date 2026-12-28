@@ -16,6 +16,9 @@ not on `PATH`).
 sudo pkg install dropbear.lapp
 ```
 
+On LeptOS itself, `devkit install dropbear` builds and installs it
+(`build-leptos.sh`).
+
 ## The server
 
 Installing writes `/etc/services.d/dropbear.conf` with the service off:
@@ -25,6 +28,13 @@ an SSH server listens on the network, so starting it is your choice.
 sudo service start dropbear          # now
 sudo service enable dropbear         # ... and at every boot (or Settings > Services)
 service log dropbear                 # what it says (sudo)
+```
+
+LeptOS's firewall refuses connections from outside unless a rule lets them
+in, so allow the port too:
+
+```sh
+sudo fw add allow in tcp port 22
 ```
 
 It runs `dropbear -F -R` as root on port 22: in the foreground, as svcd
@@ -81,7 +91,6 @@ Each change in `leptos.patch` is under `DROPBEAR_LEPTOS`, which
 
 ## Tests
 
-The simulator runs only Lua apps, so nothing here has run on LeptOS yet.
 `test/run_host_tests.sh` builds Dropbear on Linux or WSL with the same
 patch and options (`DROPBEAR_LEPTOS` on), runs the server as you on
 127.0.0.1 with its files in `~/.cache/leptos-dropbear-tests`, and checks:
@@ -98,3 +107,13 @@ patch and options (`DROPBEAR_LEPTOS` on), runs the server as you on
   the host key made in a folder that wasn't there.
 
 All of them pass.
+
+On LeptOS itself (in QEMU, the pack that LeptOS built), with OpenSSH on a
+PC as the other side, these worked: commands and their exit status, 4 MiB
+each way, 4 sessions at once, a terminal with the client's size, `scp`
+both ways, `-L`, rsync over it, an unknown key refused, and `dbclient` to
+OpenSSH. `-R` was not tried there.
+
+The server needs a LeptOS from 28 December 2026 or later. On an older one
+a terminal session ends as soon as it starts, and long output may lose or
+gain bytes: both were faults in LeptOS's C library.

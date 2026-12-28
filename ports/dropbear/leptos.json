@@ -3,6 +3,17 @@
   "title": "Dropbear SSH",
   "description": "An SSH server and client.",
   "gives": "pack",
-  "on_leptos": false,
-  "why": "Its build runs configure; not tried on LeptOS yet"
+  "on_leptos": true,
+  "source": {
+    "url": "https://matt.ucc.asn.au/dropbear/releases/dropbear-2026.95.tar.bz2",
+    "sha256": "931b8ed5e8f5493951af656bf0e52164e7cc49a073f8942fabb580472680ad36"
+  },
+  "patches": [
+    "leptos.patch"
+  ],
+  "build": [
+    "sh",
+    "build-leptos.sh"
+  ],
+  "pack": "dropbear.lapp"
 }
