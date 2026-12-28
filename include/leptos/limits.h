@@ -1,4 +1,3 @@
-#pragma once
 
 /*
  * <limits.h>: the compiler's and newlib's, plus the minimums POSIX.1-1990
@@ -8,6 +7,11 @@
  */
 
 #include_next <limits.h>
+
+/* No #pragma once: libc++'s <limits.h> includes the next <limits.h> twice,
+   and only the second time reaches gcc's, with CHAR_BIT and the rest. */
+#ifndef _LEPTOS_LIMITS_H
+#define _LEPTOS_LIMITS_H
 
 #ifndef _POSIX_ARG_MAX
 #define _POSIX_ARG_MAX      4096    /* bytes of exec's arguments and environment */
@@ -48,3 +52,5 @@
 #ifndef _POSIX_TZNAME_MAX
 #define _POSIX_TZNAME_MAX   3       /* bytes in a time zone's name */
 #endif
+
+#endif /* _LEPTOS_LIMITS_H */

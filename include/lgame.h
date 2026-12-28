@@ -24,6 +24,10 @@
 
 #include <stddef.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #define LGAME_VERSION "1.0"
 
 /* ---- The game that is running ------------------------------------------- */
@@ -102,3 +106,7 @@ long long lgame_time_played(LGame *g);
 int lgame_times_played(LGame *g);
 long long lgame_last_played(LGame *g);
 int lgame_running(LGame *g, long long *since);
+
+#ifdef __cplusplus
+}
+#endif

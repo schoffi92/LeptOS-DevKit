@@ -17,6 +17,10 @@
 #include <stdint.h>
 #include <rat/theme.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #define THEME_MAX_ICONS 96              /* directory entries kept */
 #define THEME_POOL      (256 * 1024)    /* bytes for icon pixels */
 #define THEME_ICON_MAX  256             /* the largest icon side read */
@@ -88,3 +92,7 @@ static inline const struct theme_image *theme_file_icon(struct theme *t, const c
 {
     return theme_icon(t, theme_file_icon_id(name, dir, exec), size);
 }
+
+#ifdef __cplusplus
+}
+#endif

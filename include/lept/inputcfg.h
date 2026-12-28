@@ -15,6 +15,10 @@
 #include <stdint.h>
 #include <rat/window.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 struct input_settings {
     char layout[WIN_INPUT_LAYOUT_MAX];
     int mouse_speed;
@@ -34,3 +38,7 @@ int input_settings_save(const char *path, const struct input_settings *s);
    mouse change at once. 0, or RAT_EPERM (not the session's user),
    RAT_EINVAL (no such layout), RAT_ENOENT (no display server). */
 int64_t input_settings_push(const struct input_settings *s);
+
+#ifdef __cplusplus
+}
+#endif

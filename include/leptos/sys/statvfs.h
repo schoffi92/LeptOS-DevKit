@@ -25,7 +25,15 @@ struct statvfs {
 #define ST_RDONLY 1
 #define ST_NOSUID 2
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 int statvfs(const char *__restrict __path, struct statvfs *__restrict __buf);
 int fstatvfs(int __fd, struct statvfs *__buf);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif

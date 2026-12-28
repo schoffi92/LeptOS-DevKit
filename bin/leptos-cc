@@ -43,7 +43,7 @@ DK=${LEPTOS_DEVKIT:-$(cd "$(dirname "$0")/.." && pwd)}
 CC=${CC:-gcc}
 # Build systems may set CC to this script (CMake does, while it tries the
 # compiler): the compiler under it is then gcc.
-case ${CC##*/} in leptos-cc*) CC=gcc ;; esac
+case ${CC##*/} in leptos-cc*|leptos-clang*) CC=gcc ;; esac
 LD=${LD:-ld}
 
 GCC_INC=$($CC -print-file-name=include)
@@ -71,6 +71,8 @@ stop=-c
 cflags=
 ldflags=
 sources=
+nsrc=0
+visibility=
 objects=
 libs=
 tmp=
@@ -92,8 +94,13 @@ while [ $# -gt 0 ]; do
         -shared) shared=1 ;;
         -lm|-lpthread|-ldl|-lrt) ;;     # all in libc.so: nothing to add
         -lSDL2main) ;;                  # SDL 2 needs no main of its own here
+        # libc.so finds the program's main and posix_stack_size by name, so
+        # in a program they must not be hidden. Kept only for a shared
+        # object made in one step (-shared with its .c files).
+        -fvisibility=*|-fvisibility-inlines-hidden) visibility="$visibility $1" ;;
         -l*|-L*) libs="$libs $1" ;;
-        *.c) sources="$sources $1" ;;
+        *.c) # its object takes its place among the inputs (before the archives after it)
+            nsrc=$((nsrc + 1)); sources="$sources $1"; objects="$objects @src$nsrc@" ;;
         *.o|*.a|*.obj) objects="$objects $1" ;;
         *.so|*.so.*) libs="$libs $1" ;;
         -h|--help) usage ;;
@@ -105,6 +112,7 @@ while [ $# -gt 0 ]; do
     shift
 done
 [ -n "$sources$objects" ] || usage
+[ $shared = 1 ] && [ $compile_only = 0 ] && cflags="$cflags$visibility"
 
 if [ $compile_only = 1 ]; then
     if [ -n "$out" ]; then
@@ -154,7 +162,7 @@ for s in $sources; do
     n=$((n + 1))
     o="$tmp/$n-$(basename "${s%.c}").o"
     $CC $CFLAGS $cflags -c "$s" -o "$o"
-    objects="$objects $o"
+    objects=$(echo "$objects" | sed "s|@src$n@|$o|")
 done
 [ -n "$out" ] || out=a.out
 
