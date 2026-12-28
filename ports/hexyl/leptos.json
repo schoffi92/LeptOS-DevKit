@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "title": "hexyl",
+  "description": "Shows the bytes of a file, coloured by kind.",
+  "gives": "pack",
+  "on_leptos": false,
+  "why": "Written in Rust: needs ports/rust, which runs on Linux"
+}

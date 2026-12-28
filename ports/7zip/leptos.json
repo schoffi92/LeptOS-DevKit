@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "title": "7-Zip",
+  "description": "Packs and unpacks 7z, zip, tar, xz and many other archives.",
+  "gives": "pack",
+  "on_leptos": false,
+  "why": "Written in C++: needs a compiler such as ports/clang-native; not tried on LeptOS yet"
+}

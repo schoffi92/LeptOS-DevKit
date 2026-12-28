@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "title": "bat",
+  "description": "Shows files with syntax colours, line numbers and a pager.",
+  "gives": "pack",
+  "on_leptos": false,
+  "why": "Written in Rust: needs ports/rust, which runs on Linux"
+}

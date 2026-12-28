@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "title": "Ninja",
+  "description": "Builds what a build.ninja file says, and only what changed.",
+  "gives": "pack",
+  "on_leptos": false,
+  "why": "Written in C++: needs a compiler such as ports/clang-native; not tried on LeptOS yet"
+}

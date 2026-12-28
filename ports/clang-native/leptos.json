@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "title": "Clang",
+  "description": "The C and C++ compiler and linker, for LeptOS itself.",
+  "gives": "pack",
+  "on_leptos": false,
+  "why": "Building LLVM needs CMake and tools that ports/clang makes on the PC"
+}
