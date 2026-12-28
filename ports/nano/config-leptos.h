@@ -1,0 +1,40 @@
+/* config-leptos.h - nano's config.h on LeptOS, for build-leptos.sh.
+ * Made by ports/mk-leptos.sh: do not edit. */
+#define ENABLE_BROWSER 1
+#define ENABLE_COLOR 1
+#define ENABLE_COMMENT 1
+#define ENABLE_EXTRA 1
+#define ENABLE_FORMATTER 1
+#define ENABLE_HELP 1
+#define ENABLE_HISTORIES 1
+#define ENABLE_JUSTIFY 1
+#define ENABLE_LINENUMBERS 1
+#define ENABLE_LINTER 1
+#define ENABLE_MOUSE 1
+#define ENABLE_MULTIBUFFER 1
+#define ENABLE_NANORC 1
+#define ENABLE_OPERATINGDIR 1
+#define ENABLE_SPELLER 1
+#define ENABLE_TABCOMP 1
+#define ENABLE_UTF8 1
+#define ENABLE_WORDCOMPLETION 1
+#define ENABLE_WRAPPING 1
+#define HAVE_DEFINE_KEY 1
+#define HAVE_FORK 1
+#define HAVE_FSYNC 1
+#define HAVE_GETEUID 1
+#define HAVE_KEY_DEFINED 1
+#define HAVE_LIBINTL_H 1
+#define HAVE_LIMITS_H 1
+#define HAVE_PIPE 1
+#define HAVE_PWD_H 1
+#define HAVE_SET_ESCDELAY 1
+#define HAVE_SYS_PARAM_H 1
+#define HAVE_TERMIOS_H 1
+#define HAVE_USE_DEFAULT_COLORS 1
+#define HAVE_WAIT 1
+#define HAVE_WAITPID 1
+#define NANO_REG_EXTENDED REG_EXTENDED
+#define PACKAGE "nano"
+#define PACKAGE_STRING "GNU nano 9.4"
+#define VERSION "9.4"

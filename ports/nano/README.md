@@ -13,6 +13,9 @@ desktop, which opens it in a Terminal.
 pkg install nano.lapp
 ```
 
+On LeptOS itself, `devkit install nano` builds and installs it
+(`build-leptos.sh`), and `ncurses` before it.
+
 ## What works
 
 Editing, search and replace (with regular expressions), cut and paste,
@@ -46,7 +49,6 @@ ASCII unless `LANG` names a UTF-8 locale (`LANG=C.UTF-8`).
 
 ## Tests
 
-The simulator runs only Lua apps, so nano hasn't run on LeptOS yet.
 `test/run_host_tests.sh` builds ncurses and nano on Linux or WSL with the
 same patches, built-in terminal descriptions and `leptos.c`, then:
 
@@ -61,4 +63,6 @@ same patches, built-in terminal descriptions and `leptos.c`, then:
 - tests `leptos.c` (`test/stand_ins.c`): `basename` and `dirname` against
   POSIX's examples, `getpwent`, `gethostname`, `ttyname_r`.
 
-All of them pass.
+All of them pass. The first group also passed with nano running on LeptOS
+(in QEMU, built there), on a pseudo-terminal of Dropbear's and the same
+screen on the PC. In the Terminal itself nobody has tried it yet.

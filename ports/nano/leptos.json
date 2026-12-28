@@ -3,6 +3,20 @@
   "title": "GNU nano",
   "description": "A text editor for the terminal.",
   "gives": "pack",
-  "on_leptos": false,
-  "why": "Its build runs configure and needs ncurses; not tried on LeptOS yet"
+  "on_leptos": true,
+  "needs": [
+    "ncurses"
+  ],
+  "source": {
+    "url": "https://ftp.gnu.org/gnu/nano/nano-9.4.tar.gz",
+    "sha256": "9051f8481a2b153f16ea5266e54def460271403b9973571bcc117cf3c4d98bc1"
+  },
+  "patches": [
+    "leptos.patch"
+  ],
+  "build": [
+    "sh",
+    "build-leptos.sh"
+  ],
+  "pack": "nano.lapp"
 }
