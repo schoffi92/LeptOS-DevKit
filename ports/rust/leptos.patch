@@ -1,0 +1,852 @@
+diff --git a/compiler/rustc_target/src/spec/mod.rs b/compiler/rustc_target/src/spec/mod.rs
+index ae17e37..8495c2e 100644
+--- a/compiler/rustc_target/src/spec/mod.rs
++++ b/compiler/rustc_target/src/spec/mod.rs
+@@ -1439,6 +1439,8 @@ supported_targets! {
+     ("aarch64-unknown-l4re-uclibc", aarch64_unknown_l4re_uclibc),
+     ("x86_64-unknown-l4re-uclibc", x86_64_unknown_l4re_uclibc),
+ 
++    ("x86_64-unknown-leptos", x86_64_unknown_leptos),
++
+     ("aarch64-unknown-redox", aarch64_unknown_redox),
+     ("i586-unknown-redox", i586_unknown_redox),
+     ("riscv64gc-unknown-redox", riscv64gc_unknown_redox),
+@@ -1867,6 +1869,7 @@ crate::target_spec_enum! {
+         Illumos = "illumos",
+         IOs = "ios",
+         L4Re = "l4re",
++        LeptOs = "leptos",
+         Linux = "linux",
+         LynxOs178 = "lynxos178",
+         MacOs = "macos",
+diff --git a/library/backtrace/src/symbolize/gimli.rs b/library/backtrace/src/symbolize/gimli.rs
+index cbc0b76..b7d5729 100644
+--- a/library/backtrace/src/symbolize/gimli.rs
++++ b/library/backtrace/src/symbolize/gimli.rs
+@@ -38,6 +38,7 @@ cfg_if::cfg_if! {
+         target_os = "fuchsia",
+         target_os = "haiku",
+         target_os = "hurd",
++        target_os = "leptos",
+         target_os = "linux",
+         target_os = "openbsd",
+         target_os = "solaris",
+@@ -241,6 +242,9 @@ cfg_if::cfg_if! {
+     } else if #[cfg(target_env = "libnx")] {
+         mod libs_libnx;
+         use libs_libnx::native_libraries;
++    } else if #[cfg(target_os = "leptos")] {
++        mod libs_leptos;
++        use libs_leptos::native_libraries;
+     } else if #[cfg(target_os = "haiku")] {
+         mod libs_haiku;
+         use libs_haiku::native_libraries;
+diff --git a/library/std/build.rs b/library/std/build.rs
+index 98856b5..5f565c8 100644
+--- a/library/std/build.rs
++++ b/library/std/build.rs
+@@ -38,6 +38,7 @@ fn main() {
+         || target_os == "trusty"
+         || target_os == "l4re"
+         || target_os == "redox"
++        || target_os == "leptos"
+         || target_os == "haiku"
+         || target_os == "vxworks"
+         || target_arch == "wasm32"
+diff --git a/library/std/src/os/mod.rs b/library/std/src/os/mod.rs
+index f95c6ac..d8c5ca3 100644
+--- a/library/std/src/os/mod.rs
++++ b/library/std/src/os/mod.rs
+@@ -115,6 +115,8 @@ pub mod illumos;
+ pub mod ios;
+ #[cfg(target_os = "l4re")]
+ pub mod l4re;
++#[cfg(target_os = "leptos")]
++pub mod leptos;
+ #[cfg(target_os = "macos")]
+ pub mod macos;
+ #[cfg(target_os = "motor")]
+diff --git a/library/std/src/os/unix/mod.rs b/library/std/src/os/unix/mod.rs
+index 436062c..17b5eb7 100644
+--- a/library/std/src/os/unix/mod.rs
++++ b/library/std/src/os/unix/mod.rs
+@@ -66,6 +66,8 @@ mod platform {
+     pub use crate::os::illumos::*;
+     #[cfg(target_os = "l4re")]
+     pub use crate::os::l4re::*;
++    #[cfg(target_os = "leptos")]
++    pub use crate::os::leptos::*;
+     #[cfg(target_os = "linux")]
+     pub use crate::os::linux::*;
+     #[cfg(target_os = "netbsd")]
+diff --git a/library/std/src/os/unix/process.rs b/library/std/src/os/unix/process.rs
+index 1aa6076..9c8627f 100644
+--- a/library/std/src/os/unix/process.rs
++++ b/library/std/src/os/unix/process.rs
+@@ -15,7 +15,13 @@ use crate::sys::{AsInner, AsInnerMut, FromInner, IntoInner};
+ use crate::{io, process, sys};
+ 
+ cfg_select! {
+-    any(target_os = "vxworks", target_os = "espidf", target_os = "horizon", target_os = "vita") => {
++    any(
++        target_os = "vxworks",
++        target_os = "espidf",
++        target_os = "horizon",
++        target_os = "leptos",
++        target_os = "vita",
++    ) => {
+         type UserId = u16;
+         type GroupId = u16;
+     }
+diff --git a/library/std/src/sys/alloc/unix.rs b/library/std/src/sys/alloc/unix.rs
+index 2411ca0..270fc9d 100644
+--- a/library/std/src/sys/alloc/unix.rs
++++ b/library/std/src/sys/alloc/unix.rs
+@@ -77,7 +77,7 @@ pub unsafe fn realloc(ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8
+ cfg_select! {
+     // We use posix_memalign wherever possible, but some targets have very incomplete POSIX coverage
+     // so we need a fallback for those.
+-    any(target_os = "horizon", target_os = "vita") => {
++    any(target_os = "horizon", target_os = "leptos", target_os = "vita") => {
+         #[inline]
+         unsafe fn aligned_malloc(layout: &Layout) -> *mut u8 {
+             unsafe { libc::memalign(layout.align(), layout.size()) as *mut u8 }
+diff --git a/library/std/src/sys/args/unix.rs b/library/std/src/sys/args/unix.rs
+index 197931d..9604029 100644
+--- a/library/std/src/sys/args/unix.rs
++++ b/library/std/src/sys/args/unix.rs
+@@ -76,6 +76,7 @@ pub fn args() -> Args {
+     target_os = "hermit",
+     target_os = "l4re",
+     target_os = "fuchsia",
++    target_os = "leptos",
+     target_os = "redox",
+     target_os = "vxworks",
+     target_os = "horizon",
+diff --git a/library/std/src/sys/env_consts.rs b/library/std/src/sys/env_consts.rs
+index b14160c..ca8f2b1 100644
+--- a/library/std/src/sys/env_consts.rs
++++ b/library/std/src/sys/env_consts.rs
+@@ -257,6 +257,17 @@ pub mod os {
+     pub const EXE_EXTENSION: &str = "";
+ }
+ 
++#[cfg(target_os = "leptos")]
++pub mod os {
++    pub const FAMILY: &str = "unix";
++    pub const OS: &str = "leptos";
++    pub const DLL_PREFIX: &str = "lib";
++    pub const DLL_SUFFIX: &str = ".so";
++    pub const DLL_EXTENSION: &str = "so";
++    pub const EXE_SUFFIX: &str = "";
++    pub const EXE_EXTENSION: &str = "";
++}
++
+ #[cfg(target_os = "redox")]
+ pub mod os {
+     pub const FAMILY: &str = "unix";
+diff --git a/library/std/src/sys/fd/unix.rs b/library/std/src/sys/fd/unix.rs
+index 6ebbc6a..ebd2897 100644
+--- a/library/std/src/sys/fd/unix.rs
++++ b/library/std/src/sys/fd/unix.rs
+@@ -87,6 +87,7 @@ const READ_LIMIT: usize = cfg_select! {
+ #[cfg(any(
+     target_os = "dragonfly",
+     target_os = "freebsd",
++    target_os = "leptos",
+     target_os = "netbsd",
+     target_os = "openbsd",
+     target_vendor = "apple",
+@@ -113,6 +114,7 @@ const fn max_iov() -> usize {
+     target_os = "emscripten",
+     target_os = "espidf",
+     target_os = "freebsd",
++    target_os = "leptos",
+     target_os = "linux",
+     target_os = "netbsd",
+     target_os = "nuttx",
+@@ -576,6 +578,7 @@ impl FileDesc {
+         target_os = "linux",
+         target_os = "cygwin",
+         target_os = "haiku",
++        target_os = "leptos",
+         target_os = "redox",
+         target_os = "vxworks",
+         target_os = "nto",
+@@ -601,6 +604,7 @@ impl FileDesc {
+         target_os = "linux",
+         target_os = "cygwin",
+         target_os = "haiku",
++        target_os = "leptos",
+         target_os = "redox",
+         target_os = "vxworks",
+         target_os = "nto",
+diff --git a/library/std/src/sys/fs/unix.rs b/library/std/src/sys/fs/unix.rs
+index 4bd2208..78e2522 100644
+--- a/library/std/src/sys/fs/unix.rs
++++ b/library/std/src/sys/fs/unix.rs
+@@ -266,6 +266,7 @@ struct DirStream(*mut libc::DIR);
+ // dir::Dir requires openat support
+ cfg_select! {
+     any(
++        target_os = "leptos",
+         target_os = "redox",
+         target_os = "espidf",
+         target_os = "horizon",
+@@ -407,6 +408,7 @@ pub struct DirEntry {
+ struct dirent64_min {
+     d_ino: u64,
+     #[cfg(not(any(
++        target_os = "leptos",
+         target_os = "solaris",
+         target_os = "illumos",
+         target_os = "haiku",
+@@ -795,6 +797,7 @@ impl ReadDir {
+         cfg_select! {
+             // Some targets don't have `dirfd`. Open `Dir` based on path.
+             any(
++                target_os = "leptos",
+                 target_os = "redox",
+                 target_os = "espidf",
+                 target_os = "horizon",
+@@ -964,6 +967,7 @@ impl Iterator for ReadDir {
+                     )))]
+                     d_ino: (*entry_ptr).d_ino as u64,
+                     #[cfg(not(any(
++                        target_os = "leptos",
+                         target_os = "solaris",
+                         target_os = "illumos",
+                         target_os = "haiku",
+@@ -1010,6 +1014,7 @@ impl Drop for DirStream {
+     fn drop(&mut self) {
+         // dirfd isn't supported everywhere
+         #[cfg(not(any(
++            target_os = "leptos",
+             target_os = "redox",
+             target_os = "nto",
+             target_os = "qnx",
+@@ -1050,6 +1055,7 @@ impl DirEntry {
+         cfg_select! {
+             // Use directory handle where possible
+             not(any(
++                target_os = "leptos",
+                 target_os = "redox",
+                 target_os = "nto",
+                 target_os = "qnx",
+@@ -1076,8 +1082,9 @@ impl DirEntry {
+     }
+ 
+     pub fn file_type(&self) -> io::Result<FileType> {
+-        // Use `entry.d_type` if available.
++        // Use `entry.d_type` if available. (LeptOS's says DT_REG of all that is no directory.)
+         #[cfg(not(any(
++            target_os = "leptos",
+             target_os = "solaris",
+             target_os = "illumos",
+             target_os = "haiku",
+@@ -1557,8 +1564,19 @@ impl File {
+     }
+ 
+     pub fn set_permissions(&self, perm: FilePermissions) -> io::Result<()> {
+-        cvt_r(|| unsafe { libc::fchmod(self.as_raw_fd(), perm.mode) })?;
+-        Ok(())
++        #[cfg(target_os = "leptos")]
++        {
++            let _ = perm;
++            return Err(io::const_error!(
++                io::ErrorKind::Unsupported,
++                "LeptOS has no fchmod: set the permissions by the file's path",
++            ));
++        }
++        #[cfg(not(target_os = "leptos"))]
++        {
++            cvt_r(|| unsafe { libc::fchmod(self.as_raw_fd(), perm.mode) })?;
++            Ok(())
++        }
+     }
+ 
+     pub fn set_times(&self, times: FileTimes) -> io::Result<()> {
+@@ -1957,6 +1975,15 @@ pub fn set_perm_nofollow(_p: &CStr, _perm: FilePermissions) -> io::Result<()> {
+ }
+ 
+ #[cfg(not(target_os = "vxworks"))]
++#[cfg(target_os = "leptos")] // neither fchmodat nor fchmod, and chmod follows links
++pub fn set_perm_nofollow(p: &CStr, perm: FilePermissions) -> io::Result<()> {
++    if lstat(p)?.file_type().is_symlink() {
++        return Err(crate::io::ErrorKind::Unsupported.into());
++    }
++    set_perm(p, perm)
++}
++
++#[cfg(not(target_os = "leptos"))]
+ pub fn set_perm_nofollow(p: &CStr, perm: FilePermissions) -> io::Result<()> {
+     /// Helper function for fallback open with `O_NOFOLLOW` + `fchmod` behavior. This will
+     /// successfully change the permissions of non-symlinks and fail when there's a symlink.
+@@ -2078,6 +2105,7 @@ pub fn link(original: &CStr, link: &CStr) -> io::Result<()> {
+             // symlinks, so rely on the `symlink_hard_link` test in
+             // library/std/src/fs/tests.rs to check the behavior.
+             target_os = "vxworks",
++            target_os = "leptos",
+             target_os = "redox",
+             target_os = "espidf",
+             // Other misc platforms
+@@ -2301,7 +2329,10 @@ fn open_to_and_set_permissions(
+         // Set the correct file permissions, in case the file already existed.
+         // Don't set the permissions on already existing non-files like
+         // pipes/FIFOs or device nodes.
++        #[cfg(not(target_os = "leptos"))]
+         writer.set_permissions(perm)?;
++        #[cfg(target_os = "leptos")] // no fchmod
++        crate::fs::set_permissions(to, perm)?;
+     }
+     Ok((writer, writer_metadata))
+ }
+@@ -2426,15 +2457,35 @@ pub fn copy(from: &Path, to: &Path) -> io::Result<u64> {
+     Ok(bytes_copied as u64)
+ }
+ 
++/// LeptOS's IDs have 16 bits: one that does not fit must not become another
++/// (65536 would be root). `u32::MAX`, for "as it is", stays that.
++#[cfg(target_os = "leptos")]
++fn check_ids(uid: u32, gid: u32) -> io::Result<()> {
++    if [uid, gid].iter().any(|&id| id != u32::MAX && id >= u16::MAX as u32) {
++        return Err(io::const_error!(io::ErrorKind::InvalidInput, "user or group ID too large"));
++    }
++    Ok(())
++}
++
+ #[cfg(not(target_os = "wasi"))]
+ pub fn chown(path: &Path, uid: u32, gid: u32) -> io::Result<()> {
++    #[cfg(target_os = "leptos")]
++    check_ids(uid, gid)?;
+     run_path_with_cstr(path, &|path| {
+         cvt(unsafe { libc::chown(path.as_ptr(), uid as libc::uid_t, gid as libc::gid_t) })
+             .map(|_| ())
+     })
+ }
+ 
+-#[cfg(not(target_os = "wasi"))]
++#[cfg(target_os = "leptos")]
++pub fn fchown(_fd: c_int, _uid: u32, _gid: u32) -> io::Result<()> {
++    Err(io::const_error!(
++        io::ErrorKind::Unsupported,
++        "LeptOS has no fchown: use the file's path (chown)",
++    ))
++}
++
++#[cfg(not(any(target_os = "leptos", target_os = "wasi")))]
+ pub fn fchown(fd: c_int, uid: u32, gid: u32) -> io::Result<()> {
+     cvt(unsafe { libc::fchown(fd, uid as libc::uid_t, gid as libc::gid_t) })?;
+     Ok(())
+@@ -2442,6 +2493,8 @@ pub fn fchown(fd: c_int, uid: u32, gid: u32) -> io::Result<()> {
+ 
+ #[cfg(not(any(target_os = "vxworks", target_os = "wasi")))]
+ pub fn lchown(path: &Path, uid: u32, gid: u32) -> io::Result<()> {
++    #[cfg(target_os = "leptos")]
++    check_ids(uid, gid)?;
+     run_path_with_cstr(path, &|path| {
+         cvt(unsafe { libc::lchown(path.as_ptr(), uid as libc::uid_t, gid as libc::gid_t) })
+             .map(|_| ())
+@@ -2454,7 +2507,17 @@ pub fn lchown(path: &Path, uid: u32, gid: u32) -> io::Result<()> {
+     Err(io::const_error!(io::ErrorKind::Unsupported, "lchown not supported by vxworks"))
+ }
+ 
+-#[cfg(not(any(target_os = "fuchsia", target_os = "vxworks", target_os = "wasi")))]
++#[cfg(target_os = "leptos")]
++pub fn chroot(_dir: &Path) -> io::Result<()> {
++    Err(io::const_error!(io::ErrorKind::Unsupported, "chroot not supported by LeptOS"))
++}
++
++#[cfg(not(any(
++    target_os = "fuchsia",
++    target_os = "leptos",
++    target_os = "vxworks",
++    target_os = "wasi"
++)))]
+ pub fn chroot(dir: &Path) -> io::Result<()> {
+     run_path_with_cstr(dir, &|dir| cvt(unsafe { libc::chroot(dir.as_ptr()) }).map(|_| ()))
+ }
+@@ -2484,6 +2547,7 @@ pub use remove_dir_impl::remove_dir_all;
+     target_os = "qnx",
+     target_os = "vxworks",
+     target_os = "l4re",
++    target_os = "leptos",
+     miri
+ ))]
+ mod remove_dir_impl {
+@@ -2500,6 +2564,7 @@ mod remove_dir_impl {
+     target_os = "qnx",
+     target_os = "vxworks",
+     target_os = "l4re",
++    target_os = "leptos",
+     miri
+ )))]
+ mod remove_dir_impl {
+diff --git a/library/std/src/sys/io/error/unix.rs b/library/std/src/sys/io/error/unix.rs
+index 5f60abf..5f440a3 100644
+--- a/library/std/src/sys/io/error/unix.rs
++++ b/library/std/src/sys/io/error/unix.rs
+@@ -27,6 +27,7 @@ unsafe extern "C" {
+             target_os = "openbsd",
+             target_os = "cygwin",
+             target_os = "android",
++            target_os = "leptos",
+             target_os = "redox",
+             target_os = "nuttx",
+             target_env = "newlib"
+@@ -205,6 +206,7 @@ pub fn format_error(errno: i32, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                     target_os = "linux",
+                     target_os = "hurd",
+                     target_env = "newlib",
++                    target_os = "leptos",
+                     target_os = "cygwin",
+                     target_env = "uclibc",
+                 ),
+diff --git a/library/std/src/sys/net/connection/socket/unix.rs b/library/std/src/sys/net/connection/socket/unix.rs
+index 0f80646..eb65d14 100644
+--- a/library/std/src/sys/net/connection/socket/unix.rs
++++ b/library/std/src/sys/net/connection/socket/unix.rs
+@@ -71,6 +71,7 @@ impl Socket {
+                 target_os = "freebsd",
+                 target_os = "illumos",
+                 target_os = "hurd",
++                target_os = "leptos",
+                 target_os = "linux",
+                 target_os = "netbsd",
+                 target_os = "openbsd",
+@@ -245,6 +246,7 @@ impl Socket {
+                 target_os = "dragonfly",
+                 target_os = "freebsd",
+                 target_os = "illumos",
++                target_os = "leptos",
+                 target_os = "linux",
+                 target_os = "hurd",
+                 target_os = "netbsd",
+diff --git a/library/std/src/sys/net/hostname/unix.rs b/library/std/src/sys/net/hostname/unix.rs
+index d444182..a6f1d7c 100644
+--- a/library/std/src/sys/net/hostname/unix.rs
++++ b/library/std/src/sys/net/hostname/unix.rs
+@@ -3,6 +3,19 @@ use crate::io;
+ use crate::os::unix::ffi::OsStringExt;
+ use crate::sys::io::errno;
+ 
++// No gethostname: uname has the machine's name.
++#[cfg(target_os = "leptos")]
++pub fn hostname() -> io::Result<OsString> {
++    let mut u: libc::utsname = unsafe { crate::mem::zeroed() };
++    if unsafe { libc::uname(&mut u) } != 0 {
++        return Err(io::Error::from_raw_os_error(errno()));
++    }
++    // SAFETY: uname ends the names with a 0.
++    let name = unsafe { crate::ffi::CStr::from_ptr(u.nodename.as_ptr()) };
++    Ok(OsString::from_vec(name.to_bytes().to_vec()))
++}
++
++#[cfg(not(target_os = "leptos"))]
+ pub fn hostname() -> io::Result<OsString> {
+     // Query the system for the maximum host name length.
+     let host_name_max = match unsafe { libc::sysconf(libc::_SC_HOST_NAME_MAX) } {
+diff --git a/library/std/src/sys/pal/unix/mod.rs b/library/std/src/sys/pal/unix/mod.rs
+index 292c02f..5036af6 100644
+--- a/library/std/src/sys/pal/unix/mod.rs
++++ b/library/std/src/sys/pal/unix/mod.rs
+@@ -11,6 +11,15 @@ pub mod thread_parking;
+ pub mod time;
+ pub mod weak;
+ 
++/// How large a stack the program starts on, which LeptOS's libc.so looks for by
++/// name (16 KiB without). Weak: a program that wants another size defines its own
++/// `#[unsafe(no_mangle)] pub static posix_stack_size: usize`.
++#[cfg(all(target_os = "leptos", not(test)))]
++#[unsafe(no_mangle)]
++#[linkage = "weak"]
++#[allow(non_upper_case_globals)]
++pub static posix_stack_size: usize = 1024 * 1024;
++
+ #[cfg(target_os = "espidf")]
+ pub fn init(_argc: isize, _argv: *const *const u8, _sigpipe: u8) {}
+ 
+@@ -20,6 +29,10 @@ pub fn init(_argc: isize, _argv: *const *const u8, _sigpipe: u8) {}
+ // NOTE: this is not guaranteed to run, for example when Rust code is called externally.
+ // See `fn init()` in `library/std/src/rt.rs` for docs on `sigpipe`.
+ pub unsafe fn init(argc: isize, argv: *const *const u8, sigpipe: u8) {
++    // So that the program has it: libc.so asks for it by a weak reference.
++    #[cfg(all(target_os = "leptos", not(test)))]
++    crate::hint::black_box(&raw const posix_stack_size);
++
+     // The standard streams might be closed on application startup. To prevent
+     // std::io::{stdin, stdout,stderr} objects from using other unrelated file
+     // resources opened later, we reopen standards streams when they are closed.
+diff --git a/library/std/src/sys/paths/unix.rs b/library/std/src/sys/paths/unix.rs
+index 756c5ec..6894b97 100644
+--- a/library/std/src/sys/paths/unix.rs
++++ b/library/std/src/sys/paths/unix.rs
+@@ -354,6 +354,40 @@ pub fn current_exe() -> io::Result<PathBuf> {
+     }
+ }
+ 
++// LeptOS does not tell a program where it is: from argv[0], by the way
++// posix_spawnp and execvp find a program (docs/posix.md): PATH, then /bin,
++// then the pack's command of that name.
++#[cfg(target_os = "leptos")]
++pub fn current_exe() -> io::Result<PathBuf> {
++    #[cfg(test)]
++    use realstd::env;
++
++    #[cfg(not(test))]
++    use crate::env;
++    use crate::os::unix::fs::PermissionsExt;
++
++    // (By bytes: in std's own tests `env` is another std, with its own types.)
++    let arg = env::args_os().next().map(|a| OsString::from_vec(a.into_encoded_bytes()));
++    let arg = arg.filter(|a| !a.is_empty()).ok_or(io::const_error!(
++        io::ErrorKind::NotFound,
++        "no current exe available: argv[0] is empty",
++    ))?;
++    if arg.as_bytes().contains(&b'/') {
++        return crate::fs::canonicalize(&arg);
++    }
++    let is_program = |p: &PathBuf| {
++        crate::fs::metadata(p).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
++    };
++    let path = OsString::from_vec(env::var_os("PATH").unwrap_or_default().into_encoded_bytes());
++    let pack = PathBuf::from("/apps").join(&arg).join("bin");
++    crate::env::split_paths(&path)
++        .chain([PathBuf::from("/bin"), pack])
++        .map(|dir| dir.join(&arg))
++        .find(is_program)
++        .ok_or(io::const_error!(io::ErrorKind::NotFound, "current exe not found in PATH"))
++        .and_then(crate::fs::canonicalize)
++}
++
+ #[cfg(target_os = "redox")]
+ pub fn current_exe() -> io::Result<PathBuf> {
+     crate::fs::read_to_string("/scheme/sys/exe").map(PathBuf::from)
+diff --git a/library/std/src/sys/process/unix/unix.rs b/library/std/src/sys/process/unix/unix.rs
+index d1262ba..3140fe8 100644
+--- a/library/std/src/sys/process/unix/unix.rs
++++ b/library/std/src/sys/process/unix/unix.rs
+@@ -300,8 +300,14 @@ impl Command {
+         #[cfg(not(target_os = "l4re"))]
+         {
+             if let Some(_g) = self.get_groups() {
++                // LeptOS has no supplementary groups: asking for some is an error,
++                // asking for none is what there is.
++                #[cfg(target_os = "leptos")]
++                if !_g.is_empty() {
++                    return Err(Error::from_raw_os_error(libc::ENOSYS));
++                }
+                 //FIXME: Redox kernel does not support setgroups yet
+-                #[cfg(not(target_os = "redox"))]
++                #[cfg(not(any(target_os = "redox", target_os = "leptos")))]
+                 cvt(libc::setgroups(_g.len().try_into().unwrap(), _g.as_ptr()))?;
+             }
+             if let Some(u) = self.get_gid() {
+@@ -315,7 +321,7 @@ impl Command {
+                 // uid has dropped, we may still have groups that enable us to
+                 // do super-user things.
+                 //FIXME: Redox kernel does not support setgroups yet
+-                #[cfg(not(target_os = "redox"))]
++                #[cfg(not(any(target_os = "redox", target_os = "leptos")))]
+                 if self.get_groups().is_none() {
+                     let res = cvt(libc::setgroups(0, crate::ptr::null()));
+                     if let Err(e) = res {
+@@ -331,7 +337,12 @@ impl Command {
+             }
+         }
+         if let Some(chroot) = self.get_chroot() {
+-            #[cfg(not(target_os = "fuchsia"))]
++            #[cfg(target_os = "leptos")]
++            {
++                let _ = chroot;
++                return Err(Error::from_raw_os_error(libc::ENOSYS));
++            }
++            #[cfg(not(any(target_os = "fuchsia", target_os = "leptos")))]
+             cvt(libc::chroot(chroot.as_ptr()))?;
+             #[cfg(target_os = "fuchsia")]
+             return Err(io::const_error!(
+@@ -426,6 +437,7 @@ impl Command {
+     #[cfg(not(any(
+         target_os = "freebsd",
+         target_os = "illumos",
++        target_os = "leptos",
+         all(target_os = "linux", target_env = "gnu"),
+         all(target_os = "linux", target_env = "musl"),
+         target_os = "nto",
+@@ -446,6 +458,7 @@ impl Command {
+     #[cfg(any(
+         target_os = "freebsd",
+         target_os = "illumos",
++        target_os = "leptos",
+         all(target_os = "linux", target_env = "gnu"),
+         all(target_os = "linux", target_env = "musl"),
+         target_os = "nto",
+@@ -612,7 +625,11 @@ impl Command {
+         /// Some platforms can set a new working directory for a spawned process in the
+         /// `posix_spawn` path. This function looks up the function pointer for adding
+         /// such an action to a `posix_spawn_file_actions_t` struct.
+-        #[cfg(not(any(all(target_os = "linux", target_env = "musl"), target_os = "cygwin")))]
++        #[cfg(not(any(
++            all(target_os = "linux", target_env = "musl"),
++            target_os = "cygwin",
++            target_os = "leptos"
++        )))]
+         fn get_posix_spawn_addchdir() -> Option<PosixSpawnAddChdirFn> {
+             use crate::sys::weak::weak;
+ 
+@@ -654,6 +671,13 @@ impl Command {
+             Some(libc::posix_spawn_file_actions_addchdir_np)
+         }
+ 
++        /// LeptOS has none, and ld.so refuses a program that imports a name libc.so does
++        /// not have, a weak one too: the directory is changed after a fork.
++        #[cfg(target_os = "leptos")]
++        fn get_posix_spawn_addchdir() -> Option<PosixSpawnAddChdirFn> {
++            None
++        }
++
+         let addchdir = match self.get_cwd() {
+             Some(cwd) => {
+                 if cfg!(target_vendor = "apple") {
+diff --git a/library/std/src/sys/random/mod.rs b/library/std/src/sys/random/mod.rs
+index 23f6ce8..f8898f0 100644
+--- a/library/std/src/sys/random/mod.rs
++++ b/library/std/src/sys/random/mod.rs
+@@ -44,7 +44,12 @@ cfg_select! {
+         mod hermit;
+         pub use hermit::fill_bytes;
+     }
+-    any(target_os = "horizon", target_os = "cygwin", target_os = "redox") => {
++    any(
++        target_os = "horizon",
++        target_os = "cygwin",
++        target_os = "leptos",
++        target_os = "redox",
++    ) => {
+         // FIXME(horizon): add arc4random_buf to shim-3ds
+         mod getrandom;
+         pub use getrandom::fill_bytes;
+diff --git a/library/std/src/sys/thread/unix.rs b/library/std/src/sys/thread/unix.rs
+index b7908de..cb27bc9 100644
+--- a/library/std/src/sys/thread/unix.rs
++++ b/library/std/src/sys/thread/unix.rs
+@@ -26,12 +26,14 @@ use crate::time::Duration;
+ use crate::{cmp, io, ptr, sys};
+ #[cfg(not(any(
+     target_os = "l4re",
++    target_os = "leptos",
+     target_os = "vxworks",
+     target_os = "espidf",
+     target_os = "nuttx"
+ )))]
+ pub const DEFAULT_MIN_STACK_SIZE: usize = 2 * 1024 * 1024;
+-#[cfg(target_os = "l4re")]
++// On LeptOS a stack is real memory from the start, not pages mapped when used.
++#[cfg(any(target_os = "l4re", target_os = "leptos"))]
+ pub const DEFAULT_MIN_STACK_SIZE: usize = 1024 * 1024;
+ #[cfg(target_os = "vxworks")]
+ pub const DEFAULT_MIN_STACK_SIZE: usize = 256 * 1024;
+@@ -164,6 +166,7 @@ pub fn available_parallelism() -> io::Result<NonZero<usize>> {
+             target_os = "aix",
+             target_vendor = "apple",
+             target_os = "cygwin",
++            target_os = "leptos",
+             target_os = "redox",
+             target_os = "wasi",
+         ) => {
+@@ -412,6 +415,7 @@ pub fn current_os_id() -> Option<u64> {
+     target_os = "solaris",
+     target_os = "illumos",
+     target_os = "vxworks",
++    target_os = "leptos",
+     target_os = "cygwin",
+     target_vendor = "apple",
+     target_os = "netbsd",
+@@ -445,12 +449,13 @@ pub fn set_name(name: &CStr) {
+     target_os = "freebsd",
+     target_os = "dragonfly",
+     target_os = "nuttx",
++    target_os = "leptos",
+     target_os = "cygwin"
+ ))]
+ pub fn set_name(name: &CStr) {
+     unsafe {
+         cfg_select! {
+-            any(target_os = "linux", target_os = "cygwin") => {
++            any(target_os = "linux", target_os = "cygwin", target_os = "leptos") => {
+                 // Linux and Cygwin limits the allowed length of the name.
+                 const TASK_COMM_LEN: usize = 16;
+                 let name = truncate_cstr::<{ TASK_COMM_LEN }>(name);
+diff --git a/library/unwind/src/lib.rs b/library/unwind/src/lib.rs
+index fb0acda..097c815 100644
+--- a/library/unwind/src/lib.rs
++++ b/library/unwind/src/lib.rs
+@@ -185,6 +185,13 @@ unsafe extern "C" {}
+ #[link(name = "unwind", cfg(not(target_feature = "crt-static")))]
+ unsafe extern "C" {}
+ 
++// LLVM's libunwind, built for LeptOS by ports/rust/build.sh (position-
++// independent, for cdylibs) and kept in this rlib. It finds the unwind tables
++// in the program itself: LeptOS has no dl_iterate_phdr.
++#[cfg(target_os = "leptos")]
++#[link(name = "unwind", kind = "static")]
++unsafe extern "C" {}
++
+ #[cfg(target_os = "redox")]
+ #[link(name = "gcc_eh", kind = "static", modifiers = "-bundle", cfg(target_feature = "crt-static"))]
+ #[link(name = "gcc_s", cfg(not(target_feature = "crt-static")))]
+diff --git a/library/vendor/libc-0.2.191/src/new/mod.rs b/library/vendor/libc-0.2.191/src/new/mod.rs
+index 5f3accb..594dccd 100644
+--- a/library/vendor/libc-0.2.191/src/new/mod.rs
++++ b/library/vendor/libc-0.2.191/src/new/mod.rs
+@@ -107,6 +107,9 @@ cfg_if! {
+         pub(crate) use openbsd::*;
+     } else if #[cfg(target_os = "qurt")] {
+         pub mod qurt;
++    } else if #[cfg(target_os = "leptos")] {
++        mod leptos;
++        pub(crate) use leptos::*;
+     } else if #[cfg(target_os = "redox")] {
+         mod redox;
+         // pub(crate) use redox::*;
+diff --git a/library/vendor/libc-0.2.191/src/unix/mod.rs b/library/vendor/libc-0.2.191/src/unix/mod.rs
+index 62d48c9..d10eb6e 100644
+--- a/library/vendor/libc-0.2.191/src/unix/mod.rs
++++ b/library/vendor/libc-0.2.191/src/unix/mod.rs
+@@ -25,6 +25,7 @@ cfg_if! {
+     if #[cfg(any(
+         target_os = "espidf",
+         target_os = "horizon",
++        target_os = "leptos",
+         target_os = "vita"
+     ))] {
+         pub type uid_t = c_ushort;
+@@ -100,7 +101,15 @@ s2! {
+         pub rlim_max: rlim_t,
+     }
+ 
++    #[exhaustive]
++    #[cfg(target_os = "leptos")]
++    pub struct rusage {
++        pub ru_utime: timeval,
++        pub ru_stime: timeval,
++    }
++
+     #[exhaustive] // FIXME(exhaustive): review for 1.0
++    #[cfg(not(target_os = "leptos"))]
+     pub struct rusage {
+         pub ru_utime: timeval,
+         pub ru_stime: timeval,
+@@ -431,6 +440,7 @@ cfg_if! {
+         target_os = "android",
+         target_os = "openbsd",
+         target_os = "cygwin",
++        target_os = "leptos",
+         target_os = "netbsd",
+     ))] {
+         pub const FNM_PATHNAME: c_int = 1 << 1;
+@@ -446,6 +456,7 @@ cfg_if! {
+         target_os = "dragonfly",
+         target_os = "android",
+         target_os = "openbsd",
++        target_os = "leptos",
+         target_os = "netbsd",
+         target_os = "cygwin",
+     ))] {
+@@ -622,6 +633,10 @@ cfg_if! {
+         #[link(name = "c")]
+         #[link(name = "m")]
+         extern "C" {}
++    } else if #[cfg(target_os = "leptos")] {
++        // Threads, dlopen, sockets and the maths are all in libc.so.
++        #[link(name = "c")]
++        extern "C" {}
+     } else if #[cfg(target_os = "haiku")] {
+         #[link(name = "root")]
+         #[link(name = "network")]
+@@ -2260,7 +2275,7 @@ cfg_if! {
+ }
+ 
+ cfg_if! {
+-    if #[cfg(not(target_os = "aix"))] {
++    if #[cfg(not(any(target_os = "aix", target_os = "leptos")))] {
+         extern "C" {
+             pub fn dladdr(addr: *const c_void, info: *mut Dl_info) -> c_int;
+         }
+@@ -2541,6 +2556,9 @@ cfg_if! {
+     } else if #[cfg(target_os = "haiku")] {
+         mod haiku;
+         pub use self::haiku::*;
++    } else if #[cfg(target_os = "leptos")] {
++        mod leptos;
++        pub use self::leptos::*;
+     } else if #[cfg(target_os = "redox")] {
+         mod redox;
+         pub use self::redox::*;
+diff --git a/src/llvm-project/libunwind/src/AddressSpace.hpp b/src/llvm-project/libunwind/src/AddressSpace.hpp
+index 0e611f0..8175c70 100644
+--- a/src/llvm-project/libunwind/src/AddressSpace.hpp
++++ b/src/llvm-project/libunwind/src/AddressSpace.hpp
+@@ -24,7 +24,8 @@
+ #include "Registers.hpp"
+ 
+ #ifndef _LIBUNWIND_USE_DLADDR
+-  #if !(defined(_LIBUNWIND_IS_BAREMETAL) || defined(_WIN32) || defined(_AIX))
++  #if !(defined(_LIBUNWIND_IS_BAREMETAL) || defined(_WIN32) || defined(_AIX) || \
++        defined(__LeptOS__))
+     #define _LIBUNWIND_USE_DLADDR 1
+   #else
+     #define _LIBUNWIND_USE_DLADDR 0
+@@ -127,7 +128,34 @@ extern char __exidx_end;
+ #elif defined(_LIBUNWIND_USE_DL_ITERATE_PHDR) ||                               \
+       defined(_LIBUNWIND_USE_DL_UNWIND_FIND_EXIDX)
+ 
++#if defined(__LeptOS__)
++// LeptOS's libc has no dl_iterate_phdr. This library is static, in the program
++// or in a shared object with the code it unwinds: that module's own program
++// headers (the ELF header at __ehdr_start, from the linker) are enough.
++#include <elf.h>
++#define ElfW(type) Elf64_##type
++struct dl_phdr_info {
++  ElfW(Addr) dlpi_addr;
++  const char *dlpi_name;
++  const ElfW(Phdr) *dlpi_phdr;
++  ElfW(Half) dlpi_phnum;
++};
++extern "C" const ElfW(Ehdr) __ehdr_start __attribute__((visibility("hidden")));
++static int dl_iterate_phdr(int (*callback)(struct dl_phdr_info *, size_t, void *),
++                           void *data) {
++  struct dl_phdr_info info;
++  // A program is linked for its address; a shared object starts at 0.
++  info.dlpi_addr = __ehdr_start.e_type == ET_EXEC
++                       ? 0 : reinterpret_cast<ElfW(Addr)>(&__ehdr_start);
++  info.dlpi_name = "";
++  info.dlpi_phdr = reinterpret_cast<const ElfW(Phdr) *>(
++      reinterpret_cast<const char *>(&__ehdr_start) + __ehdr_start.e_phoff);
++  info.dlpi_phnum = __ehdr_start.e_phnum;
++  return callback(&info, sizeof(info), data);
++}
++#else
+ #include <link.h>
++#endif
+ 
+ #endif
+ 
+diff --git a/src/llvm-project/libunwind/src/UnwindCursor.hpp b/src/llvm-project/libunwind/src/UnwindCursor.hpp
+index 537dbd8..55b8f45 100644
+--- a/src/llvm-project/libunwind/src/UnwindCursor.hpp
++++ b/src/llvm-project/libunwind/src/UnwindCursor.hpp
+@@ -1831,7 +1831,13 @@ bool UnwindCursor<A, R>::getInfoFromDwarfSection(
+       foundInCache = foundFDE;
+     }
+   }
++#if defined(__LeptOS__)
++  // The linker's index has every function there is, and the scan would not
++  // stop: the 0 that ends .eh_frame is crtend.o's, which LeptOS has not.
++  if (!foundFDE && sects.dwarf_index_section == 0) {
++#else
+   if (!foundFDE) {
++#endif
+     // Still not found, do full scan of __eh_frame section.
+     foundFDE = CFI_Parser<A>::template findFDE<R>(
+         _addressSpace, pc, sects.dwarf_section, sects.dwarf_section_length, 0,

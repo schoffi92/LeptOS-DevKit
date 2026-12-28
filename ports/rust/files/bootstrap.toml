@@ -1,0 +1,24 @@
+# ports/rust: the compiler with the x86_64-unknown-leptos target, and std for
+# this machine (build scripts, proc macros) and for LeptOS. build.sh puts the
+# paths in.
+change-id = "ignore"
+[llvm]
+download-ci-llvm = true
+[build]
+build = "x86_64-unknown-linux-gnu"
+host = ["x86_64-unknown-linux-gnu"]
+target = ["x86_64-unknown-linux-gnu", "x86_64-unknown-leptos"]
+docs = false
+extended = false
+vendor = true
+[rust]
+channel = "stable"
+lld = false
+debuginfo-level = 0
+[target.x86_64-unknown-leptos]
+cc = "@DEVKIT@/bin/leptos-cc"
+ar = "ar"
+ranlib = "ranlib"
+linker = "ld"
+rpath = false
+rustflags = ["-Lnative=@UNWIND@"]

@@ -1,0 +1,22 @@
+#!/bin/sh
+# leptos-cargo - the cargo of ports/rust (./build.sh first), for LeptOS:
+#
+#   ./leptos-cargo build --release      target/x86_64-unknown-leptos/release/
+#
+# The programs are ELF executables for LeptOS: interpreter /lib/ld.so, linked
+# with libc.so.2. The libc crate is the port's copy, which knows LeptOS; C code
+# of build scripts (the cc crate) is compiled by the devkit's leptos-cc, and
+# the devkit's libraries (-lz, #[link(name = "gfx")]) are found.
+HERE=$(cd "$(dirname "$0")" && pwd)
+DK=$(cd "$HERE/../.." && pwd)
+T=$HERE/dist
+[ -x "$T/bin/rustc" ] || { echo "leptos-cargo: run $HERE/build.sh first" >&2; exit 1; }
+export PATH="$T/bin:$PATH" RUSTC="$T/bin/rustc"
+export CARGO_BUILD_TARGET="${CARGO_BUILD_TARGET:-x86_64-unknown-leptos}"
+export CC_x86_64_unknown_leptos="${CC_x86_64_unknown_leptos:-$DK/bin/leptos-cc}"
+export CXX_x86_64_unknown_leptos="${CXX_x86_64_unknown_leptos:-$DK/bin/leptos-c++}"
+export AR_x86_64_unknown_leptos="${AR_x86_64_unknown_leptos:-ar}"
+# (ld warns at every link that memset in libc.so has no type: that is harmless,
+# and the lint is off. -Wlinker-messages in RUSTFLAGS shows what ld says.)
+export CARGO_TARGET_X86_64_UNKNOWN_LEPTOS_RUSTFLAGS="-Lnative=$DK/lib -Alinker-messages $CARGO_TARGET_X86_64_UNKNOWN_LEPTOS_RUSTFLAGS"
+exec "$T/bin/cargo" --config "patch.crates-io.libc.path=\"$T/libc\"" "$@"
