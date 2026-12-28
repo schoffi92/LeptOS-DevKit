@@ -8,6 +8,7 @@ folder builds it on Linux or in WSL; some also build on LeptOS itself.
 | `make` | GNU make | yes |
 | `sqlite` | the `sqlite3` shell (and, on the PC, the library) | yes |
 | `quickjs-ng` | QuickJS, a JavaScript interpreter | yes |
+| `luajit` | LuaJIT: Lua 5.1 with a just-in-time compiler | yes, on a LeptOS from 28 December 2026 on |
 | `rsync` | copies files and folders, sends only what changed | yes |
 | `dropbear` | an SSH server and client | yes |
 | `ncurses` | the terminal library, and `tput` | yes |

@@ -26,6 +26,7 @@ port builds, along with the licenses of the libraries inside it.
 | `fd` | MIT or Apache-2.0, as you choose (its `LICENSE` is the MIT one); the libraries in it have others, all in the pack's `LICENSE-THIRD-PARTY` |
 | `go` | BSD-3-Clause |
 | `libuv` | MIT |
+| `luajit` | MIT |
 | `make` | GPL-3.0-or-later |
 | `micro` | MIT; the libraries in it, some of them patched: `LICENSE-THIRD-PARTY` |
 | `nano` | GPL-3.0-or-later |
