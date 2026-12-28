@@ -35,6 +35,13 @@ port builds, along with the licenses of the libraries inside it.
 | `v8` | BSD-3-Clause |
 | `vnc` | GPL-2.0-or-later, the programs written for it (`vncd`, `vncview`, `vncpasswd`) too: they are linked with LibVNCServer |
 
+## Examples
+
+The chess pieces in `examples/chess-teacher/assets/pieces/` are pictures of
+characters of the DejaVu Sans font (dejavu-fonts.github.io), which may be
+used and changed freely; its own changes to Bitstream Vera are in the public
+domain.
+
 ## Headers in `include/`
 
 | Headers | License | Text |

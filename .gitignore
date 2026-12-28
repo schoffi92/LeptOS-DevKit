@@ -6,6 +6,10 @@ examples/meshview/meshview
 examples/alleydemo/alleydemo
 examples/alleydemo/test/host_alleydemo
 examples/alleydemo/test/shots/
+examples/chess-teacher/lib/
+examples/chess-teacher/build/
+examples/chess-teacher/assets/endings.bin
+examples/*/locale/build/
 __pycache__/
 
 # Ports: fetched sources and build folders
