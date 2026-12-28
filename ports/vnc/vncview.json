@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "name": "vncview",
+  "version": "0.9.15",
+  "type": "native-app",
+  "entry": { "exec": "bin/vncview", "args": [] },
+  "title": "VNC viewer",
+  "description": "Another computer's screen in a window, with this one's keyboard, mouse and clipboard. With a user (jack@box) it connects through SSH, with a key: that needs the Dropbear pack. F8 opens its menu.",
+  "company": "LibVNCServer's authors (GPL-2.0; LeptOS port)",
+  "files": [
+    { "path": "bin/vncview", "mode": "0755", "uid": 0, "gid": 0 },
+    { "path": "share/doc/vncview/COPYING", "mode": "0644", "uid": 0, "gid": 0 }
+  ],
+  "permissions": [],
+  "needs": []
+}

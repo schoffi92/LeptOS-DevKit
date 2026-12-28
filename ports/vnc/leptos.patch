@@ -1,0 +1,233 @@
+diff --git a/src/common/vncauth.c b/src/common/vncauth.c
+index c3f318c..69e0211 100644
+--- a/src/common/vncauth.c
++++ b/src/common/vncauth.c
+@@ -161,6 +161,12 @@ rfbDecryptPasswdFromFile(char *fname)
+ void
+ rfbRandomBytes(unsigned char *bytes)
+ {
++#ifdef __LeptOS__
++    /* The clock and the pid can be guessed, and with them the challenge. */
++    extern int sys_random(void *buffer, size_t len);
++    if (sys_random(bytes, CHALLENGESIZE) != 0)
++	abort();
++#else
+     int i;
+     static rfbBool s_srandom_called = FALSE;
+ 
+@@ -172,6 +178,7 @@ rfbRandomBytes(unsigned char *bytes)
+     for (i = 0; i < CHALLENGESIZE; i++) {
+ 	bytes[i] = (unsigned char)(random() & 255);
+     }
++#endif
+ }
+ 
+ #endif
+diff --git a/src/libvncclient/listen.c b/src/libvncclient/listen.c
+index 7815570..776d122 100644
+--- a/src/libvncclient/listen.c
++++ b/src/libvncclient/listen.c
+@@ -88,7 +88,7 @@ listenForIncomingConnections(rfbClient* client)
+     int r;
+     /* reap any zombies */
+     int status, pid;
+-    while ((pid= wait4(-1, &status, WNOHANG, (struct rusage *)0))>0);
++    while ((pid= waitpid(-1, &status, WNOHANG))>0);
+ 
+     /* TODO: callback for discard any events (like X11 events) */
+ 
+diff --git a/src/libvncserver/main.c b/src/libvncserver/main.c
+index 6edf464..f78c202 100644
+--- a/src/libvncserver/main.c
++++ b/src/libvncserver/main.c
+@@ -524,7 +524,19 @@ clientInput(void *data)
+     rfbClientPtr cl = (rfbClientPtr)data;
+ #ifdef LIBVNCSERVER_HAVE_LIBPTHREAD
+     pthread_t output_thread;
++#ifdef __LeptOS__
++    /* Nobody joins this thread, except rfbShutdownServer, which vncd does
++       not call: without this each client would leave its stack behind. */
++    pthread_detach(pthread_self());
++    if (pthread_create(&output_thread, NULL, clientOutput, (void *)cl) != 0) {
++	rfbErr("clientInput: no thread for %s\n", cl->host);
++	rfbCloseClient(cl);
++	rfbClientConnectionGone(cl);
++	return THREAD_ROUTINE_RETURN_VALUE;
++    }
++#else
+     pthread_create(&output_thread, NULL, clientOutput, (void *)cl);
++#endif
+ #elif defined(LIBVNCSERVER_HAVE_WIN32THREADS)
+     uintptr_t output_thread = _beginthread(clientOutput, 0, cl);
+ #endif
+@@ -541,7 +553,7 @@ clientInput(void *data)
+ 
+ 	FD_ZERO(&rfds);
+ 	FD_SET(cl->sock, &rfds);
+-#ifndef WIN32
++#if !defined(WIN32) && !defined(__LeptOS__)
+ 	FD_SET(cl->pipe_notify_client_thread[0], &rfds);
+ #endif
+ 	FD_ZERO(&efds);
+@@ -552,13 +564,19 @@ clientInput(void *data)
+ 	if ((cl->fileTransfer.fd!=-1) && (cl->fileTransfer.sending==1))
+ 	    FD_SET(cl->sock, &wfds);
+ 
+-#ifndef WIN32
++#if !defined(WIN32) && !defined(__LeptOS__)
+ 	int nfds = cl->pipe_notify_client_thread[0] > cl->sock ? cl->pipe_notify_client_thread[0] : cl->sock;
+ #else
+ 	int nfds = cl->sock;
+ #endif
+ 
++#ifdef __LeptOS__
++	/* A select with a pipe in it looks only every 20 ms, and a process has
++	   32 descriptors: no pipe, but a look at cl->state every second. */
++	tv.tv_sec = 1;
++#else
+ 	tv.tv_sec = 60; /* 1 minute */
++#endif
+ 	tv.tv_usec = 0;
+ 
+ 	n = select(nfds + 1, &rfds, &wfds, &efds, &tv);
+@@ -573,7 +591,7 @@ clientInput(void *data)
+ 	    continue;
+         }
+ 
+-#ifndef WIN32
++#if !defined(WIN32) && !defined(__LeptOS__)
+ 	if (FD_ISSET(cl->pipe_notify_client_thread[0], &rfds))
+ 	{
+ 	    /* Reset the pipe */
+@@ -649,7 +667,7 @@ listenerRun(void *data)
+ 	  FD_SET(screen->listenSock, &listen_fds);
+ 	if(rfbListenSocketIsListening(screen->listen6Sock))
+ 	  FD_SET(screen->listen6Sock, &listen_fds);
+-#ifndef WIN32
++#if !defined(WIN32) && !defined(__LeptOS__)
+ 	FD_SET(screen->pipe_notify_listener_thread[0], &listen_fds);
+ 	screen->maxFd = rfbMax(screen->maxFd, screen->pipe_notify_listener_thread[0]);
+ #endif
+@@ -663,7 +681,7 @@ listenerRun(void *data)
+             return THREAD_ROUTINE_RETURN_VALUE;
+         }
+ 
+-#ifndef WIN32
++#if !defined(WIN32) && !defined(__LeptOS__)
+ 	if (FD_ISSET(screen->pipe_notify_listener_thread[0], &listen_fds))
+ 	{
+ 	    /* Reset the pipe */
+@@ -727,14 +745,22 @@ rfbStartOnHoldClient(rfbClientPtr cl)
+     cl->onHold = FALSE;
+ #ifdef LIBVNCSERVER_HAVE_LIBPTHREAD
+     if(cl->screen->backgroundLoop) {
+-#ifndef WIN32
++#if !defined(WIN32) && !defined(__LeptOS__)
+         if (pipe(cl->pipe_notify_client_thread) == -1) {
+             cl->pipe_notify_client_thread[0] = -1;
+             cl->pipe_notify_client_thread[1] = -1;
+         }
+         fcntl(cl->pipe_notify_client_thread[0], F_SETFL, O_NONBLOCK);
+ #endif
++#ifdef __LeptOS__
++        if (pthread_create(&cl->client_thread, NULL, clientInput, (void *)cl) != 0) {
++	    rfbErr("rfbStartOnHoldClient: no thread for %s\n", cl->host);
++	    rfbCloseClient(cl);
++	    rfbClientConnectionGone(cl);
++        }
++#else
+         pthread_create(&cl->client_thread, NULL, clientInput, (void *)cl);
++#endif
+     }
+ #elif defined(LIBVNCSERVER_HAVE_WIN32THREADS)
+     if(cl->screen->backgroundLoop) {
+@@ -938,6 +964,13 @@ static void rfbInitServerFormat(rfbScreenInfoPtr screen, int bitsPerSample)
+      format->redMax = (1 << bitsPerSample) - 1;
+      format->greenMax = (1 << bitsPerSample) - 1;
+      format->blueMax = (1 << bitsPerSample) - 1;
++#ifdef __LeptOS__
++     if(format->bitsPerPixel == 32) {	/* the screen's: XRGB */
++       format->redShift = bitsPerSample * 2;
++       format->greenShift = bitsPerSample;
++       format->blueShift = 0;
++     } else
++#endif
+      if(rfbEndianTest) {
+        format->redShift = 0;
+        format->greenShift = bitsPerSample;
+@@ -1428,7 +1461,7 @@ void rfbRunEventLoop(rfbScreenInfoPtr screen, long usec, rfbBool runInBackground
+   if(runInBackground) {
+ #ifdef LIBVNCSERVER_HAVE_LIBPTHREAD
+        screen->backgroundLoop = TRUE;
+-#ifndef WIN32
++#if !defined(WIN32) && !defined(__LeptOS__)
+         if (pipe(screen->pipe_notify_listener_thread) == -1) {
+             screen->pipe_notify_listener_thread[0] = -1;
+             screen->pipe_notify_listener_thread[1] = -1;
+diff --git a/src/libvncserver/rfbserver.c b/src/libvncserver/rfbserver.c
+index 5206806..8d1d364 100644
+--- a/src/libvncserver/rfbserver.c
++++ b/src/libvncserver/rfbserver.c
+@@ -735,8 +735,10 @@ rfbClientConnectionGone(rfbClientPtr cl)
+ 
+ #ifdef LIBVNCSERVER_HAVE_LIBPTHREAD
+     if (cl->screen->backgroundLoop) {
++#ifndef __LeptOS__
+         close(cl->pipe_notify_client_thread[0]);
+         close(cl->pipe_notify_client_thread[1]);
++#endif
+     }
+ #endif
+ 
+@@ -2775,6 +2777,9 @@ rfbProcessClientNormalMessage(rfbClientPtr cl)
+ 
+ 	rfbStatRecordMessageRcvd(cl, msg.type, sz_rfbPointerEventMsg, sz_rfbPointerEventMsg);
+ 	
++	if (cl->viewOnly)	/* or its held button would lock the others out */
++	    return;
++
+ 	if (cl->screen->pointerClient && cl->screen->pointerClient != cl)
+ 	    return;
+ 
+@@ -4107,6 +4112,8 @@ rfbSendServerCutText(rfbScreenInfoPtr rfbScreen,char *str, int len)
+ 
+     iterator = rfbGetClientIterator(rfbScreen);
+     while ((cl = rfbClientIteratorNext(iterator)) != NULL) {
++        if (cl->state != RFB_NORMAL)	/* not logged in: not for them */
++            continue;
+         sct.type = rfbServerCutText;
+         sct.length = Swap32IfLE(len);
+         LOCK(cl->sendMutex);
+@@ -4139,6 +4146,8 @@ rfbSendServerCutTextUTF8(rfbScreenInfoPtr rfbScreen,char *str, int len, char *fa
+ 
+     iterator = rfbGetClientIterator(rfbScreen);
+     while ((cl = rfbClientIteratorNext(iterator)) != NULL) {
++        if (cl->state != RFB_NORMAL)	/* not logged in: not for them */
++            continue;
+         sct.type = rfbServerCutText;
+         LOCK(cl->sendMutex);
+         if (cl->enableExtendedClipboard) {
+diff --git a/src/libvncserver/sockets.c b/src/libvncserver/sockets.c
+index 2340047..17251f1 100644
+--- a/src/libvncserver/sockets.c
++++ b/src/libvncserver/sockets.c
+@@ -346,6 +346,9 @@ rfbListenSocketIsListening(rfbSocket sock)
+ 
+     if (sock == RFB_INVALID_SOCKET)
+         return FALSE;
++#ifdef __LeptOS__	/* no SO_ACCEPTCONN; a listener stays one */
++    return TRUE;
++#endif
+ #ifdef WIN32
+     if (getsockopt(sock, SOL_SOCKET, SO_ACCEPTCONN, (char *)&val, &optlen) != 0)
+ #else
+@@ -721,7 +724,9 @@ rfbCloseClient(rfbClientPtr cl)
+ 	  in clientInput(), the loop in there will then break because the client state has been set to
+ 	  RFB_SHUTDOWN. Client socket closing will be done by the thread.
+ 	*/
++#ifndef __LeptOS__
+ 	write(cl->pipe_notify_client_thread[1], "\x00", 1);
++#endif
+ 	/*
+ 	  No joining of threads here, this is fire and forget.
+ 	*/
