@@ -8,8 +8,11 @@ folder builds it on Linux or in WSL; some also build on LeptOS itself.
 | `make` | GNU make | yes |
 | `sqlite` | the `sqlite3` shell (and, on the PC, the library) | yes |
 | `quickjs-ng` | QuickJS, a JavaScript interpreter | yes |
-| `ncurses`, `nano`, `dropbear`, `rsync` | the terminal library, an editor, SSH, copying files | not yet: their builds run `configure`, not tried there |
-| `nasm`, `xz`, `vim` | an assembler, a file packer, an editor | not yet: the same |
+| `rsync` | copies files and folders, sends only what changed | yes |
+| `dropbear` | an SSH server and client | yes |
+| `ncurses` | the terminal library, and `tput` | yes |
+| `nano` | an editor for the terminal | yes, needs `ncurses` |
+| `nasm`, `xz`, `vim` | an assembler, a file packer, an editor | not yet: their builds run `configure`, not tried there |
 | `cpython-3.13` | Python | not yet: the same, and it needs a Python to build with |
 | `vnc` | a VNC server and viewer | not yet: needs CMake |
 | `libuv` | the event loop library | no: needs CMake and `sys/un.h` |
@@ -69,6 +72,21 @@ A `build-leptos.sh` can count on `sh`, `leptos-cc` (TinyCC: C only), `ar`,
 `strip`, `mkpack`, `pkg-config`, `awk`, `sed`, `patch` and the usual file
 commands. It writes only in its own folder and ends with an error if
 anything failed (`set -e`).
+
+**Many files.** A command line on LeptOS holds 64 words, and TinyCC
+compiles one file at a time. `leptos.sh` has what a larger build needs:
+`compile` (a list of files, four at a time), `archive`, and
+`check_leptos_cc`, which stops with a plain message on a LeptOS whose
+compiler is too old (before 28 December 2026).
+
+**What `configure` writes** is kept in the repository, as
+`config-leptos.h` (and `ncurses/generated/`): `configure` itself is not
+run on LeptOS. After a new version of the port, a change of its patch or
+options, or a new devkit, run on Linux or WSL:
+
+```sh
+ports/ncurses/build.sh && ports/mk-leptos.sh ncurses
+```
 
 `check-leptos.py` checks every `leptos.json`; with `--fetch` it also
 downloads the sources and compares their SHA-256.

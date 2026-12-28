@@ -11,6 +11,9 @@ Once the pack is installed it is `/apps/rsync/bin/rsync` (packs are not on
 sudo pkg install rsync.lapp
 ```
 
+On LeptOS itself, `devkit install rsync` builds and installs it
+(`build-leptos.sh`).
+
 ## Use
 
 ```sh
@@ -37,19 +40,24 @@ rsync -av --rsync-path=/apps/rsync/bin/rsync src/ jack@leptos-device:src/
 
 ## RatFS, the system disk
 
-RatFS keeps no file times, has no hard links, and can cut a file only to
-nothing. ext2 has all of it. So with files on RatFS:
+RatFS has no hard links, and can cut a file only to nothing. ext2 does
+both. So with files on RatFS:
 
 | | |
 |---|---|
-| **Unchanged files** | rsync knows them by size and time. Without times it cannot, so it compares the contents of every file each time: correct, but slower. Between two disks of one machine it copies everything again; `-c` compares first and copies only what differs |
-| **Dates** | a file from RatFS arrives with the date of the copy, not 1970 |
-| `-u` (skip what is newer there) | cannot know: files on RatFS always count as the newest when sent and as the oldest when written over. **Don't rely on it to protect them** |
 | `-H` | makes copies where it would link |
 | `--inplace` | fails (exit status 23) for a file that got shorter, and leaves the old end on it. Run it again without `--inplace` |
 
 A file changed and copied again within the same second may be missed, as
 times are whole seconds on LeptOS.
+
+**Files without a time.** RatFS keeps file times since 28 December 2026.
+A file from before that has none until it is next written or `touch`ed, and
+an older LeptOS keeps none at all. rsync can't tell whether such a file
+changed, so it compares the contents, which is correct but slower (between
+two disks of one machine it copies it again; `-c` compares first). The file
+arrives with the date of the copy, and `-u` can't protect it: it counts as
+the newest when sent and as the oldest when written over.
 
 ## How it differs
 
@@ -72,7 +80,12 @@ you don't trust can write to.
 
 ## Tests
 
-Nothing has run on LeptOS itself yet.
+On LeptOS itself (in QEMU, files on RatFS), the pack that LeptOS built
+passed these: local copies with their times, nothing sent the second time,
+one changed file, `-u`, `--delete`, `--inplace` with a longer file, an
+`rsync://` server both ways and with `-z`, over SSH both ways with
+`dbclient`, and from a PC to LeptOS and back through Dropbear. They were
+run by hand; there is no script for them here. The scripts:
 
 - `test/run_host_tests.sh` builds the same patched source on Linux or WSL and
   makes the system behave as LeptOS and RatFS do (`leptosish.c`: no sockets
@@ -81,5 +94,5 @@ Nothing has run on LeptOS itself yet.
   from either end, with this machine's own rsync as the partner.
 - `test/run_leptos_tests.sh` runs the pack's own program with LeptOS's C
   library in the simulator, sending to an rsync server on the PC: 7 checks.
-  The simulator has no `fork`, so **receiving, local copies and SSH were not
-  tried with that program**, only with the build for the PC.
+  The simulator has no `fork`, so it can't try receiving, local copies or
+  SSH.

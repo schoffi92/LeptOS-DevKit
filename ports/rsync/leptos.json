@@ -3,6 +3,17 @@
   "title": "rsync",
   "description": "Copies files and folders, and sends only what changed.",
   "gives": "pack",
-  "on_leptos": false,
-  "why": "Its build runs configure; not tried on LeptOS yet"
+  "on_leptos": true,
+  "source": {
+    "url": "https://download.samba.org/pub/rsync/src/rsync-3.5.2.tar.gz",
+    "sha256": "a10d591825251e070f74c98df3daad195def4ed81b4a2de16169026aea33f6c8"
+  },
+  "patches": [
+    "leptos.patch"
+  ],
+  "build": [
+    "sh",
+    "build-leptos.sh"
+  ],
+  "pack": "rsync.lapp"
 }
