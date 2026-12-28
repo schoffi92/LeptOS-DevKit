@@ -21,6 +21,7 @@ port builds, along with the licenses of the libraries inside it.
 | `cmake` | BSD-3-Clause |
 | `cpython-3.13` | Python Software Foundation License |
 | `dropbear` | MIT and similar (several authors) |
+| `fd` | MIT or Apache-2.0, as you choose (its `LICENSE` is the MIT one); the libraries in it have others, all in the pack's `LICENSE-THIRD-PARTY` |
 | `go` | BSD-3-Clause |
 | `libuv` | MIT |
 | `make` | GPL-3.0-or-later |
@@ -30,8 +31,9 @@ port builds, along with the licenses of the libraries inside it.
 | `node` | MIT; the libraries in it have others, all in its `LICENSE` |
 | `openal` | LGPL-2.0-or-later |
 | `quickjs-ng` | MIT |
+| `ripgrep` | MIT or Unlicense, as you choose (its `LICENSE` is the MIT one); the libraries in it, PCRE2 (BSD-3-Clause) among them, have others, all in the pack's `LICENSE-THIRD-PARTY` |
 | `rsync` | GPL-3.0-or-later, with popt (MIT) and zlib inside |
-| `rust` | MIT or Apache-2.0, as you choose (`LICENSE-MIT`, `LICENSE-APACHE`); the changes to LLVM's libunwind: Apache-2.0 with LLVM exceptions (`../libcxx/LICENSE`) |
+| `rust` | MIT or Apache-2.0, as you choose (`LICENSE-MIT`, `LICENSE-APACHE`); `crates/`: each patch under its crate's license, MIT for all of them; the changes to LLVM's libunwind: Apache-2.0 with LLVM exceptions (`../libcxx/LICENSE`) |
 | `sqlite` | public domain |
 | `v8` | BSD-3-Clause |
 | `vnc` | GPL-2.0-or-later, the programs written for it (`vncd`, `vncview`, `vncpasswd`) too: they are linked with LibVNCServer |

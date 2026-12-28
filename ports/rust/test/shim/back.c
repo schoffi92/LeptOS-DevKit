@@ -7,7 +7,9 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/futex.h>
+#include <grp.h>
 #include <pthread.h>
+#include <pwd.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -46,7 +48,18 @@ void h_fatal(const char *what)
     dprintf(2, "test shim: not known: %s\n", what);
     syscall(SYS_exit_group, 126);
 }
-long h_open(const char *p, int fl, int mode) { return syscall(SYS_open, p, fl, mode); }
+/* LeptOS opens no folder this way. */
+long h_open(const char *p, int fl, int mode)
+{
+    struct stat s;
+    long fd = syscall(SYS_open, p, fl, mode);
+    if (fd >= 0 && !syscall(SYS_fstat, fd, &s) && S_ISDIR(s.st_mode)) {
+        syscall(SYS_close, fd);
+        errno = EISDIR;
+        return -1;
+    }
+    return fd;
+}
 int h_stat(int how, int fd, const char *path, struct nstat *n)
 {
     struct stat s;
@@ -85,7 +98,6 @@ long h_waitpid(int pid, int *st, int opt) { return syscall(SYS_wait4, pid, st, o
 int h_kill(int pid, int sig) { return syscall(SYS_kill, pid, sig); }
 void *h_signal(int sig, void *f)
 {
-    if (f != (void *)SIG_IGN && f != (void *)SIG_DFL) h_fatal("signal: a handler");
     return (void *)REAL(signal)(sig, (sighandler_t)f);
 }
 int h_opendir(const char *p) { return syscall(SYS_open, p, O_RDONLY | O_DIRECTORY | O_CLOEXEC); }
@@ -118,7 +130,13 @@ void h_close(int fd) { syscall(SYS_close, fd); }
 int h_pipe_cloexec(int p[2]) { return syscall(SYS_pipe2, p, O_CLOEXEC); }
 long h_write(int fd, const void *p, unsigned long n) { return syscall(SYS_write, fd, p, n); }
 int h_strerror(int e, char *buf, unsigned long n) { return REAL(__xpg_strerror_r)(e, buf, n); }
-long h_sysconf(int name) { return name == _SC_IOV_MAX ? 64 : REAL(sysconf)(name); }
+/* LeptOS has one CPU (SHIM_CPUS=n: n of them, for more threads). */
+long h_sysconf(int name)
+{
+    const char *n = getenv("SHIM_CPUS");
+    if (name == _SC_NPROCESSORS_ONLN) return n ? atoi(n) : 1;
+    return name == _SC_IOV_MAX ? 64 : REAL(sysconf)(name);
+}
 int h_uname(char *s, char *no, char *r, char *v, char *m, int n)
 {
     struct utsname u;
@@ -126,6 +144,19 @@ int h_uname(char *s, char *no, char *r, char *v, char *m, int n)
     snprintf(s, n, "LeptOS"); snprintf(no, n, "%s", u.nodename); snprintf(r, n, "%s", u.release);
     snprintf(v, n, "%s", u.version); snprintf(m, n, "%s", u.machine);
     return 0;
+}
+int h_user(const char *name, int uid, char *buf, unsigned long n, struct nuser *u)
+{
+    struct passwd p, *r = NULL;
+    int e = name ? REAL(getpwnam_r)(name, &p, buf, n, &r) : REAL(getpwuid_r)(uid, &p, buf, n, &r);
+    if (r) *u = (struct nuser){p.pw_name, p.pw_passwd, p.pw_gecos, p.pw_dir, p.pw_shell, p.pw_uid, p.pw_gid};
+    return r ? 0 : e ? e : -1;
+}
+int h_group(const char *name, struct nuser *u)
+{
+    struct group *g = REAL(getgrnam)(name);
+    if (g) *u = (struct nuser){.name = g->gr_name, .passwd = g->gr_passwd, .gid = g->gr_gid};
+    return g ? 0 : -1;
 }
 int h_thread(unsigned long *h, unsigned long stack, void *(*f)(void *), void *arg)
 {
@@ -169,6 +200,11 @@ static int exec_one(const char *path, char *const argv[], char *const envp[])
 }
 int h_exec(const char *file, char *const argv[], char *const envp[], int search)
 {
+    /* LeptOS's limits (RAT_ARGS_MAX, RAT_ARGC_MAX, RAT_ENVC_MAX) */
+    unsigned long bytes = 0, n = 0, ne = 0;
+    for (; argv[n]; n++) bytes += strlen(argv[n]) + 1;
+    for (; envp[ne]; ne++) bytes += strlen(envp[ne]) + 1;
+    if ((bytes > 4096 || n > 64 || ne > 64) && !getenv("SHIM_NO_LIMITS")) { errno = E2BIG; return -1; }
     if (!search || strchr(file, '/')) return exec_one(file, argv, envp);
     const char *p = getenv("PATH");
     char b[4096];

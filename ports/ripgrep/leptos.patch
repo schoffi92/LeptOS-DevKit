@@ -1,0 +1,109 @@
+--- a/crates/cli/src/hostname.rs
++++ b/crates/cli/src/hostname.rs
+@@ -32,7 +32,24 @@
+     }
+ }
+ 
+-#[cfg(unix)]
++/// There is no gethostname on LeptOS.
++#[cfg(target_os = "leptos")]
++fn gethostname() -> io::Result<OsString> {
++    use std::os::unix::ffi::OsStringExt;
++
++    // SAFETY: utsname is only arrays of characters, which uname fills and ends
++    // with a NUL.
++    let name = unsafe {
++        let mut u: libc::utsname = std::mem::zeroed();
++        if libc::uname(&mut u) == -1 {
++            return Err(io::Error::last_os_error());
++        }
++        std::ffi::CStr::from_ptr(u.nodename.as_ptr()).to_bytes().to_vec()
++    };
++    Ok(OsString::from_vec(name))
++}
++
++#[cfg(all(unix, not(target_os = "leptos")))]
+ fn gethostname() -> io::Result<OsString> {
+     use std::os::unix::ffi::OsStringExt;
+ 
+--- a/crates/core/flags/hiargs.rs
++++ b/crates/core/flags/hiargs.rs
+@@ -189,6 +189,11 @@
+             );
+             threads
+         };
++        // LeptOS: a program has 32 descriptors. A thread needs two of them, or
++        // nine if it starts programs.
++        #[cfg(target_os = "leptos")]
++        let threads = threads
++            .min(if low.search_zip || low.pre.is_some() { 3 } else { 8 });
+         log::debug!("using {threads} thread(s)");
+         let with_filename = low
+             .with_filename
+--- a/crates/searcher/Cargo.toml
++++ b/crates/searcher/Cargo.toml
+@@ -13,6 +13,10 @@
+ edition.workspace = true
+ rust-version.workspace = true
+ 
++# LeptOS maps a file by reading all of it into memory: no gain there.
++[target.'cfg(not(target_os = "leptos"))'.dependencies]
++memmap = { package = "memmap2", version = "0.9.0" }
++
+ [dependencies]
+ bstr = { version = "1.6.2", default-features = false, features = ["std"] }
+ encoding_rs = "0.8.33"
+@@ -20,7 +24,6 @@
+ grep-matcher = { version = "0.1.10", path = "../matcher" }
+ log = "0.4.20"
+ memchr = "2.6.3"
+-memmap = { package = "memmap2", version = "0.9.0" }
+ 
+ [dev-dependencies]
+ grep-regex = { version = "0.1.15", path = "../regex" }
+--- a/crates/searcher/src/searcher/mmap.rs
++++ b/crates/searcher/src/searcher/mmap.rs
+@@ -1,7 +1,21 @@
+ use std::{fs::File, path::Path};
+ 
++#[cfg(not(target_os = "leptos"))]
+ use memmap::Mmap;
+ 
++/// Never made: see `MmapChoice::open`.
++#[cfg(target_os = "leptos")]
++pub(crate) enum Mmap {}
++
++#[cfg(target_os = "leptos")]
++impl std::ops::Deref for Mmap {
++    type Target = [u8];
++
++    fn deref(&self) -> &[u8] {
++        match *self {}
++    }
++}
++
+ /// Controls the strategy used for determining when to use memory maps.
+ ///
+ /// If a searcher is called in circumstances where it is possible to use memory
+@@ -62,6 +76,13 @@
+     /// If this does attempt to open a memory map and it fails, then `None`
+     /// is returned and the corresponding error (along with the file path, if
+     /// present) is logged at the debug level.
++    #[cfg(target_os = "leptos")]
++    pub(crate) fn open(&self, _: &File, _: Option<&Path>) -> Option<Mmap> {
++        None
++    }
++
++    /// (As above, for systems with real memory maps.)
++    #[cfg(not(target_os = "leptos"))]
+     pub(crate) fn open(
+         &self,
+         file: &File,
+@@ -115,6 +136,7 @@
+     }
+ 
+     /// Whether this strategy may employ memory maps or not.
++    #[cfg_attr(target_os = "leptos", allow(dead_code))]
+     pub(crate) fn is_enabled(&self) -> bool {
+         match self.0 {
+             MmapChoiceImpl::Auto => true,

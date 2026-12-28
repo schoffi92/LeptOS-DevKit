@@ -1,0 +1,35 @@
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -42,9 +42,8 @@
+ name = "get_size"
+ path = "examples/get_size.rs"
+ 
+-[target."cfg(unix)".dependencies.rustix]
+-version = "1.0.1"
+-features = ["termios"]
++[target."cfg(unix)".dependencies.libc]
++version = "0.2"
+ 
+ [target."cfg(windows)".dependencies.windows-sys]
+ version = ">=0.59, <=0.61"
+--- a/src/unix.rs
++++ b/src/unix.rs
+@@ -22,14 +22,14 @@
+ ///
+ /// If the given file descriptor is not a tty, returns `None`
+ pub fn terminal_size_of<Fd: AsFd>(fd: Fd) -> Option<(Width, Height)> {
+-    use rustix::termios::{isatty, tcgetwinsize};
++    use std::os::unix::io::AsRawFd;
+ 
+-    if !isatty(&fd) {
++    // It fails for what is no terminal.
++    let mut winsize: libc::winsize = unsafe { std::mem::zeroed() };
++    if unsafe { libc::ioctl(fd.as_fd().as_raw_fd(), libc::TIOCGWINSZ as _, &mut winsize) } != 0 {
+         return None;
+     }
+ 
+-    let winsize = tcgetwinsize(&fd).ok()?;
+-
+     let rows = winsize.ws_row;
+     let cols = winsize.ws_col;
+ 

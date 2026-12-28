@@ -6,8 +6,10 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <grp.h>
 #include <poll.h>
 #include <pthread.h>
+#include <pwd.h>
 #include <signal.h>
 #include <spawn.h>
 #include <stdarg.h>
@@ -172,6 +174,30 @@ struct dirent *readdir(DIR *d)
 }
 int closedir(DIR *d) { h_close(d->fd); free(d); return 0; }
 
+/* users and groups: numbers of 16 bits */
+static int user(const char *name, uid_t uid, struct passwd *p, char *b, size_t n, struct passwd **r)
+{
+    struct nuser u;
+    int e = h_user(name, uid, b, n, &u);
+    *r = NULL;
+    if (e) return e == -1 ? 0 : number(h_errnos, l_errnos, COUNT(l_errnos), e, "getpw: error");
+    *p = (struct passwd){.pw_name = u.name, .pw_passwd = u.passwd, .pw_uid = u.uid, .pw_gid = u.gid,
+                         .pw_comment = "", .pw_gecos = u.gecos, .pw_dir = u.dir, .pw_shell = u.shell};
+    *r = p;
+    return 0;
+}
+int getpwnam_r(const char *s, struct passwd *p, char *b, size_t n, struct passwd **r) { return user(s, 0, p, b, n, r); }
+int getpwuid_r(uid_t i, struct passwd *p, char *b, size_t n, struct passwd **r) { return user(NULL, i, p, b, n, r); }
+struct group *getgrnam(const char *name)
+{
+    static struct group g;
+    static char *none[1];
+    struct nuser u;
+    if (h_group(name, &u)) return NULL;
+    g = (struct group){.gr_name = u.name, .gr_passwd = u.passwd, .gr_gid = u.gid, .gr_mem = none};
+    return &g;
+}
+
 /* time, the system */
 int clock_gettime(clockid_t c, struct timespec *t)
 {
@@ -195,7 +221,21 @@ int uname(struct utsname *u)
 /* processes, signals */
 static int hsig(int s) { return number(l_signals, h_signals, COUNT(l_signals), s, "signal number"); }
 int kill(pid_t pid, int sig) { return h_kill(pid, sig ? hsig(sig) : 0); }
-_sig_func_ptr signal(int sig, _sig_func_ptr f) { return (_sig_func_ptr)h_signal(hsig(sig), (void *)f); }
+int raise(int sig) { return kill(getpid(), sig); }
+static _sig_func_ptr handlers[64];
+static void deliver(int h)
+{
+    int s = number(h_signals, l_signals, COUNT(l_signals), h, "signal");
+    handlers[s](s);
+}
+_sig_func_ptr signal(int sig, _sig_func_ptr f)
+{
+    _sig_func_ptr old = handlers[sig & 63];
+    int own = f != SIG_DFL && f != SIG_IGN;
+    if (own) handlers[sig & 63] = f;
+    void *was = h_signal(hsig(sig), own ? (void *)deliver : (void *)f);
+    return was == (void *)deliver ? old : (_sig_func_ptr)was;
+}
 int sigemptyset(sigset_t *s) { *s = 0; return 0; }
 int sigaddset(sigset_t *s, const int n) { *s |= 1ul << n; return 0; }
 int pthread_sigmask(int how, const sigset_t *set, sigset_t *old)

@@ -1,0 +1,252 @@
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -37,14 +37,12 @@
+ ignore = "0.4.28"
+ regex = "1.12.2"
+ regex-syntax = "0.8"
+-ctrlc = "3.5"
+ globset = "0.4.19"
+ anyhow = "1.0"
+ etcetera = "0.11"
+ normpath = "1.5.1"
+ crossbeam-channel = "0.5.15"
+ clap_complete = {version = "4.6.5", optional = true}
+-faccess = "0.2.4"
+ jiff = "0.2.27"
+ memchr = "2.8.0"
+ 
+@@ -57,7 +55,12 @@
+ default-features = false
+ features = ["nu-ansi-term"]
+ 
+-[target.'cfg(unix)'.dependencies]
++# LeptOS: src/leptos.rs does what these are for.
++[target.'cfg(not(target_os = "leptos"))'.dependencies]
++ctrlc = "3.5"
++faccess = "0.2.4"
++
++[target.'cfg(all(unix, not(target_os = "leptos")))'.dependencies]
+ nix = { version = "0.31.1", default-features = false, features = ["signal", "user", "hostname"] }
+ 
+ [target.'cfg(all(unix, not(target_os = "redox")))'.dependencies]
+--- a/src/exec/command.rs
++++ b/src/exec/command.rs
+@@ -51,6 +51,9 @@
+             // If null_separator is enabled, then we should write a \0 at the end
+             // of the output for this entry
+             let _ = stdout.write_all(b"\0");
++            // The next command may write to the same place by itself: with one
++            // thread, as always on LeptOS, it does.
++            let _ = stdout.flush();
+         }
+     }
+ }
+--- a/src/exit_codes.rs
++++ b/src/exit_codes.rs
+@@ -1,6 +1,6 @@
+ use std::process;
+ 
+-#[cfg(unix)]
++#[cfg(all(unix, not(target_os = "leptos")))]
+ use nix::sys::signal::{SigHandler, Signal, raise, signal};
+ 
+ #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+@@ -29,7 +29,12 @@
+ 
+     /// Exit the process with the appropriate code.
+     pub fn exit(self) -> ! {
+-        #[cfg(unix)]
++        #[cfg(target_os = "leptos")]
++        if self == Self::KilledBySigint {
++            crate::leptos::die_of_interrupt();
++        }
++
++        #[cfg(all(unix, not(target_os = "leptos")))]
+         if self == Self::KilledBySigint {
+             // Get rid of the SIGINT handler, if present, and raise SIGINT
+             unsafe {
+--- a/src/filetypes.rs
++++ b/src/filetypes.rs
+@@ -2,6 +2,9 @@
+ use crate::dir_entry;
+ use crate::filesystem;
+ 
++#[cfg(target_os = "leptos")]
++use crate::leptos::PathExt;
++#[cfg(not(target_os = "leptos"))]
+ use faccess::PathExt;
+ 
+ /// Whether or not to show
+--- a/src/filter/owner.rs
++++ b/src/filter/owner.rs
+@@ -1,4 +1,5 @@
+ use anyhow::{Result, anyhow};
++#[cfg(not(target_os = "leptos"))]
+ use nix::unistd::{Group, User};
+ use std::fs;
+ 
+@@ -39,8 +40,11 @@
+             if let Ok(uid) = s.parse() {
+                 Ok(uid)
+             } else {
+-                User::from_name(s)?
+-                    .map(|user| user.uid.as_raw())
++                #[cfg(target_os = "leptos")]
++                let id = crate::leptos::user_id(s);
++                #[cfg(not(target_os = "leptos"))]
++                let id = User::from_name(s)?.map(|user| user.uid.as_raw());
++                id
+                     .ok_or_else(|| anyhow!("'{}' is not a recognized user name", s))
+             }
+         })?;
+@@ -48,8 +52,11 @@
+             if let Ok(gid) = s.parse() {
+                 Ok(gid)
+             } else {
+-                Group::from_name(s)?
+-                    .map(|group| group.gid.as_raw())
++                #[cfg(target_os = "leptos")]
++                let id = crate::leptos::group_id(s);
++                #[cfg(not(target_os = "leptos"))]
++                let id = Group::from_name(s)?.map(|group| group.gid.as_raw());
++                id
+                     .ok_or_else(|| anyhow!("'{}' is not a recognized group name", s))
+             }
+         })?;
+--- a/src/hyperlink.rs
++++ b/src/hyperlink.rs
+@@ -48,6 +48,9 @@
+ 
+     HOSTNAME
+         .get_or_init(|| {
++            #[cfg(target_os = "leptos")]
++            return crate::leptos::hostname().unwrap_or_default();
++            #[cfg(not(target_os = "leptos"))]
+             nix::unistd::gethostname()
+                 .ok()
+                 .and_then(|h| h.into_string().ok())
+--- a/src/leptos.rs
++++ b/src/leptos.rs
+@@ -0,0 +1,72 @@
++//! LeptOS: the few things fd takes from the crates nix, ctrlc and faccess, which
++//! do not know this system.
++
++use std::ffi::{CStr, CString};
++use std::os::unix::ffi::OsStrExt;
++use std::path::Path;
++use std::sync::atomic::{AtomicBool, Ordering};
++use std::sync::{Arc, OnceLock};
++
++static FLAGS: OnceLock<(Arc<AtomicBool>, Arc<AtomicBool>)> = OnceLock::new();
++
++/// Ctrl-C sets both flags; pressed twice, it ends the program.
++pub fn on_interrupt(quit: Arc<AtomicBool>, interrupt: Arc<AtomicBool>) {
++    let _ = FLAGS.set((quit, interrupt));
++    unsafe { libc::signal(libc::SIGINT, interrupted as extern "C" fn(libc::c_int) as usize) };
++}
++
++/// Only what a signal handler may do: atomics, signal and raise.
++extern "C" fn interrupted(_: libc::c_int) {
++    if let Some((quit, interrupt)) = FLAGS.get() {
++        quit.store(true, Ordering::Relaxed);
++        if interrupt.fetch_or(true, Ordering::Relaxed) {
++            die_of_interrupt();
++        }
++    }
++}
++
++/// End as if SIGINT had never been caught.
++pub fn die_of_interrupt() {
++    unsafe {
++        libc::signal(libc::SIGINT, libc::SIG_DFL);
++        libc::raise(libc::SIGINT);
++    }
++}
++
++pub fn hostname() -> Option<String> {
++    unsafe {
++        let mut u: libc::utsname = std::mem::zeroed();
++        if libc::uname(&mut u) == -1 {
++            return None;
++        }
++        CStr::from_ptr(u.nodename.as_ptr()).to_str().ok().map(String::from)
++    }
++}
++
++pub fn user_id(name: &str) -> Option<u32> {
++    let name = CString::new(name).ok()?;
++    let mut buf = [0; 1024];
++    unsafe {
++        let mut entry: libc::passwd = std::mem::zeroed();
++        let mut found = std::ptr::null_mut();
++        libc::getpwnam_r(name.as_ptr(), &mut entry, buf.as_mut_ptr(), buf.len(), &mut found);
++        (!found.is_null()).then(|| entry.pw_uid.into())
++    }
++}
++
++/// (There is no getgrnam_r. fd asks once, before it starts threads.)
++pub fn group_id(name: &str) -> Option<u32> {
++    let name = CString::new(name).ok()?;
++    unsafe { libc::getgrnam(name.as_ptr()).as_ref().map(|group| group.gr_gid.into()) }
++}
++
++pub trait PathExt {
++    fn executable(&self) -> bool;
++}
++
++impl PathExt for Path {
++    fn executable(&self) -> bool {
++        CString::new(self.as_os_str().as_bytes())
++            .is_ok_and(|path| unsafe { libc::access(path.as_ptr(), libc::X_OK) } == 0)
++    }
++}
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -12,6 +12,8 @@
+ mod filter;
+ mod fmt;
+ mod hyperlink;
++#[cfg(target_os = "leptos")]
++mod leptos;
+ mod output;
+ mod patterns;
+ mod regex_helper;
+@@ -318,6 +320,15 @@
+         max_depth: opts.max_depth(),
+         min_depth: opts.min_depth(),
+         prune: opts.prune,
++        // LeptOS: a program has 32 descriptors. Two are for each thread that looks
++        // through folders, and seven for each that runs commands: there are as
++        // many of those then. Without enough, folders would be left out.
++        #[cfg(target_os = "leptos")]
++        threads: opts.threads().get().min(match &command {
++            Some(command) if !command.in_batch_mode() => 2,
++            _ => 8,
++        }),
++        #[cfg(not(target_os = "leptos"))]
+         threads: opts.threads().get(),
+         max_buffer_time: opts.max_buffer_time,
+         ls_colors,
+@@ -396,7 +407,9 @@
+             color_arg,
+         ]
+     };
+-    let cmd: Vec<&str> = if cfg!(unix) {
++    let cmd: Vec<&str> = if cfg!(target_os = "leptos") {
++        vec!["ls", "-l", "-h", "-d"] // it knows no --color
++    } else if cfg!(unix) {
+         if !cfg!(any(
+             target_os = "macos",
+             target_os = "dragonfly",
+--- a/src/walk.rs
++++ b/src/walk.rs
+@@ -607,6 +607,9 @@
+             let quit_flag = Arc::clone(&self.quit_flag);
+             let interrupt_flag = Arc::clone(&self.interrupt_flag);
+ 
++            #[cfg(target_os = "leptos")]
++            crate::leptos::on_interrupt(quit_flag, interrupt_flag);
++            #[cfg(not(target_os = "leptos"))]
+             ctrlc::set_handler(move || {
+                 quit_flag.store(true, Ordering::Relaxed);
+ 
