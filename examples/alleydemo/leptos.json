@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "title": "Alley Demo",
+  "description": "Four walks down an alley: an OpenGL 1.1 benchmark.",
+  "gives": "pack",
+  "on_leptos": true,
+  "needs": [
+    "make"
+  ],
+  "build": [
+    "make",
+    "DEVKIT=",
+    "lapp"
+  ],
+  "pack": "alleydemo.lapp"
+}

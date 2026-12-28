@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "title": "GNU nano",
+  "description": "A text editor for the terminal.",
+  "gives": "pack",
+  "on_leptos": false,
+  "why": "Its build runs configure and needs ncurses; not tried on LeptOS yet"
+}

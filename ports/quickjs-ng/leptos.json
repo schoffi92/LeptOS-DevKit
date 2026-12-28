@@ -1,0 +1,19 @@
+{
+  "format": 1,
+  "title": "QuickJS",
+  "description": "A JavaScript interpreter with LeptOS's widgets.",
+  "gives": "pack",
+  "on_leptos": true,
+  "source": {
+    "url": "https://github.com/quickjs-ng/quickjs/archive/refs/tags/v0.18.0.tar.gz",
+    "sha256": "28bcd89aa3683fd2a946537e5ce3f11cc46b5cbf3383c7561aaef3df5ff9f1dd"
+  },
+  "patches": [
+    "leptos.patch"
+  ],
+  "build": [
+    "sh",
+    "build-leptos.sh"
+  ],
+  "pack": "qjs.lapp"
+}

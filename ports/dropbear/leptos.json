@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "title": "Dropbear SSH",
+  "description": "An SSH server and client.",
+  "gives": "pack",
+  "on_leptos": false,
+  "why": "Its build runs configure; not tried on LeptOS yet"
+}

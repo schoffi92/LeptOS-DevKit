@@ -1,0 +1,71 @@
+# Ports
+
+Programs and libraries by others, built for LeptOS. `build.sh` in each
+folder builds it on Linux or in WSL; some also build on LeptOS itself.
+
+| Port | What it is | On LeptOS |
+|---|---|---|
+| `make` | GNU make | yes |
+| `sqlite` | the `sqlite3` shell (and, on the PC, the library) | yes |
+| `quickjs-ng` | QuickJS, a JavaScript interpreter | yes |
+| `ncurses`, `nano`, `dropbear`, `rsync` | the terminal library, an editor, SSH, copying files | not yet: their builds run `configure`, not tried there |
+| `cpython-3.13` | Python | not yet: the same, and it needs a Python to build with |
+| `vnc` | a VNC server and viewer | not yet: needs CMake |
+| `libuv` | the event loop library | no: needs CMake and `sys/un.h` |
+| `cmake`, `libcxx`, `clang`, `v8`, `node`, `openal` | C++, and programs and libraries written in it | no: LeptOS has a C compiler only |
+| `go`, `micro` | Go, and an editor written in it | no: this Go runs on Linux |
+| `rust`, `ripgrep`, `fd` | Rust, and two search tools written in it | no: this Rust runs on Linux |
+
+## Building on LeptOS
+
+Every port and example with a build has a `leptos.json`, which LeptOS's devkit reads:
+
+```json
+{
+  "format": 1,
+  "title": "GNU make",
+  "description": "Runs the commands a Makefile gives.",
+  "gives": "pack",
+  "on_leptos": true,
+  "needs": [],
+  "source": { "url": "https://...tar.gz", "sha256": "..." },
+  "patches": ["leptos.patch"],
+  "build": ["sh", "build-leptos.sh"],
+  "pack": "make.lapp"
+}
+```
+
+| Field | |
+|---|---|
+| `format` | 1. A devkit that knows only older formats leaves the entry out |
+| `title`, `description` | for the list, one line each |
+| `gives` | `pack`, `library` or `tools` |
+| `on_leptos` | whether it builds there. When `false`, `why` says why not, and the fields below are left out |
+| `needs` | ports to build and install first, by folder name |
+| `source` | the release to fetch, `.tar.gz`, `.tar.bz2` or `.tar.xz`, and its SHA-256. Left out when the source is in the folder |
+| `patches` | applied to the source, in this order |
+| `build` | the command, as a list of words, run in the entry's folder |
+| `pack` | the app pack it leaves there |
+
+By hand, on LeptOS, in the entry's folder:
+
+```sh
+curl -fLO <url>
+sha256sum <file>                       # must be the one in leptos.json
+mkdir upstream && tar -xf <file> -C upstream --strip-components=1
+(cd upstream && patch -p1 < ../leptos.patch)
+PACK_KEY=~/.config/leptos/pack.key sh build-leptos.sh
+sudo pkg install make.lapp
+```
+
+The examples (but `chess-teacher`, not tried yet) are built with make,
+which must be on `PATH` (`/apps/make/bin`): `make DEVKIT= lapp`. The empty
+`DEVKIT` makes them use LeptOS's own `/bin/leptos-cc` and `/bin/mkpack`.
+
+A `build-leptos.sh` can count on `sh`, `leptos-cc` (TinyCC: C only), `ar`,
+`strip`, `mkpack`, `pkg-config`, `awk`, `sed`, `patch` and the usual file
+commands. It writes only in its own folder and ends with an error if
+anything failed (`set -e`).
+
+`check-leptos.py` checks every `leptos.json`; with `--fetch` it also
+downloads the sources and compares their SHA-256.

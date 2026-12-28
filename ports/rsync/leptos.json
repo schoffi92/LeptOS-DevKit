@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "title": "rsync",
+  "description": "Copies files and folders, and sends only what changed.",
+  "gives": "pack",
+  "on_leptos": false,
+  "why": "Its build runs configure; not tried on LeptOS yet"
+}

@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "title": "ncurses",
+  "description": "The terminal library nano uses.",
+  "gives": "library",
+  "on_leptos": false,
+  "why": "Its build runs configure and ncurses's own tools; not tried on LeptOS yet"
+}

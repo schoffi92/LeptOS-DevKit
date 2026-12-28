@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "title": "Rust",
+  "description": "The Rust toolchain, for the PC.",
+  "gives": "tools",
+  "on_leptos": false,
+  "why": "It runs on Linux, and makes programs for LeptOS from there"
+}

@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "title": "SQLite",
+  "description": "The sqlite3 shell: SQL databases in a file.",
+  "gives": "pack",
+  "on_leptos": true,
+  "source": {
+    "url": "https://www.sqlite.org/2026/sqlite-autoconf-3550000.tar.gz",
+    "sha256": "1d9c4569215c99f8e8e1c4a8aa405a89105de45bb1ce010a6bfba9dfa74049e8"
+  },
+  "build": [
+    "sh",
+    "build-leptos.sh"
+  ],
+  "pack": "sqlite3.lapp"
+}

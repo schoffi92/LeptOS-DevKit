@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "title": "Skateboard",
+  "description": "A one-level skateboard game in Lua.",
+  "gives": "pack",
+  "on_leptos": true,
+  "needs": [
+    "make"
+  ],
+  "build": [
+    "make",
+    "DEVKIT=",
+    "lapp"
+  ],
+  "pack": "skateboard.lapp"
+}

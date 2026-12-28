@@ -17,8 +17,12 @@ functions, `include`, `$(shell ...)`, recursive `$(MAKE)`, parallel jobs
 (`-j`), `--output-sync` and remaking makefiles. Commands run through
 `/bin/sh -c`, as anywhere. `load` is built in: make exports its `gmk_*`
 API and LeptOS has `dlopen`, so a `leptos-cc -shared` object should load.
-That hasn't been tried. None of this has been run on LeptOS itself yet
-(see "Tests").
+That hasn't been tried. On LeptOS itself, simple makefiles and the
+devkit's examples have been built with it.
+
+It also builds on LeptOS, without a make there: `build-leptos.sh`
+compiles it with one `leptos-cc` command and `config-leptos.h`, the
+`config.h` that configure would make (`ports/README.md`).
 
 ## How it differs
 

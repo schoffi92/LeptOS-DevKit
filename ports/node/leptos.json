@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "title": "Node.js",
+  "description": "Node.js 16, a JavaScript runtime.",
+  "gives": "pack",
+  "on_leptos": false,
+  "why": "Needs a C++ compiler, which LeptOS does not have"
+}

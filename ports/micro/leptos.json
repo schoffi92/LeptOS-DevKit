@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "title": "micro",
+  "description": "A text editor for the terminal.",
+  "gives": "pack",
+  "on_leptos": false,
+  "why": "Written in Go: needs ports/go, which runs on Linux"
+}

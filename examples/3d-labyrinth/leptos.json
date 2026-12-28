@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "title": "3D Labyrinth",
+  "description": "A labyrinth game in Lua, with achievements.",
+  "gives": "pack",
+  "on_leptos": true,
+  "needs": [
+    "make"
+  ],
+  "build": [
+    "make",
+    "DEVKIT=",
+    "lapp"
+  ],
+  "pack": "labyrinth.lapp"
+}
