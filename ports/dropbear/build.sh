@@ -56,7 +56,7 @@ cd "$BUILD"
 "$DK/bin/leptos-cc" -O2 -Wall -c "$HERE/leptos.c" -o leptos.o
 "$SRC/configure" --host=x86_64-leptos-linux-gnu \
     --build="$("$SRC/src/config.guess")" \
-    CC="$DK/bin/leptos-cc" CPPFLAGS="-I$HERE/compat" LIBS="$BUILD/leptos.o" \
+    CC="$DK/bin/leptos-cc" CPPFLAGS="-I$HERE/compat -ffile-prefix-map=$SRC/=" LIBS="$BUILD/leptos.o" \
     ac_cv_header_libgen_h=no --prefix=/apps/dropbear \
     --enable-bundled-libtom --disable-zlib --disable-pam --disable-syslog \
     --disable-shadow --disable-lastlog --disable-utmp --disable-utmpx \

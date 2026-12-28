@@ -100,7 +100,9 @@ NC=$DK/ports/ncurses/dist
 # config.site says why --host is linux, and what each answer is for.
 # configure again when LeptOS's libc is newer than what it found, or the
 # answers changed.
+# MAP: asserts name source files, not where they are on this machine.
 L=$BUILD/leptos
+MAP="-ffile-prefix-map=$SRC/="
 mkdir -p "$L"
 cd "$L"
 if [ ! -f Makefile ] || [ "$DK/lib/libc.so" -nt config.status ] || \
@@ -123,7 +125,12 @@ if [ ! -f Makefile ] || [ "$DK/lib/libc.so" -nt config.status ] || \
         echo "build.sh: Modules/Setup.stdlib is not *static*: config.site was not read" >&2; exit 1; }
 fi
 cp "$HERE/Setup.local" Modules/Setup.local
-make -j"$JOBS" python
+# getpath keeps the source folder (VPATH) for a Python run from its build
+# folder, which this one never is.
+grep -q "DVPATH='\"/build\"'" Makefile ||
+    sed -i "s|-DVPATH='\"\$(VPATH)\"'|-DVPATH='\"/build\"'|" Makefile
+[ "$(cat .leptos-map 2>/dev/null)" = "$MAP" ] || { make clean > /dev/null; echo "$MAP" > .leptos-map; }
+make -j"$JOBS" CFLAGS_NODIST="$MAP" python
 # What was left out, and why (missing, disabled, n/a).
 make checksharedmods 2>&1 | sed -n '/^The following modules/,$p'
 
@@ -141,6 +148,8 @@ P=$STAGE/apps/python/lib/python$SERIES
       lib-dynload site-packages config-$SERIES-* __phello__ \
       _pyrepl/windows_console.py )
 find "$P" -name __pycache__ -prune -exec rm -rf {} +
+# sysconfig: the compiler by name, no folders of this machine.
+sed -i "s|$DK/bin/||g; s|$BUILD|/build|g; s|$DK|/devkit|g" "$P"/_sysconfigdata_*.py
 # Tracebacks name a module by where it is on LeptOS: in the zip.
 "$HOSTPY" -m compileall -q -b -j"$JOBS" --invalidation-mode unchecked-hash \
     -s "$P" -p /apps/python/lib/python313.zip "$P" >/dev/null

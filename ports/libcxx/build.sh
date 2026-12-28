@@ -64,6 +64,8 @@ set(CMAKE_C_COMPILER "$DK/bin/leptos-c++")
 set(CMAKE_CXX_COMPILER "$DK/bin/leptos-c++")
 set(CMAKE_ASM_COMPILER "$DK/bin/leptos-c++")
 set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
+# Asserts name source files: not where they are on this machine.
+add_compile_options("-ffile-prefix-map=$SRC/=")
 TOOLCHAIN
 TC="-DCMAKE_TOOLCHAIN_FILE=$BUILD/toolchain.cmake -DCMAKE_BUILD_TYPE=Release -G Ninja"
 STAGE=$BUILD/stage

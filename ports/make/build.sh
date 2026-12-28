@@ -54,13 +54,16 @@ fi                                      # (else: already applied)
 # so make waits for a job token with read() and SIGCHLD.
 # configure again when LeptOS's libc is newer than what it found: a new
 # devkit brings functions (mkfifo, ttyname, ...) that change config.h.
+# MAP: messages name source files, not where they are on this machine.
+MAP="-ffile-prefix-map=$SRC/="
 mkdir -p "$BUILD"
 cd "$BUILD"
-if [ ! -f Makefile ] || [ "$DK/lib/libc.so" -nt config.status ]; then
+if [ ! -f Makefile ] || ! grep -q -e "$MAP" Makefile || [ "$DK/lib/libc.so" -nt config.status ]; then
     rm -f config.cache
     "$SRC/configure" --host=x86_64-leptos-linux-gnu --build="$("$SRC/build-aux/config.guess")" \
-        CC="$DK/bin/leptos-cc" CPPFLAGS=-DPOSIX \
+        CC="$DK/bin/leptos-cc" CPPFLAGS="-DPOSIX $MAP" \
         --prefix=/apps/make --disable-nls --without-guile
+    make clean > /dev/null
 fi
 make -j"$(nproc)"
 

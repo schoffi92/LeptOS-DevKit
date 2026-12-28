@@ -53,6 +53,7 @@ if command -v ninja >/dev/null; then GEN=Ninja; else GEN="Unix Makefiles"; fi
 cmake -S "$SRC" -B "$BUILD" -G "$GEN" \
     -DCMAKE_TOOLCHAIN_FILE="$DK/cmake/leptos.cmake" \
     -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_C_FLAGS="-ffile-prefix-map=$SRC/=" \
     -DLIBUV_BUILD_SHARED=OFF \
     -DBUILD_TESTING=ON
 cmake --build "$BUILD" --target uv_a uv_run_tests_a

@@ -82,6 +82,7 @@ if command -v ninja >/dev/null; then GEN=Ninja; else GEN="Unix Makefiles"; fi
 cmake -S "$SRC" -B "$BUILD" -G "$GEN" \
     -DCMAKE_TOOLCHAIN_FILE="$DK/cmake/leptos.cmake" \
     -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_C_FLAGS="-ffile-prefix-map=$SRC/=" -DCMAKE_CXX_FLAGS="-ffile-prefix-map=$SRC/=" \
     -DCMAKE_INSTALL_PREFIX=/apps/cmake \
     -DUNIX=1 \
     -DBUILD_TESTING=OFF -DBUILD_CursesDialog=OFF -DBUILD_QtDialog=OFF \
@@ -104,7 +105,7 @@ mkdir -p pack
 for b in cmake ctest cpack; do
     strip -o "pack/$b" "$P/bin/$b"
 done
-tar -czf "pack/cmake-$SERIES.tar.gz" -C "$P/share/cmake-$SERIES" .
+tar --owner=0 --group=0 --numeric-owner -czf "pack/cmake-$SERIES.tar.gz" -C "$P/share/cmake-$SERIES" .
 sha256sum "pack/cmake-$SERIES.tar.gz" | cut -c1-16 > "pack/cmake-$SERIES.id"
 if [ -f "$PACK_KEY" ]; then KEY=$PACK_KEY; else KEY=; fi
 set -- bin/cmake=pack/cmake bin/ctest=pack/ctest bin/cpack=pack/cpack \

@@ -75,6 +75,7 @@ cp -R "$HERE/files/." "$SRC/"
 "$CMAKE" -S "$SRC" -B "$BUILD" -G Ninja \
     -DCMAKE_TOOLCHAIN_FILE="$DK/cmake/leptos.cmake" \
     -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_C_FLAGS="-ffile-prefix-map=$SRC/=" -DCMAKE_CXX_FLAGS="-ffile-prefix-map=$SRC/=" \
     -DLIBTYPE=STATIC \
     -DALSOFT_UTILS=ON -DALSOFT_NO_CONFIG_UTIL=ON \
     -DALSOFT_EXAMPLES=ON \

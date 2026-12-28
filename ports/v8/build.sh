@@ -82,6 +82,10 @@ python3 tools/gyp/gyp_main.py -f ninja -I common.gypi -I config.gypi --depth=. \
 python3 "$HERE/dedup-ninja.py" "$OUT"
 
 # ---- Build -------------------------------------------------------------
+# ninja does not know the C++ library: relink when it changed.
+for l in "$DK/lib/libc++.a" "$DK/lib/libc++abi.a" "$DK/lib/libunwind.a"; do
+    [ ! "$l" -nt "$OUT/d8" ] || rm -f "$OUT/d8"
+done
 ninja -C "$OUT" d8
 
 # ---- d8.lapp and dist/ -------------------------------------------------

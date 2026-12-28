@@ -99,8 +99,13 @@ if [ ! -f "$OUT/build.ninja" ] || [ "$(cat .leptos-configured 2>/dev/null)" != "
 fi
 
 # ---- Build -------------------------------------------------------------
-# ninja does not know libuv.a (it comes as -luv): relink when it changed.
-[ ! "$UV/lib/libuv.a" -nt "$OUT/node" ] || rm -f "$OUT/node"
+# ninja does not know libuv.a (it comes as -luv) nor the C++ library:
+# relink when they changed.
+for l in "$UV/lib/libuv.a" "$DK/lib/libc++.a" "$DK/lib/libc++abi.a" "$DK/lib/libunwind.a"; do
+    [ ! "$l" -nt "$OUT/node" ] || rm -f "$OUT/node"
+done
+# process.config is in the program: no folders of this machine in it.
+if grep -q "$DK" config.gypi; then sed -i "s|$DK|/devkit|g" config.gypi; fi
 ninja -C "$OUT" -j "$JOBS" node
 
 # ---- node.lapp ---------------------------------------------------------

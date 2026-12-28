@@ -52,14 +52,16 @@ FLAGS="-O2 -DSQLITE_THREADSAFE=1 -DSQLITE_MAX_MMAP_SIZE=0 -DHAVE_MREMAP=0 \
  -DSQLITE_ENABLE_COLUMN_METADATA -DSQLITE_ENABLE_STAT4 \
  -Dfchmod=sqlite_leptos_fchmod -Dfchown=sqlite_leptos_fchown \
  -Dgethostname=sqlite_leptos_gethostname"
+# MAP: messages name source files, not where they are on this machine.
+MAP="-ffile-prefix-map=$SRC/="
 rm -rf "$BUILD"
 mkdir -p "$BUILD"
 cd "$BUILD"
 # -fPIC: so that it can go into a shared object too, as lsqlite.so
 # (in the background: shell.c below is compiled meanwhile)
-"$DK/bin/leptos-cc" $FLAGS -fPIC -c "$SRC/sqlite3.c" -o sqlite3.o &
+"$DK/bin/leptos-cc" $FLAGS $MAP -fPIC -c "$SRC/sqlite3.c" -o sqlite3.o &
 library=$!
-"$DK/bin/leptos-cc" $FLAGS -c "$SRC/shell.c" -o shell.o
+"$DK/bin/leptos-cc" $FLAGS $MAP -c "$SRC/shell.c" -o shell.o
 wait $library
 "$DK/bin/leptos-cc" -O2 -fPIC -c "$HERE/leptos.c" -o leptos.o
 ar rcs libsqlite3.a sqlite3.o leptos.o
