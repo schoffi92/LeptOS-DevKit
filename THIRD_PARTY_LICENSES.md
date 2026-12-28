@@ -30,6 +30,7 @@ port builds, along with the licenses of the libraries inside it.
 | `node` | MIT; the libraries in it have others, all in its `LICENSE` |
 | `openal` | LGPL-2.0-or-later |
 | `quickjs-ng` | MIT |
+| `rsync` | GPL-3.0-or-later, with popt (MIT) and zlib inside |
 | `rust` | MIT or Apache-2.0, as you choose (`LICENSE-MIT`, `LICENSE-APACHE`); the changes to LLVM's libunwind: Apache-2.0 with LLVM exceptions (`../libcxx/LICENSE`) |
 | `sqlite` | public domain |
 | `v8` | BSD-3-Clause |

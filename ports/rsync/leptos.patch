@@ -1,0 +1,347 @@
+diff --git a/clientserver.c b/clientserver.c
+index 586cc05..1505ae9 100644
+--- a/clientserver.c
++++ b/clientserver.c
+@@ -143,6 +143,10 @@ const char undetermined_hostname[] = "UNDETERMINED";
+  * @return -1 for error in startup, or the result of client_run().
+  * Either way, it eventually gets passed to exit_cleanup().
+  **/
++#ifdef RSYNC_LEPTOS
++int leptos_relay(int sock, int *f_in, int *f_out);	/* leptos.c */
++#endif
++
+ int start_socket_client(char *host, int remote_argc, char *remote_argv[],
+ 			int argc, char *argv[])
+ {
+@@ -172,6 +176,19 @@ int start_socket_client(char *host, int remote_argc, char *remote_argv[],
+ 	setup_iconv();
+ #endif
+ 
++#ifdef RSYNC_LEPTOS
++	/* A receiving rsync forks, and a forked child gets no sockets. */
++	if (!am_sender) {
++		int f_in, f_out;
++		if (leptos_relay(fd, &f_in, &f_out) < 0) {
++			rsyserr(FERROR, errno, "relay");
++			exit_cleanup(RERR_IPC);
++		}
++		ret = start_inband_exchange(f_in, f_out, user, remote_argc, remote_argv);
++		return ret ? ret : client_run(f_in, f_out, -1, argc, argv);
++	}
++#endif
++
+ 	ret = start_inband_exchange(fd, fd, user, remote_argc, remote_argv);
+ 
+ 	return ret ? ret : client_run(fd, fd, -1, argc, argv);
+diff --git a/flist.c b/flist.c
+index 282fe81..f80f278 100644
+--- a/flist.c
++++ b/flist.c
+@@ -1803,6 +1803,20 @@ struct file_struct *make_file(const char *fname, struct file_list *flist,
+ 		st.st_mtime = time(NULL); /* The mtime on the device is not up-to-date, so set it to "now". */
+ 	}
+ 
++#ifdef RSYNC_LEPTOS
++	/* A file system without times cannot say when a file changed. If they
++	 * went out as 0, the other side would take a file changed since, but
++	 * as long as before, for the same one and skip it. "Now" is not what
++	 * it has (but for a copy made this very second), so it compares the
++	 * contents. */
++	if (NO_FILE_TIMES(st)) {
++		static time_t now;
++		if (!now)
++			now = time(NULL);
++		st.st_mtime = now;
++	}
++#endif
++
+ #ifdef ST_MTIME_NSEC
+ 	{
+ 		uint32 nsec = wire_mtime_nsec_from_stat(&st);
+diff --git a/hlink.c b/hlink.c
+index 0c05555..ded0acb 100644
+--- a/hlink.c
++++ b/hlink.c
+@@ -491,6 +491,16 @@ int hard_link_one(struct file_struct *file, const char *fname,
+ {
+ 	if (do_link_at(oldname, fname) < 0) {
+ 		enum logcode code;
++#ifdef RSYNC_LEPTOS
++		/* RatFS has no hard links: a copy then, not a missing file.
++		 * (terse: the caller makes one itself.) */
++		if (errno == EPERM && !terse
++		 && copy_file(oldname, fname, -1, file->mode & INITACCESSPERMS) == 0) {
++			set_file_attrs(fname, file, NULL, NULL, 0);
++			file->flags |= FLAG_HLINK_DONE;
++			return 1;
++		}
++#endif
+ 		if (terse) {
+ 			if (!INFO_GTE(NAME, 1))
+ 				return 0;
+diff --git a/io.c b/io.c
+index 7fbd5a6..f387112 100644
+--- a/io.c
++++ b/io.c
+@@ -1216,7 +1216,7 @@ void send_msg_success(const char *fname, int num)
+ 		/* The dev/ino is consumed only by the sender's --remove-source-files
+ 		 * same-file safety check (successful_send), so skip the per-file
+ 		 * stat entirely otherwise -- it's sent but never read. */
+-		if (remove_source_files && stat(fname, &st) == 0) {
++		if (remove_source_files && do_stat(fname, &st) == 0) {
+ 			SIVAL64(num_dev_ino_buf, 4, st.st_dev);
+ 			SIVAL64(num_dev_ino_buf, 4+8, st.st_ino);
+ 		} else {
+diff --git a/main.c b/main.c
+index 63c35a1..964af98 100644
+--- a/main.c
++++ b/main.c
+@@ -1950,6 +1950,16 @@ int main(int argc,char *argv[])
+ 	if (write_batch < 0)
+ 		dry_run = 1;
+ 
++#ifdef RSYNC_LEPTOS
++	/* rsync keeps a daemon's clients inside its modules with openat() and
++	 * its kin, or chroot(). LeptOS has neither, nor do forked children get
++	 * the connection's socket. */
++	if (am_daemon) {
++		fprintf(stderr, "rsync's daemon does not run on LeptOS: use rsync over SSH.\n");	/* not to its log */
++		exit_cleanup(RERR_UNSUPPORTED);
++	}
++#endif
++
+ 	if (am_server) {
+ #ifdef ICONV_CONST
+ 		setup_iconv();
+diff --git a/rsync.c b/rsync.c
+index 19a371d..70a6ceb 100644
+--- a/rsync.c
++++ b/rsync.c
+@@ -613,8 +613,10 @@ int set_file_attrs(const char *fname, struct file_struct *file, stat_x *sxp,
+ 	 * attacker controls the latter via the flip, and a dir component that has
+ 	 * just been flipped to a symlink must still take the pinned path so the
+ 	 * O_NOFOLLOW open refuses it -- otherwise the lchown would launder it. */
++#ifndef RSYNC_LEPTOS	/* no fchmod() or fchown(): only the path will do */
+ 	op_pin = operator_path_resolve && dfd < 0 && !symlink_optout_allowed()
+ 	      && (S_ISREG(new_mode) || S_ISDIR(new_mode) || S_ISFIFO(new_mode));
++#endif
+ 	if (op_pin) {
+ 		op_leaf_fd = do_open_at(fname, O_RDONLY | O_NONBLOCK | O_NOCTTY | O_CLOEXEC, 0);
+ 		/* When running as root (the uid-0 trust-laundering case) an O_RDONLY open
+diff --git a/rsync.h b/rsync.h
+index adf9bf1..a7942ae 100644
+--- a/rsync.h
++++ b/rsync.h
+@@ -412,6 +412,18 @@ enum delret {
+ #endif
+ #endif
+ 
++#ifdef RSYNC_LEPTOS
++/* LeptOS has the names but not the calls: no openat() and the like, no
++ * descriptor for a directory, and open() ignores O_NOFOLLOW and O_DIRECTORY.
++ * Without the names rsync uses its code for systems that lack them. */
++#undef AT_FDCWD
++#undef AT_SYMLINK_NOFOLLOW
++#undef O_NOFOLLOW
++#undef O_DIRECTORY
++#undef O_NOATIME
++#undef O_PATH
++#endif
++
+ /* O_CLOEXEC is absent on some still-supported targets.  Defining it to zero
+  * preserves the open flags there; the test macro exercises that fallback on
+  * build hosts that provide O_CLOEXEC. */
+@@ -786,6 +798,27 @@ struct ht_int64_node {
+ #define BIGPATHBUFLEN (MAXPATHLEN+1024)
+ #endif
+ 
++#ifdef RSYNC_LEPTOS
++/* RatFS's limit, for the names of temporary files (ext2 would take 255). */
++#undef NAME_MAX
++#define NAME_MAX 123
++
++/* RatFS keeps no times: all of a file's read 0. (On ext2 a file dated 1970
++ * still has a ctime.) */
++#define NO_FILE_TIMES(st) ((st).st_mtime == 0 && (st).st_ctime == 0)
++#endif
++
++#ifdef __LeptOS__
++/* The libc's st_ino has 16 bits, too few to tell files apart: do_stat() and
++ * do_lstat() put the whole number in a spare field. */
++#define st_ino st_spare4[0]
++
++/* No device files, and so no numbers of theirs in the libc. */
++#define major(dev) ((int)((dev) >> 8 & 0xff))
++#define minor(dev) ((int)((dev) & 0xff))
++#define makedev(major, minor) ((dev_t)((major) << 8 | (minor)))
++#endif
++
+ #ifndef NAME_MAX
+ #define NAME_MAX 255
+ #endif
+diff --git a/sender.c b/sender.c
+index c1b9039..eab3896 100644
+--- a/sender.c
++++ b/sender.c
+@@ -80,6 +80,24 @@ static const char *orig_subdir(const char *path)
+ 	return *path == '/' ? "" : orig_dir + module_dirlen;
+ }
+ 
++#ifdef RSYNC_LEPTOS
++/* open() cannot refuse a symlink here: do_open_nofollow() looks first, and
++ * then whether it got the file it saw. */
++#define O_NOFOLLOW 0
++static int open_leaf(const char *anchor, const char *relpath)
++{
++	char full[MAXPATHLEN];
++
++	if (!anchor)
++		return do_open_nofollow(relpath, O_RDONLY);
++	if (pathjoin(full, sizeof full, anchor, relpath) >= sizeof full) {
++		errno = ENAMETOOLONG;
++		return -1;
++	}
++	return do_open_nofollow(full, O_RDONLY);
++}
++#endif
++
+ static int secure_sender_parent_fd(struct file_struct *file, const char *fname, const char **bname_p)
+ {
+ #if defined AT_FDCWD && defined O_NOFOLLOW && defined O_DIRECTORY
+@@ -252,6 +270,9 @@ static int sender_open_confined(const char *anchor, const char *relpath, int fla
+ 	if (dfd < 0)
+ 		return secure_relative_open(anchor, relpath, flags | O_NOFOLLOW, 0);
+ 	return openat(dfd, bname, flags | O_NOFOLLOW, 0);
++#elif defined RSYNC_LEPTOS
++	(void)flags;
++	return open_leaf(anchor, relpath);
+ #else
+ 	/* No *at() support: secure_relative_open is a plain open() here (no walk,
+ 	 * so nothing to amortise); use it directly to keep the anchor semantics. */
+@@ -335,6 +356,8 @@ static int sender_open_copylinks_confined(const char *anchor, const char *relpat
+ 	}
+ 	errno = ELOOP;
+ 	return -1;
++#elif defined RSYNC_LEPTOS
++	return open_leaf(anchor, relpath);
+ #else
+ 	return secure_relative_open(anchor, relpath, O_RDONLY | O_NOFOLLOW, 0);
+ #endif
+@@ -448,6 +471,10 @@ void successful_send(int ndx)
+ 		return;
+ 	}
+ 
++#ifdef RSYNC_LEPTOS
++	if (NO_FILE_TIMES(st))	/* make_file() did the same */
++		st.st_mtime = file->modtime;
++#endif
+ 	if (st.st_size != F_LENGTH(file) || st.st_mtime != file->modtime
+ #ifdef ST_MTIME_NSEC
+ 	 || (NSEC_BUMP(file) && (uint32)st.ST_MTIME_NSEC != F_MOD_NSEC(file))
+diff --git a/syscall.c b/syscall.c
+index dd41da8..6329bb5 100644
+--- a/syscall.c
++++ b/syscall.c
+@@ -2367,9 +2367,42 @@ int do_mkstemp(char *template, mode_t perms)
+ #endif
+ }
+ 
++#ifdef __LeptOS__
++#include <lept/fs.h>
++/* stat() or lstat(), with the file's whole number (rsync.h). */
++static int leptos_stat(const char *path, STRUCT_STAT *st, int follow)
++{
++	struct fs_stat fs;
++	char full[MAXPATHLEN * 2];
++	size_t len = 0;
++
++	if ((follow ? stat(path, st) : lstat(path, st)) < 0)
++		return -1;
++	if (*path != '/') {
++		if (!getcwd(full, MAXPATHLEN))
++			return -1;
++		len = strlen(full);
++		full[len++] = '/';
++	}
++	if (strlcpy(full + len, path, sizeof full - len) >= sizeof full - len) {
++		errno = ENAMETOOLONG;
++		return -1;
++	}
++	if ((follow ? fs_stat(full, &fs) : fs_lstat(full, &fs)) < 0) {
++		errno = ENOENT;
++		return -1;
++	}
++	st->st_ino = fs.inode;
++	return 0;
++}
++#endif
++
+ int do_stat(const char *path, STRUCT_STAT *st)
+ {
+ 	RETURN_ERROR_IF_NULL(path);
++#ifdef __LeptOS__
++	return leptos_stat(path, st, 1);
++#endif
+ #ifdef USE_STAT64_FUNCS
+ 	return stat64(path, st);
+ #else
+@@ -2380,6 +2413,9 @@ int do_stat(const char *path, STRUCT_STAT *st)
+ int do_lstat(const char *path, STRUCT_STAT *st)
+ {
+ 	RETURN_ERROR_IF_NULL(path);
++#ifdef __LeptOS__
++	return leptos_stat(path, st, 0);
++#endif
+ #ifdef SUPPORT_LINKS
+ # ifdef USE_STAT64_FUNCS
+ 	return lstat64(path, st);
+@@ -2921,7 +2957,13 @@ int do_open_nofollow(const char *pathname, int flags)
+ 		}
+ 		return -1;
+ 	}
++#ifdef __LeptOS__
++#undef st_ino	/* fstat() has only the 16 bits, so compare those of both */
++#endif
+ 	if (l_st.st_dev != f_st.st_dev || l_st.st_ino != f_st.st_ino) {
++#ifdef __LeptOS__
++#define st_ino st_spare4[0]
++#endif
+ 		errno = EINVAL;
+ 		goto close_and_return_error;
+ 	}
+diff --git a/util1.c b/util1.c
+index d58015c..89d6cf6 100644
+--- a/util1.c
++++ b/util1.c
+@@ -408,6 +408,7 @@ int copy_file(const char *source, const char *dest, int tmpfilefd, mode_t mode)
+ 	 * enforced) and restored, leaving the caller's value for the dest side -- this
+ 	 * is why confining the source here does not re-open the copy_xattrs dest
+ 	 * race the way wrapping the whole copy_altdest_file would. */
++#ifndef RSYNC_LEPTOS	/* the parents cannot be held here; the file itself is checked below */
+ 	if (secure_relpath_active() && source && *source && source[0] != '/')
+ 		ifd = secure_relative_open(NULL, source, O_RDONLY | O_NOFOLLOW, 0);
+ #if defined AT_FDCWD && defined O_NOFOLLOW && defined O_DIRECTORY
+@@ -429,6 +430,7 @@ int copy_file(const char *source, const char *dest, int tmpfilefd, mode_t mode)
+ 	}
+ #endif
+ 	else
++#endif
+ 		ifd = do_open_nofollow(source, O_RDONLY);
+ 	if (ifd < 0) {
+ 		int save_errno = errno;
+@@ -1453,6 +1455,7 @@ int change_dir(const char *dir, int set_path_only)
+ 				 * traversal with a plain chdir to the accumulated path, the same
+ 				 * legacy behaviour the per-operation sites grant under the opt-out. */
+ 				chdir_failed = chdir(curr_dir) != 0;
++#ifndef RSYNC_LEPTOS	/* no descriptor for a directory, no fchdir() */
+ 			} else if (!am_chrooted && !am_sender && !insecure_links) {
+ 				/* Non-daemon receiver: confine the operator-named relative
+ 				 * destination like the absolute case above -- refuse a component
+@@ -1466,6 +1469,7 @@ int change_dir(const char *dir, int set_path_only)
+ 					chdir_failed = fchdir(dfd) != 0;
+ 					close(dfd);
+ 				}
++#endif
+ 			} else {
+ 				chdir_failed = chdir(curr_dir) != 0;
+ 			}

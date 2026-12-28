@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "name": "rsync",
+  "version": "3.5.2",
+  "type": "native-app",
+  "entry": { "exec": "bin/rsync", "args": ["--help"] },
+  "terminal": true,
+  "title": "rsync",
+  "description": "rsync 3.5.2: copies files and folders, here or to and from another computer over SSH (with the Dropbear pack), sending only what changed. Run it from a shell as /apps/rsync/bin/rsync.",
+  "company": "rsync project (GPL-3.0-or-later; LeptOS port)",
+  "files": [
+    { "path": "bin/rsync", "mode": "0755", "uid": 0, "gid": 0 },
+    { "path": "share/doc/rsync/LICENSE", "mode": "0644", "uid": 0, "gid": 0 }
+  ],
+  "permissions": [],
+  "needs": []
+}
