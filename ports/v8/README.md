@@ -29,7 +29,11 @@ builtins and the startup snapshot are most of it.
 ## How it differs from V8 on Linux
 
 - **Jitless.** LeptOS never lets memory be writable and executable at
-  once, and `mmap` refuses executable pages. V8 is built in "lite mode":
+  once. A JIT that writes its code first and then makes it executable
+  works there (`ports/luajit`), and V8 can work so
+  (`--write-protect-code-memory`), but it also reserves 128 MB for code,
+  which on LeptOS is real memory; that has not been tried. V8 is built in
+  "lite mode":
   JavaScript runs in V8's interpreter (Ignition), with the builtins compiled
   into the program, and V8 makes no code at run time. Expect it several
   times slower than V8 with its JIT, and still faster than most other

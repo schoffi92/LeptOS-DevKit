@@ -81,6 +81,7 @@ void *h_mmap(void *a, unsigned long n, int prot, int fl, int fd, long off)
 {
     return (void *)syscall(SYS_mmap, a, n, prot, fl, fd, off);
 }
+int h_mprotect(void *a, unsigned long n, int prot) { return syscall(SYS_mprotect, a, n, prot); }
 void h_futex_wait(volatile unsigned *p, unsigned v, const long *left)
 {
     int e = errno;

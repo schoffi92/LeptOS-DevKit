@@ -402,6 +402,8 @@ static int64_t kernel(uint64_t n, uint64_t a, uint64_t b, uint64_t c, uint64_t d
         return e < 0 && e > -4096 ? RAT_ENOSPC : e;
     case SYS_MUNMAP: return SC(SYS_munmap, a, b) ? RAT_EINVAL : 0;
     case SYS_MPROTECT:
+        /* As LeptOS: never writable and executable at once. */
+        if ((c & RAT_PROT_WRITE) && (c & RAT_PROT_EXEC)) return RAT_EPERM;
         return SC(SYS_mprotect, a, b, PROT_READ | (c & RAT_PROT_WRITE ? PROT_WRITE : 0) |
                   (c & RAT_PROT_EXEC ? PROT_EXEC : 0)) ? RAT_EINVAL : 0;
     case SYS_FUTEX_WAIT:

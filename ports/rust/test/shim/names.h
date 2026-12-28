@@ -36,6 +36,7 @@ int h_stat(int how, int fd, const char *path, struct nstat *st);
 long h_fcntl(int fd, int cmd, long arg);
 long h_ioctl(int fd, int cmd, void *arg);
 void *h_mmap(void *a, unsigned long n, int prot, int flags, int fd, long off);
+int h_mprotect(void *a, unsigned long n, int prot);
 void h_futex_wait(volatile unsigned *p, unsigned v, const long *left);
 void h_futex_wake(volatile unsigned *p, int n);
 void h_now(int monotonic, long t[2]);

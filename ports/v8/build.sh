@@ -11,7 +11,7 @@
 # ninja, curl, about 3 GB of disk and an hour on 12 cores.
 #
 # V8 is built "lite" (jitless: the interpreter and the builtins compiled in;
-# LeptOS never lets memory be writable and executable at once, so no JIT),
+# a JIT has not been tried on LeptOS, see README.md),
 # without WebAssembly, pointer compression, Intl or the inspector.
 #
 # Environment: WORK, where the sources and the build go (default ./work;

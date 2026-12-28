@@ -20,6 +20,8 @@ echo "== hidden"; $R --hidden --no-ignore -l needle .hidden no.log --sort path |
 echo "== many"; $R -c needle many --threads 8 | wc -l
 echo "== one"; $R -c needle many --threads 1 | wc -l
 echo "== pcre2"; $R -oP '(?<=a )needle' a.txt | cat
+echo "== jit"; $R --pcre2-version
+echo "== backref"; $R -cP '^(\d)(\d)\2\1$' long
 echo "== unicode"; $R -o '\w+$' sub/deep | cat
 echo "== replace"; $R needle -r pin a.txt | cat
 echo "== json"; $R --json needle a.txt | grep -c '"type":"match"'
@@ -43,6 +45,8 @@ no.log" "$(part hidden)"
 check "8 threads" 300 "$(part many | xargs)"
 check "1 thread" 300 "$(part one | xargs)"
 check "-P" needle "$(part pcre2)"
+check "-P: machine code" 1 "$(part jit | grep -c 'JIT is available')"
+check "-P: back references" 90 "$(part backref)"
 check "Unicode" "sub/deep/ő.txt:ű" "$(part unicode)"
 check "-r" "a pin here" "$(part replace)"
 check "--json" 1 "$(part json | xargs)"

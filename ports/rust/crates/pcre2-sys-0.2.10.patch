@@ -1,12 +1,13 @@
 --- a/build.rs
 +++ b/build.rs
-@@ -137,5 +137,9 @@
+@@ -137,5 +137,10 @@
      if target.contains("apple-ios") || target.contains("apple-tvos") {
          return;
      }
-+    // LeptOS gives no memory that is writable and executable at once.
++    // LeptOS gives no memory that is writable and executable at once: the
++    // compiler writes its code first and then makes it executable.
 +    if target.contains("leptos") {
-+        return;
++        builder.define("SLJIT_WX_EXECUTABLE_ALLOCATOR", "1");
 +    }
      builder.define("SUPPORT_JIT", "1");
  }

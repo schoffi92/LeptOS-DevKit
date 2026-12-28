@@ -32,7 +32,7 @@ every run go into a file that `RIPGREP_CONFIG_PATH` names.
 |---|---|
 | **Threads** | one, as there is one CPU. `-j` can ask for up to 8, or 3 with `-z` and `--pre`: a program has 32 descriptors, and more threads would run out of them |
 | **Memory maps** | none, `--mmap` changes nothing: LeptOS would read the whole file into memory. ripgrep reads piece by piece, so a match in a binary file is reported as `binary file matches`, where other systems may show the line |
-| `-P` | without PCRE2's compiler to machine code (LeptOS gives no memory that is writable and executable), so slower than elsewhere. Without `-P` nothing changes |
+| `-P` | PCRE2 compiles patterns to machine code, as elsewhere. LeptOS gives no memory that is writable and executable at once, so PCRE2 writes the code first and then makes it executable (its `SLJIT_WX_EXECUTABLE_ALLOCATOR`) |
 | `-z` | starts `gzip`, `xz` and so on: only what is installed works |
 | `--sort modified` and its kin | RatFS, the system disk, keeps no file times: no order there |
 | **Its own output** | `rg x > out` leaves `out` out of the search. LeptOS tells only 16 bits of an open file's number, so ripgrep compares the length too. A file that has both in common with `out` would be left out as well: very unlikely, but possible |
@@ -47,4 +47,4 @@ tested, not a build for the PC:
   and with 12, and checks of what is in the table above. Left out are 8 of
   upstream's, for memory maps.
 - `test/run_leptos_tests.sh` runs it with LeptOS's own C library in the
-  simulator: 17 checks. Not tried there: `-z` and `--pre`.
+  simulator: 19 checks. Not tried there: `-z` and `--pre`.

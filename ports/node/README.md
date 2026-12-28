@@ -43,7 +43,7 @@ forms), `worker_threads` (with `SharedArrayBuffer` and `Atomics`), `timers`,
 
 | | Why |
 |---|---|
-| WebAssembly, WASI | Jitless V8 has no WebAssembly (LeptOS never lets memory be writable and executable at once) |
+| WebAssembly, WASI | Jitless V8 has no WebAssembly (why it is jitless: `ports/v8`) |
 | `fetch()` (experimental in 16) | undici parses HTTP with a WebAssembly build of llhttp; use `http`/`https` |
 | `--frozen-intrinsics` | It freezes WebAssembly's objects too, and there are none |
 | `--prof`, the CPU profiler | No samples: V8's sampler needs a `ucontext_t` in signal handlers (`ports/v8`) |

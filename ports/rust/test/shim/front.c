@@ -125,8 +125,16 @@ int ioctl(int fd, unsigned long cmd, ...)
     va_end(a);
     return h_ioctl(fd, number(l_ioctls, h_ioctls, COUNT(l_ioctls), (int)cmd, "ioctl"), arg);
 }
+/* As LeptOS: mmap gives no executable memory, and none is ever writable and
+   executable at once. */
+int mprotect(void *p, size_t n, int prot)
+{
+    if ((prot & PROT_WRITE) && (prot & PROT_EXEC)) { errno = EACCES; return -1; }
+    return h_mprotect(p, n, prot);
+}
 void *mmap(void *p, size_t n, int prot, int fl, int fd, off_t off)
 {
+    if (prot & PROT_EXEC) { errno = EACCES; return MAP_FAILED; }
     return h_mmap(p, n, prot, flags(l_maps, h_maps, COUNT(l_maps), fl, "mmap: flags"), fd, off);
 }
 
