@@ -9,6 +9,8 @@
 #include <stdint.h>
 
 #define PROTO_VERSION 1
+#define GUEST_FILES "/mnt/leptos"               /* where LeptOS's files are in the guest */
+#define FILES_TAG   "leptos"                    /* what the device calls them */
 #define FRAME_MAX  16384        /* bytes after a head */
 #define WINDOW     131072       /* bytes on their way without a CREDIT, each direction of a session */
 

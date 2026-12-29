@@ -16,9 +16,35 @@ linux -v                    # show the kernel's messages as it starts
 It needs an AMD processor with SVM, and the right to virtual machines: an
 administrator gives it with `sudo usermod -v NAME`.
 
-**Not there yet:** the network (so `apk add` cannot fetch anything), your
-LeptOS files inside Linux, and more than one window at a time. It has one
-processor and no graphics.
+**Not there yet:** the network (so `apk add` cannot fetch anything), and more
+than one window at a time. It has one processor and no graphics.
+
+## Your LeptOS files
+
+They are in `/mnt/leptos`: `/home/ann/notes` on LeptOS is
+`/mnt/leptos/home/ann/notes` in Linux. Linux starts in the folder you are in
+on LeptOS, so `linux grep -r word .` does what it says (from `/`, as on a
+start from the desktop, it is root's home in Linux).
+
+What Linux does there is done with your rights on LeptOS, no more: you are
+root in Linux, but LeptOS's own files stay read-only for you, and those you
+may not read cannot be read. **But all that you may change, Linux may change
+too:** `rm -rf /mnt/leptos/home/ann` deletes your files. In lists, your own
+files are root's and all others nobody's.
+
+What is different there:
+
+- What the file system on LeptOS cannot do, Linux cannot do there: RatFS keeps
+  no times (so `make` builds nothing anew, or everything), has no hard links
+  and shortens a file only to nothing. A path has at most 255 bytes.
+- Devices, pipes and sockets cannot be opened, nor files mapped for shared
+  writing. SQLite in WAL mode, for one, needs that.
+- File locks count among Linux programs, not between them and LeptOS's.
+- A link to `/x` on LeptOS shows as one to `/mnt/leptos/x`.
+- A file that Linux deletes while a program has it open is called
+  `.linux-deleted-...` on LeptOS until that program closes it. After a crash
+  such a file may be left; delete it.
+- Work with many small files is faster in Linux's own folders, such as `/root`.
 
 ## Your Linux is one file
 
@@ -28,8 +54,7 @@ room that Linux gives back is used again, though the file does not shrink.
 What Linux has flushed (`sync`) survives a crash or a power cut.
 Copy the file while Linux is not running, and you have a backup.
 
-You are root in this Linux, and that is root of the virtual machine only: on
-LeptOS the program has your rights and no others.
+Linux itself cannot open or delete that file.
 
 ## How it is made
 
@@ -41,6 +66,7 @@ LeptOS the program has your rights and no others.
 | `pc.c` | the old PC's parts: interrupts, timer, clock, serial port |
 | `virtio.c` | the PCI bus and what all virtio devices share |
 | `disk.c` | the disk and its file (`disk.h` describes that) |
+| `files.c` | LeptOS's files for Linux: a server for 9P2000.L |
 | `link.c` | the way to the agent; random numbers |
 | `session.c` | your terminal's side of a command |
 | `guest/init.c` | the agent: Linux's first program, starts what you ask for |
@@ -53,7 +79,9 @@ sources of all that is in the pack are.
 ## Tests
 
 `./build.sh tests`, then `test/run_host_tests.sh`. The disk file is tried
-against a copy in memory, with power cuts (`test/disktest.c`). The rest runs
+against a copy in memory, with power cuts (`test/disktest.c`), and the file
+server with millions of senseless messages (`test/filestest.c`, in an empty
+folder that is its root). The rest runs
 the program with real guests, on Linux's KVM (`test/hvm_kvm.c` stands in for
 `<hvm.h>`) in a QEMU that plays an AMD processor: `test/outer.sh`,
 `test/parts.sh`. **On LeptOS itself it has not run yet.**

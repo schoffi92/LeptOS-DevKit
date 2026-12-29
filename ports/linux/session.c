@@ -127,7 +127,10 @@ static void *signal_thread(void *set)
 static void start(void)
 {
     static const char *const pass[] = { "TERM", "LANG", "LC_ALL", "COLORTERM", "TZ" };
+    char folder[1024] = "";                     /* the one we are in; from the desktop (/): home */
     size_t n = sizeof(struct open) + 2, at;
+    if (!getcwd(folder, sizeof folder) || !strcmp(folder, "/")) *folder = 0;
+    n += strlen(GUEST_FILES) + strlen(folder);
     for (size_t i = 0; i < sizeof pass / sizeof *pass; i++) if (getenv(pass[i])) n += strlen(pass[i]) + strlen(getenv(pass[i])) + 2;
     for (char **w = command; *w; w++) n += strlen(*w) + 1;
     char *b = malloc(sizeof(struct frame) + n);
@@ -137,7 +140,7 @@ static void start(void)
     at = sizeof f;
     memcpy(b + at, &o, sizeof o);
     at += sizeof o;
-    b[at++] = 0;                                /* the folder: home */
+    at += (size_t)sprintf(b + at, "%s%s", *folder ? GUEST_FILES : "", folder) + 1;
     for (size_t i = 0; i < sizeof pass / sizeof *pass; i++)
         if (getenv(pass[i])) at += (size_t)sprintf(b + at, "%s=%s", pass[i], getenv(pass[i])) + 1;
     b[at++] = 0;

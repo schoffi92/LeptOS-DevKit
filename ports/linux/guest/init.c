@@ -125,7 +125,8 @@ static void run(int terminal, char **words, char **env, const char *folder)
     setenv("LOGNAME", "root", 1);
     setenv("SHELL", shell, 1);
     for (; *env; env++) putenv(*env);
-    if (!*folder || chdir(folder) != 0) if (chdir(home) != 0 && chdir("/") != 0) _exit(126);
+    if (!*folder || chdir(folder) != 0)
+        if (chdir(home) != 0 && chdir("/") != 0) _exit(126);
     if (*words) {
         execvp(words[0], words);
         fprintf(stderr, "linux: %s: %s\n", words[0], errno == ENOENT ? "not found" : strerror(errno));
@@ -361,6 +362,10 @@ int main(void)
     mounted("shm", "/dev/shm", "tmpfs", MS_NOSUID | MS_NODEV, "mode=1777");
     mounted("run", "/run", "tmpfs", MS_NOSUID | MS_NODEV, "mode=755");
     mounted("cgroup", "/sys/fs/cgroup", "cgroup2", MS_NOSUID | MS_NODEV | MS_NOEXEC, NULL);
+    mkdir("/mnt", 0755);
+    /* Nothing is kept of it here: LeptOS's programs change those files too. */
+    mounted(FILES_TAG, GUEST_FILES, "9p", MS_NOSUID | MS_NODEV,
+            "trans=virtio,version=9p2000.L,msize=65536,cache=none,access=any,noxattr");
     symlink("/proc/self/fd", "/dev/fd");
     symlink("/proc/self/fd/0", "/dev/stdin");
     symlink("/proc/self/fd/1", "/dev/stdout");

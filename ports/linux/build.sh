@@ -59,6 +59,7 @@ tests() {
     log test-linux gcc -O2 -g -Wall -Wextra -Iinc -Iuapi/include -static -o "$O/linux" *.c test/hvm_kvm.c -lz -lpthread
     log ptyrun gcc -O2 -static -o "$O/ptyrun" test/ptyrun.c -lutil
     log disktest gcc -O2 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover -o "$O/disktest" test/disktest.c disk.c
+    log filestest gcc -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover -o "$O/filestest" test/filestest.c -lpthread
     cp outer/arch/x86/boot/bzImage "$O/outer-kernel"
     cp "$SRC/alpine.tar.gz" "$O/"
 }

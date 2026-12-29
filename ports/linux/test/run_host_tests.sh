@@ -6,18 +6,25 @@
 HERE=$(cd "$(dirname "$0")" && pwd)
 B=$HERE/../build; TB=$B/test
 [ -x "$TB/linux" ] || { echo "run ./build.sh tests first" >&2; exit 2; }
-W=$(mktemp -d); trap 'rm -rf "${W:?}"' EXIT
-[ $# -gt 0 ] || set -- disk first pipe keep shell big
+W=$(mktemp -d); trap 'chmod -R u+rwx "$W"; rm -rf "${W:?}"' EXIT
+[ $# -gt 0 ] || set -- disk nonsense first pipe keep shell big files files2 user
 
 part() {
     if [ "$1" = disk ]; then
         for s in 1 2 3 4; do ASAN_OPTIONS=detect_leaks=0 timeout 100 "$TB/disktest" "$W" $s & done
         wait; echo ALL-DONE; return
     fi
+    if [ "$1" = nonsense ]; then
+        for s in 1 2 3 4; do
+            mkdir "$W/root$s"
+            ASAN_OPTIONS=detect_leaks=0 timeout 100 "$TB/filestest" "$W/root$s" $s 30 || echo "FAIL: seed $s: $?" &
+        done
+        wait; echo ALL-DONE; return
+    fi
     R=$W/$1; mkdir -p "$R/t"
     tar -xzf "$TB/alpine.tar.gz" -C "$R" --no-same-owner 2> /dev/null
     cp "$TB/linux" "$TB/ptyrun" "$B"/share/linux/* "$R/t/"
-    cp "$HERE/outer.sh" "$R/init"; chmod 755 "$R/init"
+    cp "$HERE/inside.sh" "$R/t/"; cp "$HERE/outer.sh" "$R/init"; chmod 755 "$R/init"
     { cat "$HERE/parts.sh"; echo "part_$1"; } > "$R/t/part"
     (cd "$R" && find . | cpio -o -H newc -R 0:0 --quiet | gzip -1) > "$W/$1.gz"
     # npt=0: QEMU 4.2's nested paging never gets a guest going.

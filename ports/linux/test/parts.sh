@@ -63,3 +63,29 @@ part_big() {
     echo yes | $L --reset 2>/dev/null; check "reset" "$? $(ls $HOME/.local/share/linux)" "0 "
     check "-m" "$($L -m 100 sh -c 'free -m | sed -n 2p' 2>/dev/null | awk '{print ($2 > 60 && $2 < 100)}')" 1
 }
+part_files() {
+    F=/tmp/share; mkdir -p $F/sub; echo leptos > $F/a; cd $F
+    check "a file, by its path and in the same folder" "$($L sh -c 'pwd; cat a; cat /mnt/leptos/tmp/share/a' | tr '\n' ' ')" "/mnt/leptos/tmp/share leptos leptos "
+    /t/linux --files /t sh /mnt/leptos/t/inside.sh 1 > /tmp/o 2>&1; cat /tmp/o
+    check "all of it went through" "$(grep -c '^end of it' /tmp/o)" 1
+    check "what Linux wrote is there" "$(md5sum < $F/big) $(cat $F/new) $(ls $F/many | wc -l)" "$(cat $F/big.sum | cut -d' ' -f1)  - from linux 300"
+    check "links, as LeptOS sees them" "$(readlink $F/abs) $(readlink $F/rel)" "/tmp/share/a a"
+    check "nothing hidden is left" "$(find $F -name '.linux*' | wc -l)" 0
+    check "modes" "$(stat -c %a $F/new)" 640
+}
+part_files2() {
+    F=/tmp/share; mkdir -p $F; echo leptos > $F/a
+    $L sh /mnt/leptos/t/inside.sh 2 > /tmp/o 2>&1; cat /tmp/o
+    check "all of it went through" "$(grep -c '^end of it' /tmp/o)" 1
+    check "as LeptOS sees it" "$(stat -c %a $F/ro) $(date -r $F/big2 +%Y) $(cat $F/ro)" "444 2020 ro"
+}
+part_user() {       # a user who may not do everything
+    F=/tmp/share; mkdir -p $F; echo leptos > $F/a; echo x > $F/new
+    adduser -D -H -u 1000 bob; mkdir -p /tmp/bob; chown bob /tmp/bob; chmod 666 /dev/kvm; chmod 600 $F/a; echo mine > /tmp/bob/f; chown bob /tmp/bob/f
+    su bob -s /bin/sh -c 'cd /tmp/bob; HOME=/tmp/bob /t/linux --files /t sh -c "
+        cat f; stat -c %U f; stat -c %U /mnt/leptos/tmp/share/a
+        cat /mnt/leptos/tmp/share/a; echo x > /mnt/leptos/etc/x; rm /mnt/leptos/tmp/share/new; chmod 777 /mnt/leptos/etc/passwd
+        D=/mnt/leptos/tmp/bob/.local/share/linux/disk; cat \$D | wc -c; rm -f \$D; sh -c \": > \$D\"; echo end"' > /tmp/o 2>&1; cat /tmp/o
+    check "only the rights of the user" "$(grep -c 'Permission denied\|not permitted' /tmp/o) $(head -4 /tmp/o | tail -3 | tr '\n' ' ') $(ls -d $F/new /etc/x 2>/dev/null)" "4 mine root nobody  $F/new"
+    check "its own disk is safe from it" "$(grep -c 'busy' /tmp/o) $(tail -1 /tmp/o) $(su bob -s /bin/sh -c 'HOME=/tmp/bob /t/linux --files /t echo still' 2>&1)" "3 end still"
+}

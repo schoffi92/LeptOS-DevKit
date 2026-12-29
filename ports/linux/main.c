@@ -21,6 +21,7 @@
 #include <zlib.h>
 
 #include "disk.h"
+#include "files.h"
 #include "guest.h"
 #include "link.h"
 #include "session.h"
@@ -108,7 +109,8 @@ static int usage(int code)
     fprintf(code ? stderr : stdout,
             "usage: linux [-m MIB] [-v] [COMMAND ...]\n"
             "       linux --reset\n"
-            "Without a command: a shell in Linux. What you change there is kept.\n");
+            "Without a command: a shell in Linux. What you change there is kept.\n"
+            "Your LeptOS files are in " GUEST_FILES " there.\n");
     return code;
 }
 
@@ -140,12 +142,13 @@ int main(int argc, char **argv)
         return 125;
     }
     if (session_prepare(argv + i) != 0 || device_add(disk_device(d)) != 0 || device_add(link_device(session_received)) != 0 ||
-        device_add(random_device()) != 0) {
+        device_add(random_device()) != 0 || device_add(files_device(path)) != 0) {
         fprintf(stderr, "linux: cannot start its devices\n");
         return 125;
     }
     int r = machine_run(), status = session_status();
     disk_flush(d);
+    files_end();
     if (r == 0 && status >= 0) return status;
     if (*session_trouble()) fprintf(stderr, "linux: %s\n", session_trouble());
     else if (r != 0 || status < 0) {
