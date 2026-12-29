@@ -29,6 +29,7 @@ const size_t posix_stack_size = 512 * 1024;
 
 #ifndef SHARE
 #define SHARE "/apps/sacl/share/sacl"
+#define CELL  "/apps/sacl/bin/sacl-cell"
 #endif
 
 #define CONTROLS 40
@@ -1168,7 +1169,7 @@ static void act(enum act a)
     case RIGHT: move_pedal(1); return;
     case CABLES: cable_dialog(); return;
     case ABOUT: about_pedal(); return;
-    case REVIVE: WITH(sacl_board_revive(board, view[chosen].id)); refresh(0); return;
+    case REVIVE: WITH(why = sacl_board_revive(board, view[chosen].id)); refresh(0); if (why) say(why); return;
     case REMOVE: remove_pedal(); return;
     case RENAME:
         WITH(snprintf(s, sizeof s, "%s", sacl_board_name(board)));
@@ -1311,6 +1312,7 @@ int main(int argc, char **argv)
     if (!(win = mgf_window("SACL", 980, 640, MGF_RESIZABLE))) { fprintf(stderr, "sacl: cannot open a window\n"); return 1; }
     build();
     if (!(shelf = sacl_shelf_new(pedals, linked ? 0 : cache)) || !(board = player_start(shelf))) { tell("SACL cannot start", "not enough memory"); return 1; }
+    sacl_shelf_cells(shelf, CELL);
     new_board();
     if (argc > 1) open_board(given);
     mgf_set_focus(row);

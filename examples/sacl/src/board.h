@@ -83,7 +83,9 @@ int sacl_board_get(struct sacl_board *, const char *id, const char *what, float 
 int sacl_board_words(struct sacl_board *, const char *id, const char *what, char *out, size_t size);
 const char *sacl_board_name(struct sacl_board *);
 void sacl_board_rename(struct sacl_board *, const char *name);
-void sacl_board_revive(struct sacl_board *, const char *id);    /* ...this */
+/* ...this. One that crashed or got stuck begins anew with its settings, but
+   without what it had recorded. 0, or why it cannot. */
+const char *sacl_board_revive(struct sacl_board *, const char *id);
 
 /* 1: mute a pedal that is too slow, for a board that is heard live. */
 void sacl_board_watch(struct sacl_board *, int on);

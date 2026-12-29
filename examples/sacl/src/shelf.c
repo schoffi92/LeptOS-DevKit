@@ -1,7 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-only
  * shelf.c - see shelf.h. */
 #include <dirent.h>
-#include <dlfcn.h>
 #include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -9,13 +8,14 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <zlib.h>
+#include "cell.h"
 #include "pack.h"
 #include "shelf.h"
 
 #define PATH 512
 
 struct sacl_shelf {
-    char folder[PATH], cache[PATH];
+    char folder[PATH], cache[PATH], cell[PATH];
     struct sacl_pedal *pedals;
 };
 
@@ -34,7 +34,14 @@ struct sacl_shelf *sacl_shelf_new(const char *folder, const char *cache)
     return s;
 }
 
-static void drop(struct sacl_pedal *p) { json_free(p->doc); free(p->face); free(p); }
+void sacl_shelf_cells(struct sacl_shelf *s, const char *program) { snprintf(s->cell, sizeof s->cell, "%s", program); }
+
+static void drop(struct sacl_pedal *p)
+{
+    for (uint32_t i = 0; i < SACL_CHAIN; i++) if (p->chain[i].cell) sacl_cell_forget(p->chain[i].fx);
+    json_free(p->doc); free(p->face);
+    free(p);
+}
 
 void sacl_shelf_free(struct sacl_shelf *s)
 {
@@ -69,21 +76,6 @@ static const char *put_library(const char *path, const unsigned char *data, size
 
 static const char *next_folder(const char *f) { f += strcspn(f, ":"); return *f ? f + 1 : f; }
 
-static int parts_there(const struct sacl_effect *f)
-{
-    if (!f->id || !f->name || !f->create || !f->destroy || !f->set || !f->get || (f->param_count && !f->params) || f->param_count > 256) return 0;
-    if (f->ports ? !f->ports->process || !f->ports->ins || !f->ports->outs || f->ports->ins > SACL_MAX_PORTS || f->ports->outs > SACL_MAX_PORTS : !f->process) return 0;
-    if (f->send && (!f->send->name || !f->send->file || !f->send->take)) return 0;
-    for (uint32_t i = 0; i < f->param_count; i++) {
-        const struct sacl_param *p = &f->params[i];
-        if (!p->id || !p->name || !(p->min <= p->max)) return 0;
-        if (p->flags & SACL_TEXT && (!f->text || !f->text->set || !f->text->get)) return 0;
-        if (p->flags & SACL_FILE && (!f->files || !f->files->load || !f->files->install || !f->files->collect || !f->files->unload)) return 0;
-        if (p->flags & SACL_SAVE && (!f->files || !f->files->save)) return 0;
-    }
-    return 1;
-}
-
 static const char *load_effect(struct sacl_shelf *s, const struct pack *pedal, const char *id, const struct sacl_effect **out)
 {
     char name[PATH + 64];
@@ -117,12 +109,9 @@ static const char *load_effect(struct sacl_shelf *s, const struct pack *pedal, c
     json_free(doc);
     pack_close(&fx);
     if (why) return why;
-    void *lib = dlopen(name, RTLD_NOW | RTLD_LOCAL);
-    const struct sacl_effect *(*entry)(void) = 0;
-    if (lib) *(void **)&entry = dlsym(lib, "sacl_effect_entry");
-    *out = entry ? entry() : 0;
-    if (!lib) return "an effect's library does not load";
-    if (!*out || (*out)->api != SACL_EFFECT_API || !parts_there(*out) || strcmp((*out)->id, id)) return "an effect's library is no good";
+    if (s->cell[0]) { *out = sacl_cell_about(s->cell, name, id, &why); return why; }
+    *out = sacl_effect_open(name, id);
+    if (!*out) return "an effect's library does not load, or is no good";
     return 0;
 }
 
@@ -139,6 +128,7 @@ static const char *load(struct sacl_shelf *s, const struct pack *pack, struct sa
         for (uint32_t i = 0; i < p->effects; i++) if (!strcmp(p->chain[i].id, id)) return "its chain is no good";
         strcpy(p->chain[p->effects].id, id);
         if ((why = load_effect(s, pack, fx, &p->chain[p->effects].fx))) return why;
+        p->chain[p->effects].cell = s->cell[0] != 0;
     }
     const struct sacl_ports *first = p->chain[0].fx->ports, *last = p->chain[p->effects - 1].fx->ports;
     p->ins = first ? first->ins : 1;

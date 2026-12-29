@@ -6,21 +6,21 @@
 #
 #   ./run_window_tests.sh [PART...]
 #
-# Uses ports 5961-5970 on 127.0.0.1, and WORK (~/.cache/leptos-sacl-tests).
+# Uses ports 5961-5972 on 127.0.0.1, and WORK (~/.cache/leptos-sacl-tests).
 set -e
 MINE=$(cd "$(dirname "$0")" && pwd)
 VNC=$MINE/../../../ports/vnc
 WORK=${WORK:-$HOME/.cache/leptos-sacl-tests}
 [ -f "$MINE/../build/test/sacl" ] || { echo "run ../build.sh first" >&2; exit 1; }
 [ -f "$VNC/build/vncd.stripped" ] || { echo "run ports/vnc/build.sh first" >&2; exit 1; }
-PARTS=${*:-look turn boards sound cables keys looper broken install forward}
+PARTS=${*:-look turn boards sound cables keys looper broken install forward crash killed}
 eval "$(sed "s|^HERE=.*|HERE=$(cd "$VNC/test" && pwd)|" "$VNC/test/lib.sh")"
 export DK WORK BIN="$WORK/bin" SACL="$MINE/.." PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$VNC/test"
 mkdir -p "$BIN"
 cp "$VNC/build/vncd.stripped" "$BIN/vncd"
 cp "$VNC/build/vncpasswd.stripped" "$BIN/vncpasswd"
-cp "$MINE/../build/test/sacl" "$BIN/sacl"
-# LeptOS's libraries and, as the program was linked with them, the effects.
+cp "$MINE/../build/test/sacl" "$MINE/../build/test/sacl-cell" "$BIN/"
+# LeptOS's libraries and, as sacl-cell was linked with them, the effects.
 mkdir -p "$WORK/lib"
 cp -L "$DK"/lib/*.so "$MINE"/../build/leptos/*.so "$WORK/lib/"
 "$DK/bin/leptos-cc" -O2 -Wall -Wno-unused-parameter -o "$BIN/desk" "$VNC/test/desk.c" "$VNC/sys.c" -lgfx

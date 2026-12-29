@@ -40,8 +40,11 @@ programs play cannot come in before `audiod` takes a software sound card.)
 | Ctrl+F, Ctrl+P | choose a sound file; play or stop |
 
 A pedal that sends far too loud or invalid sound is muted, and says so in red;
-a click there tries it again. **One that crashes or gets stuck still takes the
-window with it**: pedals run inside it.
+a click there tries it again. So is one that crashes, or gets stuck: each
+effect runs in a process of its own (`sacl-cell`), and the others play on with
+what they have recorded. When one gets stuck, all sound stops for about a
+fifth of a second, until it is killed. After a click it begins anew with its
+settings and sound files, but what it had recorded itself is lost.
 
 File, "Install a pedal" copies a `.saclpedal` to `~/.local/share/sacl/pedals`.
 A pedal is a program and can do all that you can: install only what you trust.
@@ -223,8 +226,9 @@ board can be given to someone else.
   missing, and the sound passes it. Settings that are not valid are left
   out, and it says which.
 - A pedal that gives invalid numbers or far too much sound, or is too slow
-  while the board is heard live, is silent until it is told to go on. One that
-  is stuck or crashes still takes the board with it.
+  while the board is heard live, is silent until it is told to go on. One
+  that is stuck or crashes is silent as well, where effects run in processes
+  of their own: in the window, and with `boardrun --cells`.
 - 32 pedals at most.
 - Where two ways meet, SACL delays the one that is early, by what the
   effects say of their `latency`. (The octave shifter says none: it is up to
@@ -239,6 +243,9 @@ board can be given to someone else.
 | `include/sacl_effect.h` | what an effect is, in C |
 | `src/board.c` | a pedalboard that runs, and can be changed meanwhile |
 | `src/shelf.c` | finds and loads the pedals of a folder |
+| `src/effect.c` | opens an effect's library, and checks it |
+| `src/cell.c`, `tools/cell.c` | an effect in a process of its own: SACL's side, and the program in it |
+| `src/wire.c` | calls between the two |
 | `src/pack.c`, `src/json.c` | read the packs, and read and write JSON |
 | `src/guard.c` | mutes an effect gone wrong |
 | `src/wav.c` | reads and writes WAV files |
@@ -256,6 +263,6 @@ board can be given to someone else.
 | `test/` | the tests |
 
 Not tested on LeptOS itself yet, nor heard by anyone: the tests measure. The simulator cannot open a library while
-a program runs, so there `fxrun`, `boardrun` and the window are linked with the effects
+a program runs, so there `fxrun`, `boardrun` and `sacl-cell` are linked with the effects
 from the pedals. It has no file and message dialogs either: `test/dialogs.c`
 answers for them.

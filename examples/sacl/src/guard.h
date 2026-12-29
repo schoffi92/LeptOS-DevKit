@@ -11,7 +11,9 @@ enum sacl_fault {
     SACL_FINE,
     SACL_INVALID,       /* not a number, or infinite */
     SACL_TOO_LOUD,      /* over SACL_GUARD_MAX */
-    SACL_TOO_SLOW       /* it takes longer than the sound lasts (board.h) */
+    SACL_TOO_SLOW,      /* it takes longer than the sound lasts (board.h) */
+    SACL_CRASHED,       /* its process ended (cell.h) */
+    SACL_STUCK          /* it gave no answer, and was killed */
 };
 
 /* 24 dB over full scale. More than any mix of loops and boosts needs: the

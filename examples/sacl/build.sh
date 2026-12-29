@@ -28,14 +28,17 @@ fxrun() {
     strip build/bin/fxrun
 }
 boardrun() {
-    "$DK/bin/leptos-cc" $FLAGS -o build/bin/boardrun tools/boardrun.c src/board.c src/shelf.c src/pack.c src/json.c \
-        src/guard.c src/wav.c src/record.c src/out.c -lgfx -lz -lm &&
+    "$DK/bin/leptos-cc" $FLAGS -o build/bin/boardrun tools/boardrun.c $ENGINE src/out.c -lgfx -lz -lm &&
     strip build/bin/boardrun
 }
-APP="app/sacl.c app/player.c app/draw.c src/board.c src/shelf.c src/pack.c src/json.c src/guard.c src/wav.c src/record.c src/out.c"
+ENGINE="src/board.c src/shelf.c src/effect.c src/cell.c src/wire.c src/pack.c src/json.c src/guard.c src/wav.c src/record.c"
+CELL="tools/cell.c src/effect.c src/wire.c -lm"
+APP="app/sacl.c app/player.c app/draw.c $ENGINE src/out.c"
+cell() { "$DK/bin/leptos-cc" $FLAGS -o build/bin/sacl-cell $CELL && strip build/bin/sacl-cell; }
 app() { "$DK/bin/leptos-cc" $FLAGS -Iapp -o build/bin/sacl $APP -lmgf -lgfx -limage -lz -lm && strip build/bin/sacl; }
 fxrun & ALL=$!
 app & ALL="$ALL $!"
+cell & ALL="$ALL $!"
 boardrun & ALL="$ALL $!"
 for P in pedals/*/; do pedal "${P%/}" & ALL="$ALL $!"; done
 BAD=0
@@ -43,8 +46,9 @@ for J in $ALL; do wait "$J" || BAD=1; done
 [ $BAD = 0 ] || exit 1
 # The simulator opens only libraries a program was linked with: this is for it.
 mkdir -p build/test
-"$DK/bin/leptos-cc" $FLAGS -Iapp -o build/test/sacl $APP -Wl,--no-as-needed build/leptos/*.so -lmgf -lgfx -limage -lz -lm
-set -- "$1" "bin/sacl=build/bin/sacl" "share/doc/sacl/LICENSE=LICENSE"
+"$DK/bin/leptos-cc" $FLAGS -Iapp -o build/test/sacl $APP -lmgf -lgfx -limage -lz -lm
+"$DK/bin/leptos-cc" $FLAGS -o build/test/sacl-cell $CELL -Wl,--no-as-needed build/leptos/*.so
+set -- "$1" "bin/sacl=build/bin/sacl" "bin/sacl-cell=build/bin/sacl-cell" "share/doc/sacl/LICENSE=LICENSE"
 for F in boards/*.saclboard; do set -- "$@" "share/sacl/$F=$F"; done
 for F in pedals/*/*.saclpedal; do set -- "$@" "share/sacl/pedals/$(basename "$F")=$F"; done
 WHAT=$1; shift

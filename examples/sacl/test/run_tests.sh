@@ -16,12 +16,15 @@ job $CC -o "$W/t1" test/test_looper.c pedals/looper/looper.c src/wav.c -lm
 job $CC -o "$W/t2" test/test_pedals.c src/guard.c -lm -ldl
 job $CC -I"$W/h" -o "$W/t3" test/test_out.c src/out.c src/guard.c src/record.c src/wav.c -lm
 job $CC -o "$W/fxrun" tools/fxrun.c src/guard.c src/wav.c src/record.c -lm -ldl
-BOARD="src/board.c src/shelf.c src/pack.c src/json.c src/guard.c src/wav.c src/record.c"
+BOARD="src/board.c src/shelf.c src/effect.c src/cell.c src/wire.c src/pack.c src/json.c src/guard.c src/wav.c src/record.c"
 for s in address,undefined thread; do
     k=${s%,*}; T="gcc -std=gnu11 -Wall -Wextra -Wno-misleading-indentation -Iinclude -Isrc -g -O1 -fsanitize=$s"
     mkdir -p "$W/$k/so" "$W/$k/packs" "$W/$k/cache" "$W/$k/tmp"
     job $T -I"$W/h" -Iapp -o "$W/$k/player" test/test_player.c app/player.c src/out.c $BOARD -lm -ldl -lz -lpthread
     mkdir -p "$W/$k/cache2" "$W/$k/tmp2"
+    job $T -o "$W/$k/sacl-cell" tools/cell.c src/effect.c src/wire.c -ldl -lpthread
+    mkdir -p "$W/$k/cache3" "$W/$k/tmp3" "$W/$k/cache4" "$W/$k/tmp4" "$W/$k/bad" "$W/$k/badso"
+    job $T -fPIC -shared -o "$W/$k/badso/boost.so" test/bad_effect.c
     job $T -o "$W/$k/board" test/test_board.c $BOARD -lm -ldl -lz -lpthread
     for e in pedals/*/effect.json; do
         id=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["id"])' "$e")
@@ -30,7 +33,12 @@ for s in address,undefined thread; do
 done
 job $CC -o "$W/t4" test/test_effects.c -lm -ldl
 done_all
-for k in address thread; do python3 -I test/host_packs.py "$W/$k/so" "$W/$k/packs" pedals/*/*.saclpedal; done
+for k in address thread; do python3 -I test/host_packs.py "$W/$k/so" "$W/$k/packs" pedals/*/*.saclpedal; python3 -I test/host_packs.py "$W/$k/badso" "$W/$k/bad" pedals/boost/*.saclpedal; done
+# Again, with every effect in a process of its own.
+for k in address thread; do
+    SACL_CELL="$W/$k/sacl-cell" "$W/$k/player" "$W/$k/packs" "$W/$k/cache3" "$W/$k/tmp3" > "$W/$k-cells.out" 2>&1 &
+    SACL_CELL="$W/$k/sacl-cell" "$W/$k/board" "$W/$k/packs" "$W/$k/cache4" boards "$W/$k/tmp4" $([ $k = address ] || echo thread) > "$W/$k-cells2.out" 2>&1 &
+done
 "$W/t4" "$W/address/so" > "$W/t4.out" 2>&1 &
 "$W/address/board" "$W/address/packs" "$W/address/cache" boards "$W/address/tmp" > "$W/t5.out" 2>&1 &
 "$W/thread/board" "$W/thread/packs" "$W/thread/cache" boards "$W/thread/tmp" thread > "$W/t6.out" 2>&1 &
@@ -44,6 +52,10 @@ check "boards, on this machine" "0 failed" "$(tail -n 1 "$W/t5.out")"
 check "boards, with the thread checker" "0 failed 0" "$(tail -n 1 "$W/t6.out") $(grep -c "WARNING" "$W/t6.out")"
 check "the window's player" "0 failed" "$(tail -n 1 "$W/address.out")"
 check "the window's player, with the thread checker" "0 failed 0" "$(tail -n 1 "$W/thread.out") $(grep -c "WARNING" "$W/thread.out")"
+check "effects in processes of their own: the player" "0 failed 0 failed" "$(tail -qn 1 "$W"/{address,thread}-cells.out | tr '\n' ' ' | sed 's/ $//')"
+check "and boards, a crash, a stuck one" "0 failed" "$(tail -n 1 "$W/address-cells2.out")"
+check "and changes, with the thread checker" "0 failed 0" "$(tail -n 1 "$W/thread-cells2.out") $(cat "$W"/thread-cells*.out | grep -c WARNING)"
+grep -ah "FAIL\|ERROR\|WARNING" "$W"/*-cells*.out
 grep -h "FAIL\|ERROR\|WARNING" "$W"/t?.out "$W/address.out" "$W/thread.out"
 
 # What pack_pedal.py must take and refuse: pedal.json changed by one line.
@@ -118,10 +130,11 @@ for id in looper boost bench trouble tuner forward eq octave split mix; do
     job "$DK/bin/leptos-cc" -std=gnu11 -O2 -Iinclude -Isrc -o "$W/bin/fx-$id" tools/fxrun.c src/guard.c src/wav.c src/record.c src/out.c \
         -Wl,--no-as-needed "build/leptos/$id.so" -lgfx -lm
 done
+job "$DK/bin/leptos-cc" -std=gnu11 -O2 -Iinclude -Isrc -o "$W/bin/sacl-cell" tools/cell.c src/effect.c src/wire.c -Wl,--no-as-needed build/leptos/*.so -lm
 job "$DK/bin/leptos-cc" -std=gnu11 -O2 -Iinclude -Isrc -o "$W/bin/boards" tools/boardrun.c $BOARD src/out.c \
     -Wl,--no-as-needed build/leptos/*.so -lgfx -lz -lm
 done_all
-cp boards/*.saclboard pedals/*/*.saclpedal "$ROOT/tmp/"
+cp boards/*.saclboard pedals/*/*.saclpedal "$ROOT/tmp/"; cp "$W/bin/sacl-cell" "$ROOT/bin/"
 simulate <<'L'
 echo "== list"; $R/fx-looper looper.so | head -3
 echo "== run"; $R/fx-looper looper.so /tmp/in.wav /tmp/out.wav 0:slot1=Recording 1:slot1=Active 3:slot1=Inactive; echo "exit $?"
@@ -141,6 +154,9 @@ echo "== loud"; $R/fx-trouble trouble.so /tmp/in.wav /tmp/loud.wav 0.5:loud=1; e
 echo "== invalid"; $R/fx-trouble trouble.so /tmp/in.wav /tmp/invalid.wav 0.5:invalid=1; echo "exit $?"
 echo "== board"; $R/boards --linked --show --save /tmp/saved.saclboard /tmp /tmp/two-ways.saclboard /tmp/in.wav /tmp/ways.wav 0.5:eq=off "0.7:+limiter" "0.8:mix.mix.volume1=0.9"; echo "exit $?"
 $R/boards --linked /tmp /tmp/saved.saclboard /tmp/in.wav /tmp/ways2.wav; echo "exit $?"
+echo "== cells"; $R/boards --linked --cells /bin/sacl-cell /tmp /tmp/two-ways.saclboard /tmp/in.wav /tmp/cells.wav; echo "exit $?"
+$R/boards --linked /tmp /tmp/two-ways.saclboard /tmp/in.wav /tmp/whole.wav; echo "exit $?"
+echo "== crash"; $R/boards --linked --cells /bin/sacl-cell /tmp /tmp/two-ways.saclboard /tmp/in.wav /tmp/crash.wav 0.2:+trouble 0.5:trouble.trouble.crash=1; echo "exit $?"
 echo "== voice"; $R/boards --linked /tmp /tmp/voice.saclboard /tmp/in.wav /tmp/voice.wav; echo "exit $?"
 echo "== guitar"; $R/boards --linked --live /tmp /tmp/guitar.saclboard /tmp/in.wav /tmp/guitar.wav 0.1:nobody=on; echo "exit $?"
 echo "== end"
@@ -154,6 +170,8 @@ print(*[p["id"] for p in b], b[3]["settings"]["mix.volume1"], str(b[2]["on"]).lo
 P
 )"
 python3 tools/check_board.py "$ROOT/tmp/saved.saclboard" > "$W/o"; check "on LeptOS: and is a good one" 0 $?
+check "on LeptOS: effects in processes of their own, the same sound" "exit 0 exit 0 same" "$(part cells | grep exit | tr '\n' ' ')$(cmp "$ROOT/tmp/cells.wav" "$ROOT/tmp/whole.wav" && echo same)"
+check "on LeptOS: one crashes, the board goes on" "exit 3" "$(part crash | tail -n 1)"
 check "on LeptOS: a voice" "exit 0" "$(part voice | tail -n 1)"
 check "on LeptOS: a change that cannot be" "boardrun: nobody: no such pedal on the board exit 1" "$(part guitar | tr '\n' ' ' | sed 's/ $//')"
 check "on LeptOS: it loads" "Looper (looper)" "$(part list | head -n 1)"

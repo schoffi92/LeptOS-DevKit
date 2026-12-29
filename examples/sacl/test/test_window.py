@@ -24,6 +24,7 @@ class Window:
         os.makedirs(share + "pedals"); os.makedirs(share + "boards"); os.makedirs(s.root + "/home/jack", exist_ok=True)
         for f in glob.glob(SACL + "/pedals/*/*.saclpedal"): shutil.copy(f, share + "pedals")
         for f in glob.glob(SACL + "/boards/*.saclboard"): shutil.copy(f, share + "boards"); shutil.copy(f, s.root + "/home/jack")
+        os.makedirs(s.root + "/apps/sacl/bin"); shutil.copy(BIN + "/sacl-cell", s.root + "/apps/sacl/bin")
         tone(s.root + "/home/jack/a.wav", 110)
         if prepare: prepare(s.root + "/home/jack/")
         open(s.root + "/tmp/asked", "w").close(); os.chmod(s.root + "/tmp/asked", 0o666)
@@ -214,6 +215,45 @@ def part_keys():
 
 def board(home, name, *pedals):
     json.dump({"format": 1, "kind": "board", "name": name, "pedals": [{"id": p, "pedal": p, "version": "1.0", "on": True, "settings": {}} for p in pedals]}, open(home + "own.saclboard", "w"))
+
+def cells(w):
+    """The processes of this window's pedals: the ids of their effects."""
+    out = []
+    for p in os.listdir("/proc"):
+        try: c = open("/proc/%s/cmdline" % p, "rb").read().split(b"\0"); mine = os.getsid(int(p)) == w.s.p.pid
+        except (OSError, ValueError): continue
+        if mine and b"sacl-cell" in c: out.append((c[c.index(b"sacl-cell") + 2].decode(), int(p)))
+    return sorted(out)
+
+def part_crash():
+    w = Window("own.saclboard", lambda home: board(home, "Crash", "trouble", "looper4"))
+    check("each pedal has a process", [c[0] for c in cells(w)] == ["looper", "trouble"], cells(w))
+    w.answer("/home/jack/a.wav"); w.click(46 + 460 + 26 + 61, 44 + 276, wait=1)
+    x, y = 46 + 460 + 26 + 88, 44 + 150
+    w.click(x, y); w.click(x, y + 18 + 4 + 30, wait=0.5)
+    w.keys(CTRL, ord("p"), wait=0.8)
+    going = lambda: w.rgb(46 + 460 + 26 + 60, 44 + 46)
+    button = lambda what: next((46 + c["at"][0], 44 + c["at"][1]) for c in json_of("trouble")["controls"] if c.get("sets") == "trouble." + what)
+    for what in ("crash", "stuck"):
+        w.click(*button(what), wait=1.2); w.shot(what)
+        check(what + ": it is muted, and says so", w.rgb(46 + 14, 44 + 80) == "c0282e", w.rgb(46 + 14, 44 + 80))
+        check("its process is gone or gets no more time, the looper's is there", "looper" in [c[0] for c in cells(w)] and w.alive(), cells(w))
+        n = [bytes(w.c.fb)]; w.c.run(0.5); n.append(bytes(w.c.fb))
+        check("the loop goes on", n[0] != n[1] and w.rgb(x - 38, y) == "3fc66b", "")
+        w.click(46 + 60, 44 + 60, wait=1)
+        check("a click: it is back", w.rgb(46 + 14, 44 + 80) != "c0282e" and [c[0] for c in cells(w)] == ["looper", "trouble"], cells(w)); w.shot(what + "-back")
+    w.keys(CTRL, ord("q"), wait=1.5)
+    check("the window ends, and leaves no process", not w.alive() and not cells(w), cells(w))
+    done()
+
+def part_killed():
+    w = Window("own.saclboard", lambda home: board(home, "K", "tuner", "delay"))
+    main = [int(p) for p in os.listdir("/proc") if p.isdigit() and os.path.exists("/proc/%s/cmdline" % p) and b"--linked" in open("/proc/%s/cmdline" % p, "rb").read() and os.getsid(int(p)) == w.s.p.pid]
+    main = [p for p in main if open("/proc/%d/cmdline" % p, "rb").read().split(b"\0")[0].endswith(b"leptrun")]
+    check("its process, and two of its pedals", len(main) == 1 and len(cells(w)) == 2, (main, cells(w)))
+    for p in main: os.kill(p, signal.SIGKILL)
+    check("the window is killed: its pedals' processes end by themselves", wait(lambda: not cells(w), 5) or not cells(w), cells(w))
+    done()
 
 def part_looper():
     w = Window("own.saclboard", lambda home: board(home, "Loop", "looper4")); w.shot("looper")

@@ -2,7 +2,8 @@
  * test_board.c - boards, pedal packs and JSON:
  * test_board PEDALS CACHE BOARDS TMP [thread]
  * PEDALS has .saclpedal files with effects for this machine; "thread": only
- * what the thread checker is for. */
+ * what the thread checker is for. With SACL_CELL, the path of tools/cell.c's
+ * program, every effect gets a process of its own. */
 #include <math.h>
 #include <pthread.h>
 #include <stdatomic.h>
@@ -283,11 +284,56 @@ static void both(unsigned seed)
     check("1500 random changes while another thread plays", done > 800 && blocks > 100 && same);
 }
 
+/* An effect crashes, or gets stuck: the others go on, and it can come back. */
+static void cells(const char *cache)
+{
+    struct sacl_board_pedal p;
+    char path[600];
+    static const char *const way[] = { "crash", "stuck" };
+    for (int i = 0; i < 2; i++) {
+        fresh(); open_text(BOARD(PEDAL("g", "cleanboost", ",\"settings\":{\"boost.gain\":6}") "," PEDAL("t", "trouble", "") "," PEDAL("l", "looper4", "")));
+        for (int k = 0; k < 2 * RATE; k++) x[k] = 0.25f * (float)sin(2 * M_PI * 100 * (k / 2) / RATE);
+        sacl_board_set(B, "l", "looper.slot1", "Recording"); run(RATE); sacl_board_set(B, "l", "looper.slot1", "Active");
+        memset(x, 0, sizeof x); run(RATE); memset(x, 0, sizeof x); run(RATE); memcpy(was, x, sizeof was);
+        sprintf(path, "trouble.%s", way[i]); sacl_board_set(B, "t", path, "1");
+        for (int k = 0; k < 2 * RATE; k++) x[k] = 0.1f;
+        run(RATE);
+        float off = 0; int first = -1, last = -1;
+        for (int k = 0; k < 2 * RATE; k++) { float d = fabsf(x[k] - was[k]); if (d > 1e-5f) { if (first < 0) first = k / 2; last = k / 2; } off = fmaxf(off, d); }
+        if (first >= 0) printf("  off by %f, from frame %d to %d\n", off, first, last);
+        check(i ? "stuck: it is killed, and says so" : "crash: it says so", sacl_board_look(B, 1, &p) && p.fault == (i ? SACL_STUCK : SACL_CRASHED));
+        check(i ? "stuck: the loop after it goes on, to the sample" : "crash: the loop after it goes on, to the sample", off < 1e-5f && top(0, RATE) > 0.4f);
+        sacl_board_set(B, "t", "trouble.loud", "1");
+        char *s = sacl_board_text(B); check("and the board can be saved", s && strstr(s, "\"trouble\"")); free(s);
+        check("clicked: it is back", is(sacl_board_revive(B, "t"), 0) && sacl_board_look(B, 1, &p) && p.fault == SACL_FINE);
+        for (int k = 0; k < 2 * RATE; k++) x[k] = 0.1f;
+        run(RATE); check("and heard", top(RATE / 2, RATE) > 0.5f);
+    }
+    /* One with settings, words and a file comes back with them. */
+    { struct wav_out o; float v, w; char s[64] = "";
+      fresh(); open_text(BOARD(PEDAL("l", "looper4", "") "," PEDAL("f", "forward", "")));
+      snprintf(path, sizeof path, "%s/cell.wav", tmp); noise(RATE, 0.3f); wav_begin(&o, path, RATE, 2); wav_more(&o, x, RATE); wav_end(&o, 1);
+      sacl_board_set(B, "l", "looper.volume2", "0.75"); sacl_board_set(B, "l", "looper.file2", path); sacl_board_set(B, "f", "forward.name", "Guitar"); run(1000);
+      snprintf(s, sizeof s, "pkill -KILL -P %d -f '[s]acl-cell '", (int)getpid());
+      const int n = system(s); run(1000);
+      check("killed from outside: both say so", !n && sacl_board_look(B, 0, &p) && p.fault == SACL_CRASHED && sacl_board_look(B, 1, &p) && p.fault == SACL_CRASHED);
+      check("both are back", is(sacl_board_revive(B, "l"), 0) && is(sacl_board_revive(B, "f"), 0)); run(1000);
+      check("with setting, file and words", sacl_board_get(B, "l", "looper.volume2", &v) && v == 0.75f && sacl_board_get(B, "l", "looper.filled2", &w) && w == 1 && sacl_board_words(B, "f", "forward.name", s, sizeof s) && !strcmp(s, "Guitar")); }
+    /* One that crashes as soon as it is loaded. */
+    snprintf(path, sizeof path, "%s/../bad", cache);
+    struct sacl_shelf *bad_ones = sacl_shelf_new(path, cache);
+    const char *why = 0;
+    sacl_shelf_cells(bad_ones, getenv("SACL_CELL"));
+    check("a library that crashes when it is loaded", !sacl_shelf_find(bad_ones, "cleanboost", &why) && is(why, "an effect's library does not load"));
+    sacl_shelf_free(bad_ones);
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 5) return 2;
     tmp = argv[4];
     shelf = sacl_shelf_new(argv[1], argv[2]);
+    if (getenv("SACL_CELL")) { sacl_shelf_cells(shelf, getenv("SACL_CELL")); if (argc == 5) cells(argv[2]); }
     fresh();
     if (argc == 5) {
         char path[600];

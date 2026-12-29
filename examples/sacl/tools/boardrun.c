@@ -19,6 +19,8 @@
  * "--show" says how it went; "--live" (on LeptOS) lets channels of their own
  * be heard, and takes as long as the sound does; "--cache FOLDER" is where
  * the effects' libraries go, ~/.cache/sacl if it is not given.
+ * "--cells PROGRAM" runs each effect in a process of its own: the path of
+ * sacl-cell.
  *
  * It ends with 3 if a pedal had to be muted.
  */
@@ -109,12 +111,13 @@ static const char *own_cache(void)
 
 int main(int argc, char **argv)
 {
-    const char *save = 0, *cache = 0, *why;
+    const char *save = 0, *cache = 0, *cells = 0, *why;
     int show = 0, live = 0, linked = 0;
     for (; argc > 1 && !strncmp(argv[1], "--", 2); argc--, argv++) {
         if (!strcmp(argv[1], "--show")) show = 1;
         else if (!strcmp(argv[1], "--linked")) linked = 1;      /* for the simulator */
         else if (!strcmp(argv[1], "--save") && argc > 2) { save = argv[2]; argc--; argv++; }
+        else if (!strcmp(argv[1], "--cells") && argc > 2) { cells = argv[2]; argc--; argv++; }
         else if (!strcmp(argv[1], "--cache") && argc > 2) { cache = argv[2]; argc--; argv++; }
 #ifdef __LeptOS__
         else if (!strcmp(argv[1], "--live")) live = 1;
@@ -127,6 +130,7 @@ int main(int argc, char **argv)
     if ((why = wav_read(argv[3], 0, 0, 0x0fffffff, &in))) die(argv[3], why);
     const uint32_t rate = in.rate, ch = in.channels;
     struct sacl_shelf *shelf = sacl_shelf_new(argv[1], linked ? 0 : cache ? cache : own_cache());
+    if (shelf && cells) sacl_shelf_cells(shelf, cells);
     struct sacl_board_to to = { .say = say };
 #ifdef __LeptOS__
     rate_ = rate;

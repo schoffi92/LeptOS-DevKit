@@ -52,6 +52,7 @@ int main(int argc, char **argv)
 {
     if (argc < 4 || chdir(argv[3])) return 2;           /* (Forward writes where one is) */
     struct sacl_shelf *shelf = sacl_shelf_new(argv[1], argv[2]);
+    if (getenv("SACL_CELL")) sacl_shelf_cells(shelf, getenv("SACL_CELL"));
     struct sacl_board *b = player_start(shelf);
     char path[600], w[400];
     static float x[44100 * 2];

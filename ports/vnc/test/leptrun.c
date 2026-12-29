@@ -463,6 +463,21 @@ static int64_t kernel(uint64_t n, uint64_t a, uint64_t b, uint64_t c, uint64_t d
         q.a[0] = a; q.a[1] = k->reply_len; q.len = k->request_len;
         return ask(my_conn(), &q, (void *)k->request, (void *)k->reply, k->reply_len, NULL);
     }
+    case SYS_ACCEPT: {
+        struct rat_accept *k = (void *)a;
+        q.a[0] = k->buffer_len; q.a[1] = k->flags; q.a[2] = k->timeout_ms;
+        int64_t from = ask(my_conn(), &q, NULL, (void *)k->buffer, k->buffer_len, &r);
+        if (from >= 0) {
+            k->request_len = r.r[0]; k->client_uid = (uint32_t)r.r[1]; k->client_gid = r.r[1] >> 32;
+            if (k->flags & RAT_ACCEPT_TID) k->client_tid = r.r[2];
+        }
+        return from;
+    }
+    case SYS_REPLY: {
+        struct rat_reply *k = (void *)b;
+        q.a[0] = a; q.len = k->len;
+        return ask(my_conn(), &q, (void *)k->buffer, NULL, 0, NULL);
+    }
     case SYS_SHM_CREATE: {
         char name[128] = "";
         struct rat_shm *s = (void *)b;
@@ -512,7 +527,11 @@ static int64_t kernel(uint64_t n, uint64_t a, uint64_t b, uint64_t c, uint64_t d
         if (b != 9) return b ? RAT_EINVAL : 0;
         q.op = SYS_KILL; q.a[0] = a;
         return ask(my_conn(), &q, NULL, NULL, 0, NULL);
-    case SYS_PROCCTL: return 0;             /* sessions and groups: as if */
+    case SYS_PROCCTL:                       /* sessions and groups: as if */
+        if (a != RAT_PROC_GETPPID) return 0;
+        my_conn();
+        q.op = SYS_PARENT; q.a[0] = b ? b : my_pid;
+        return ask(my_conn(), &q, NULL, NULL, 0, NULL);
     case SYS_WAIT: case SYS_RESUME: case SYS_DETACH:
     case SYS_WATCH: case SYS_GETCRED: case SYS_KILL: case SYS_PARENT:
         q.a[0] = a; q.a[1] = b; q.a[2] = c;

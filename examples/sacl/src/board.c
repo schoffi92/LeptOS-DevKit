@@ -16,6 +16,7 @@
 #include <string.h>
 #include <time.h>
 #include "board.h"
+#include "cell.h"
 #include "pack.h"
 #include "record.h"
 #include "wav.h"
@@ -32,6 +33,7 @@ enum { NOTHING = -1, BOARD = -2 };
 struct use {                    /* one effect of one pedal */
     const struct sacl_effect *fx;
     void *state;
+    int cell;                   /* it runs in a process of its own */
     float *first;               /* its settings at the start */
     char **file;                /* what was loaded for SACL_FILE */
     enum sacl_fault fault;
@@ -144,12 +146,13 @@ static struct unit *unit_new(struct sacl_board *b, const char *id, const char *n
     for (uint32_t i = 0; i < pedal->effects; i++) {
         struct use *s = &u->use[i];
         const struct sacl_effect *fx = s->fx = pedal->chain[i].fx;
+        s->cell = pedal->chain[i].cell;
         s->first = calloc(fx->param_count + 1, sizeof *s->first);
         s->file = calloc(fx->param_count + 1, sizeof *s->file);
         s->unsaved = calloc(fx->param_count + 1, 1);
         if (fx->send && !(s->record = calloc(1, sizeof *s->record))) goto no;
         if (s->record) sacl_record_init(s->record, b->rate, b->channels);
-        if (!s->first || !s->file || !s->unsaved || !(s->state = fx->create(b->rate, b->channels))) goto no;
+        if (!s->first || !s->file || !s->unsaved || !(s->state = s->cell ? sacl_cell_new(fx, b->rate, b->channels) : fx->create(b->rate, b->channels))) goto no;
     }
     /* A knob for several settings has them where it stands at first. */
     const struct json *c = json_get(pedal->doc, "controls");
@@ -340,6 +343,7 @@ static void run(struct sacl_board *b, struct step *s, uint32_t n)
         if (e->fault == SACL_FINE) {
             if (e->fx->ports) e->fx->ports->process(e->state, s->port, n);
             else e->fx->process(e->state, s->port[0], n);
+            if (e->cell && sacl_cell_fault(e->state) != SACL_FINE) e->fault = sacl_cell_fault(e->state);
         }
         for (uint32_t k = 0; k < outs; k++) sacl_guard(&e->fault, s->port[k], n * ch);
         if (e->fault != SACL_FINE) for (uint32_t k = 0; k < outs; k++) memset(s->port[k], 0, n * ch * sizeof(float));
@@ -478,6 +482,11 @@ void sacl_board_tidy(struct sacl_board *b)
         struct unit *u = b->unit[i];
         for (uint32_t k = 0; u->pedal && k < u->pedal->effects; k++) {
             struct use *s = &u->use[k];
+            if (s->cell && sacl_cell_fault(s->state) != SACL_FINE) {     /* (not only process() can crash) */
+                pthread_mutex_lock(&b->lock);
+                s->fault = sacl_cell_fault(s->state);
+                pthread_mutex_unlock(&b->lock);
+            }
             if (s->fx->send) sent(b, u, s, !u->on);
             for (void *was = s; s->fx->files && s->fx->files->collect && was;) {
                 pthread_mutex_lock(&b->lock);
@@ -521,7 +530,7 @@ static const char *load_file(struct sacl_board *b, struct use *s, uint32_t param
     if (why) { free(copy); return because(b, path, ": ", why); }
     void *made = s->fx->files->load(s->state, param, w.frames, w.count);
     free(w.frames);
-    if (!made) { free(copy); return "not enough memory"; }
+    if (!made) { free(copy); return s->cell && sacl_cell_fault(s->state) != SACL_FINE ? "the pedal crashed" : "not enough memory"; }
     pthread_mutex_lock(&b->lock);
     int taken = s->fx->files->install(s->state, param, made);
     pthread_mutex_unlock(&b->lock);
@@ -957,13 +966,50 @@ int sacl_board_hears(struct sacl_board *b, const char *id, uint32_t input, uint3
 const char *sacl_board_name(struct sacl_board *b) { return b->name; }
 void sacl_board_rename(struct sacl_board *b, const char *name) { snprintf(b->name, sizeof b->name, "%s", name); }
 
-void sacl_board_revive(struct sacl_board *b, const char *id)
+/* A new process for an effect whose own is gone. */
+static const char *anew(struct sacl_board *b, struct use *s)
+{
+    const struct sacl_effect *fx = s->fx;
+    const char *w, *why = 0;
+    void *old = s->state, *new = sacl_cell_new(fx, b->rate, b->channels);
+    if (!new) return "it does not start again";
+    for (uint32_t k = 0; k < fx->param_count; k++) {
+        const uint32_t flags = fx->params[k].flags;
+        if (flags & (SACL_OUTPUT | SACL_TRIGGER | SACL_FILE | SACL_SAVE | SACL_LIVE)) continue;
+        if (!(flags & SACL_TEXT)) fx->set(new, k, fx->get(old, k));
+        else if ((w = fx->text->get(old, k))) fx->text->set(new, k, w);
+    }
+    pthread_mutex_lock(&b->lock);
+    s->state = new;
+    pthread_mutex_unlock(&b->lock);
+    fx->destroy(old);
+    memset(s->unsaved, 0, fx->param_count);
+    for (uint32_t k = 0; k < fx->param_count; k++) {
+        char *path = s->file[k];
+        if (!path) continue;
+        s->file[k] = 0;
+        if ((w = load_file(b, s, k, path))) why = w;
+        free(path);
+    }
+    return why;
+}
+
+const char *sacl_board_revive(struct sacl_board *b, const char *id)
 {
     struct unit *u = find(b, id, 0);
-    pthread_mutex_lock(&b->lock);
-    for (uint32_t i = 0; u && u->pedal && i < u->pedal->effects; i++) u->use[i].fault = SACL_FINE;
-    if (u) u->slow = 0;
-    pthread_mutex_unlock(&b->lock);
+    const char *why = 0, *w;
+    for (uint32_t i = 0; u && u->pedal && i < u->pedal->effects; i++) {
+        struct use *s = &u->use[i];
+        if (s->cell && sacl_cell_fault(s->state) != SACL_FINE) {
+            if ((w = anew(b, s))) why = w;
+            if (sacl_cell_fault(s->state) != SACL_FINE) continue;
+        }
+        pthread_mutex_lock(&b->lock);
+        s->fault = SACL_FINE;
+        u->slow = 0;
+        pthread_mutex_unlock(&b->lock);
+    }
+    return why;
 }
 
 void sacl_board_watch(struct sacl_board *b, int on)
