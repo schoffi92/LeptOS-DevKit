@@ -16,6 +16,7 @@ folder builds it on Linux or in WSL; some also build on LeptOS itself.
 | `nasm`, `xz`, `vim` | an assembler, a file packer, an editor | not yet: their builds run `configure`, not tried there |
 | `cpython-3.13` | Python | not yet: the same, and it needs a Python to build with |
 | `vnc` | a VNC server and viewer | not yet: needs CMake |
+| `pdfview` | a PDF reader, on MuPDF | not yet: needs `make`, `ld` and `objcopy`, not tried there |
 | `libuv` | the event loop library | no: needs CMake and `sys/un.h` |
 | `clang`, `libcxx` | C and C++ compilers and the C++ library, for the PC | no: they make programs for LeptOS from there |
 | `cmake`, `v8`, `node`, `openal` | programs and libraries in C++ | not yet: they need a C++ compiler (`clang-native`), not tried there |

@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "title": "PDF Reader",
+  "description": "Reads PDF files, with MuPDF.",
+  "gives": "pack",
+  "on_leptos": false,
+  "why": "Its build needs make, ld and objcopy; not tried on LeptOS yet"
+}

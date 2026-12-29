@@ -1,0 +1,19 @@
+{
+  "format": 1,
+  "name": "pdfview",
+  "version": "1.0",
+  "type": "native-app",
+  "entry": { "exec": "bin/pdfview", "args": [] },
+  "file_types": [".pdf"],
+  "title": "PDF Reader",
+  "description": "Reads PDF files: scroll, zoom, search, the contents list, links, passwords, copying text. Built on MuPDF 1.28.7. Its source: ports/pdfview in the LeptOS DevKit, and mupdf.com.",
+  "company": "Artifex Software (MuPDF, AGPL-3.0; LeptOS port)",
+  "files": [
+    { "path": "bin/pdfview", "mode": "0755", "uid": 0, "gid": 0 },
+    { "path": "share/doc/pdfview/COPYING", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "share/doc/pdfview/COPYING.parts", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "share/doc/pdfview/LICENSE", "mode": "0644", "uid": 0, "gid": 0 }
+  ],
+  "permissions": [],
+  "needs": []
+}
