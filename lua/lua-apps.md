@@ -59,8 +59,9 @@ if it does not match. A terminal app adds `"terminal": true`.
   use (opening a file, a cancelled dialog) return `nil, message` instead.
 - Modules can be written in C: `lapp-new lua-cmodule vec` starts an app
   with one (`csrc/fast.c`, built by `leptos-cc -shared` into
-  `lib/lua/fast.so`; `lua_api.md`, "C modules"). The simulator does not
-  load them: try them on LeptOS.
+  `lib/lua/fast.so`; `lua_api.md`, "C modules"). `make run` and `make test`
+  build it for this PC too, for the simulator (`docs/simulator.md`,
+  "Modules in C").
 - A module several apps share goes in a library pack (`"type":
   "library"`, its file in `lib/lua/`): `pkg install` puts it in
   `/lib/lua`, where every app's `require` finds it. An app that uses it

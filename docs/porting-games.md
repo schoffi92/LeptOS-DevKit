@@ -180,6 +180,79 @@ void achieve_tick(void)                 /* once a frame */
 Count only real play: not the attract mode's demos (Doom's
 `demoplayback`), and not with cheats on.
 
+## Porting an engine
+
+A bigger engine, written for Linux with SDL 2 (Quake II, Quake III Arena
+and the like), ports with little more than a build script. The LeptOS
+DevKit ([devkit.md](devkit.md)) cross-compiles it with `leptos-cc`; such
+ports live in the DevKit, not here. No game data ships with LeptOS: the
+player brings it (a demo, or the game they own). `sdltest` checks relative
+mouse mode against the display server, `gltest` the extensions below,
+`socktest` `getifaddrs` and broadcasts.
+
+### What an engine asks for
+
+| Need | On LeptOS |
+|---|---|
+| A window, fullscreen | SDL 2 ([sdl2.md](sdl2.md)): windows, `SDL_WINDOW_FULLSCREEN(_DESKTOP)` as a borderless window over the desktop area |
+| Mouse look | `SDL_SetRelativeMouseMode(SDL_TRUE)`: the display holds the pointer, hidden, and sends each movement as `xrel`, `yrel`. A Super key or Alt-Tab lets go; a click in the window takes it back. `SDL_ShowCursor`, `SDL_WarpMouseInWindow`. In libgfx: `gfx_capture_pointer`, `gfx_warp_pointer` ([gfx_api.md](gfx_api.md)) |
+| Keyboard | SDL scancodes, text input in the user's layout |
+| Game pads | SDL game controllers: Xbox, PlayStation and HID pads ([gamepads.md](gamepads.md)) |
+| Sound | SDL audio, any rate and format; or audiod directly (`<audio.h>`). No OpenAL: engines that can use SDL audio should |
+| OpenGL | `libGL.so.1`: OpenGL 1.1 in software, on every core ([opengl.md](opengl.md)), with the extensions engines of the late 1990s look for (below) |
+| A software renderer | an SDL streaming texture (`SDL_PIXELFORMAT_ARGB8888`) and the software renderer: an 8-bit engine's palette converted per frame |
+| Game code as libraries | `dlopen`, `dlsym` ([shared_libraries.md](shared_libraries.md)) |
+| A bytecode JIT | `mmap` and `mprotect` (`PROT_EXEC`); or the engine's interpreter |
+| Network play | UDP and TCP sockets, `select`, `poll`; LAN server search by broadcast; `getifaddrs` ([networking.md](networking.md)). IPv4 only, no multicast |
+| Downloads | libcurl (`-lcurl`), HTTPS included |
+| Files | POSIX files; a per-user folder from `SDL_GetPrefPath` (`~/.config/<org>/<app>/`) |
+| Threads | pthreads, SDL threads, on every core ([threads.md](threads.md)) |
+| Compressed data | zlib, libpng, libjpeg, Ogg Vorbis, FFmpeg for video ([video.md](video.md)) |
+
+### OpenGL for engines
+
+`GL_VERSION` says 1.1, and the extensions say what more there is:
+
+| Extension | What an engine does with it |
+|---|---|
+| `GL_ARB_multitexture` | lightmaps on textures in one pass (4 units) |
+| `GL_EXT_texture_env_combine`, `GL_EXT_texture_env_add` | the units' environments; `GL_ADD` for additive lightmaps |
+| `GL_ARB_point_parameters`, `GL_EXT_point_parameters` | particles as points sized by distance |
+| `GL_EXT_compiled_vertex_array` | `glLockArraysEXT` around a surface drawn in several passes (accepted; nothing to gain in software) |
+| `GL_SGIS_generate_mipmap` | mipmaps made from level 0 |
+| `GL_SGIS_texture_edge_clamp`, `GL_EXT_texture_edge_clamp` | `GL_CLAMP_TO_EDGE` for skies |
+| `GL_EXT_bgra` | `GL_BGRA` images |
+
+Not there: texture compression (an engine falls back to plain textures),
+anisotropic filtering, non-power-of-two textures (engines round up),
+paletted textures, multisampling, and GL 1.2 and later as a version.
+
+An engine whose OpenGL 1 renderer insists on a version above 1.1 (Yamagi
+Quake II's asks for 1.4) needs its port to relax that check, since the
+pieces it uses are the extensions above. Or its software renderer.
+
+Software GL costs per pixel: a game runs best in a small window, or at
+640x480 stretched to the screen (SDL's renderer or the engine's own
+scaling). `glinfo -b` measures the machine.
+
+### Game data
+
+A port's pack points the engine at a folder for the data under the user's
+home (the engine's own default, or `SDL_GetPrefPath`'s folder), and its
+documentation says which files go there. The player copies them
+from a demo or their own copy of the game.
+
+### Building it
+
+With the DevKit on Linux or WSL: a port's `build.sh` fetches the engine's
+sources, applies the port's patches, builds with `leptos-cc` (or the CMake
+toolchain file) and packs a `.lapp`. Things engines usually need patched:
+
+- the platform `#if` blocks: `leptos-cc` defines `__LeptOS__`; LeptOS is
+  close to Linux, but `__linux__` is not defined;
+- OpenAL, if the engine cannot do without it: switch to SDL audio;
+- a GL version check, as above.
+
 ## Testing
 
 - Run outside its pack (by hand, from a build folder), `lgame_init` fails

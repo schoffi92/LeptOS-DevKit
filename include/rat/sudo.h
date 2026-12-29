@@ -47,11 +47,15 @@
                                        which is not client's own child) */
 
 #define SUDO_ON_PTY 1               /* flags: run on the caller's pty */
+#define SUDO_IN_CWD 2               /* flags: args holds one more string after
+                                       the argc ones, the absolute path of the
+                                       folder to run in (else /). The prompt
+                                       shows it: "rm x" says nothing without */
 
 struct sudo_request {
     uint32_t op;                    /* SUDO_RUN, SUDO_RESUME or SUDO_PASSWD */
     uint32_t argc;                  /* SUDO_RUN: strings in args */
-    uint32_t flags;                 /* SUDO_RUN: SUDO_ON_PTY or 0 */
+    uint32_t flags;                 /* SUDO_RUN: SUDO_ON_PTY, SUDO_IN_CWD */
     uint32_t pty;                   /* SUDO_ON_PTY: the caller's pty slave
                                        handle, for the program's stdin/out */
     uint64_t pid;                   /* SUDO_RESUME, SUDO_CHECK: the suspended child */

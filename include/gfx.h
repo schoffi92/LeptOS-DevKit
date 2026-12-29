@@ -149,6 +149,20 @@ int gfx_request_focus(struct gfx_window *w);
    the server keeps the window focused and on top and routes all input to it. */
 int gfx_grab(struct gfx_window *w, int on);
 
+/* The pointer over a window (a game): GFX_POINTER_HIDE hides it over the
+   content; GFX_POINTER_RELATIVE holds it (hidden, still) and sends every
+   movement as a WIN_MOUSE_MOVE with dx, dy: mouse look. The window must
+   have the focus (RAT_EBUSY). The server lets go on focus loss, a Super
+   key, the lock or the password prompt, and says so (WIN_EVENT_CAPTURE,
+   captured 0). 0 for mode: neither. Returns 0 or a negative RAT_E*. */
+#define GFX_POINTER_HIDE     WIN_CAPTURE_HIDE
+#define GFX_POINTER_RELATIVE WIN_CAPTURE_RELATIVE
+int gfx_capture_pointer(struct gfx_window *w, int mode);
+
+/* Put the pointer at (x, y) in the window (focused; window coordinates).
+   The window gets a WIN_MOUSE_MOVE there. 0, or RAT_EBUSY if not focused. */
+int gfx_warp_pointer(struct gfx_window *w, int x, int y);
+
 /* Hand the display server a look to draw (desktop background, title bars).
    The server accepts it only from the session's own user. Returns 0 or a
    negative RAT_E*. */
@@ -273,6 +287,11 @@ struct gfx_event {
         int focused;            /* WIN_EVENT_FOCUS */
         int wheel;              /* WIN_EVENT_MOUSE, kind WIN_MOUSE_WHEEL: notches,
                                    positive towards the user (scroll down) */
+        struct {                /* WIN_EVENT_MOUSE, kind WIN_MOUSE_MOVE: how far */
+            short dx, dy;       /* the mouse moved (while captured: the pointer
+                                   stays, only these change) */
+        };
+        int captured;           /* WIN_EVENT_CAPTURE: 0, the server let go */
     };
     int hotkey;                 /* WIN_EVENT_HOTKEY: a WIN_HOTKEY_* id */
     char theme[WIN_LOOK_THEME_MAX]; /* WIN_EVENT_LOOK: the new theme's codename */

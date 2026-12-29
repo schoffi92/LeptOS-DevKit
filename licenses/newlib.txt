@@ -1,3 +1,10 @@
+newlib, the C library (libc.so)
+Licence: BSD- and MIT-style, several
+From: https://sourceware.org/newlib/
+
+----------------------------------------------------------------------
+third_party/newlib/COPYING.NEWLIB
+
 The newlib subdirectory is a collection of software from several sources.
 
 Each file may have its own copyright/license that is embedded in the source 
@@ -10,7 +17,7 @@ Copyright (c) 1994-2009  Red Hat, Inc. All rights reserved.
 
 This copyrighted material is made available to anyone wishing to use,
 modify, copy, or redistribute it subject to the terms and conditions
-of the 3-clause BSD License.   This program is distributed in the hope that 
+of the BSD License.   This program is distributed in the hope that 
 it will be useful, but WITHOUT ANY WARRANTY expressed or implied, 
 including the implied warranties of MERCHANTABILITY or FITNESS FOR 
 A PARTICULAR PURPOSE.  A copy of this license is available at 

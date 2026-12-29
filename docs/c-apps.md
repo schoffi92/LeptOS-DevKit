@@ -16,7 +16,8 @@ records only the ones it uses, so `-lgfx` and the like are not needed
 (`-L`, `-l`, `.a`, `.o`).
 
 `leptos-cc` uses `gcc` and `ld` from your `PATH`; `CC=clang` and `LD=` choose
-others.
+others. LeptOS itself has a `leptos-cc` with the same options, on TinyCC
+(`tinycc.md`): C99 and C11, no `_Complex` or SSE intrinsics.
 
 ## What a program can use
 

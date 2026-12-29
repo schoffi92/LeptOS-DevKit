@@ -13,7 +13,8 @@ from. Apps are written in Lua or in C.
 | `lib/` | the shared libraries of `/lib` and the start code, to link against; `lib/pkgconfig`, their pkg-config files |
 | `cmake/` | `leptos.cmake`, a CMake toolchain file |
 | `lua/` | the Lua documentation, Markdown and HTML: the modules (`lua_api.md`) and writing a Lua app (`lua-apps.md`) |
-| `docs/` | the other documents, Markdown and HTML: getting started, the simulator, C apps, the libraries (with pkg-config and CMake), LeptOS compared with Linux and Windows, the C API, POSIX on LeptOS (compared with macOS, FreeBSD and Linux), the pack manifest, pack keys, TinyCC on LeptOS, form dialogs, file types, threads, SDL 2, OpenGL, FFmpeg, screenshots, the desktop's keys, game pads, making and porting games, daemons, shared libraries (a pack's own, library packs) |
+| `licenses/` | the licences of other people's work in this folder and in LeptOS; `README` lists them. Your own programs may have any licence (`licenses/LeptOS.txt`, the exception), and the templates are yours to use |
+| `docs/` | the other documents, Markdown and HTML: getting started, the simulator, C apps, the libraries (with pkg-config and CMake), LeptOS compared with Linux and Windows, the C API, POSIX on LeptOS (compared with macOS, FreeBSD and Linux), the pack manifest, pack keys, TinyCC on LeptOS, form dialogs, file types, threads, virtual machines, SDL 2, OpenGL, FFmpeg, screenshots, the desktop's keys, game pads, making and porting games, daemons, shared libraries (a pack's own, library packs) |
 | `templates/` | small apps to start from: `c-console`, `c-libapp` (a program with a shared library of its own), `c-window`, `c-mgf`, `c-opengl`, `c-game`, `c-daemon`, `lua-app` (a Lua app in parts, with tests), `lua-cmodule` (a Lua app with a C module), `lua-window`, `lua-mgf`, `lua-terminal`, `lua-game` |
 
 Start with `docs/getting-started.md` (or open `docs/getting-started.html`
@@ -44,6 +45,8 @@ On LeptOS, as root: `pkg install counter.lapp`, then `applaunch counter`.
   Linux has them (`sudo apt install build-essential`). No cross-compiler:
   `leptos-cc` gives gcc LeptOS's headers and libraries instead of the
   machine's own.
+- For a Lua app's modules in C: `gcc`, as for C apps; for the Windows
+  simulator also MinGW-w64, in WSL (`docs/simulator.md`, "Modules in C").
 - On LeptOS itself, `/bin/tcc` compiles C programs too (`docs/tinycc.md`).
 
 This devkit is made by the LeptOS build (`make devkit`), so it matches the

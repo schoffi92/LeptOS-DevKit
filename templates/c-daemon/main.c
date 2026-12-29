@@ -1,8 +1,8 @@
 /*
- * myapp - a LeptOS daemon: the service manager starts, stops, pauses and
+ * myapp - a LeptOS daemon: the daemon manager starts, stops, pauses and
  * resumes it, and libdaemon calls these functions for it (devkit
  * docs/daemons.md). What it prints goes to its log:
- * /var/log/services/myapp.log, or `service log myapp`.
+ * /var/log/daemons/myapp.log, or `daemon log myapp`.
  */
 
 #include <stdio.h>
@@ -23,7 +23,7 @@ static void beat(void *ud)
 
 static int on_start(void *ud)
 {
-    ldaemon_log("started as service '%s'", ldaemon_name());
+    ldaemon_log("started as daemon '%s'", ldaemon_name());
     ldaemon_every(30000, beat, ud);
     return 0;                           /* non-zero: it could not start */
 }

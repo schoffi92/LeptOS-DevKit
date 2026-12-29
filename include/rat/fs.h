@@ -152,7 +152,8 @@ struct fs_reply {
     uint32_t uid, gid;              /* owner and group (and size, type), */
     uint32_t nlink;                 /* how many names it has, */
     uint64_t atime, mtime, ctime;   /* and its times (seconds since 1970;
-                                       0 where the server keeps none) */
+                                       0: not known. RatFS and FAT
+                                       keep mtime, and give it for all) */
     uint64_t avail;                 /* FS_STATFS: free blocks for non-root */
     uint32_t files, files_free;     /* FS_STATFS: inodes, free inodes */
     char name[FS_NAME_MAX];         /* FS_LIST */

@@ -3,18 +3,20 @@
 #include <stdint.h>
 
 /*
- * Protocol of the service manager, svcd (registered as "svcd";
+ * Protocol of the daemon manager, svcd (registered as "svcd";
  * docs/daemons.md).
  *
- * svcd starts the system's daemons: the services /etc/services.d/<name>.conf
+ * svcd starts the system's daemons: those /etc/daemons/<name>.conf
  * describes, each a native-daemon pack (app = <pack>) or a program
  * (exec = <path> [args]). It starts those with "start = boot" when it comes
  * up, restarts them as "restart" says, and keeps each one's output in
- * /var/log/services/<name>.log.
+ * /var/log/daemons/<name>.log.
  *
  * Anyone may ask (SVC_LIST, SVC_STATUS); only root may change anything
- * (start, stop, restart, pause, resume, reload): RAT_EPERM otherwise.
- * `service` is the command for all of it.
+ * (start, stop, restart, pause, resume, reload): RAT_EPERM otherwise. An
+ * essential one (sudod, powerd, greeter) cannot be stopped or paused, only
+ * restarted: RAT_EBUSY.
+ * `daemon` is the command for all of it.
  *
  * Stopping sends SIGTERM to the daemon's process group, then SIGKILL after
  * its stop time (stop_timeout, 5 s by default). The reply to SVC_STOP comes
@@ -23,7 +25,7 @@
 
 #define SVC_NAME_MAX   32
 #define SVC_TEXT_MAX   96
-#define SVC_MAX        48           /* services at most */
+#define SVC_MAX        48           /* daemons at most */
 
 enum svc_op {
     SVC_LIST    = 1,    /* index -> status = index, info filled; RAT_ENOENT past the end */
@@ -31,7 +33,7 @@ enum svc_op {
     SVC_START   = 3,    /* name  -> 0 (already running: 0 too) */
     SVC_STOP    = 4,    /* name  -> 0 */
     SVC_RESTART = 5,    /* name  -> 0: stop, then start once it has ended */
-    SVC_RELOAD  = 6,    /* read /etc/services.d again: new services are
+    SVC_RELOAD  = 6,    /* read /etc/daemons again: new daemons are
                            added (and started if enabled for boot), gone
                            ones stopped and dropped -> how many there are */
     SVC_PAUSE   = 7,    /* name  -> 0: SIGTSTP (D2) */
@@ -64,6 +66,8 @@ struct svc_info {
     int32_t last_status;            /* its last end: as $? has it (128 + signal), -1 never */
     uint64_t since;                 /* seconds since boot it entered this state */
     char error[SVC_TEXT_MAX];       /* why it failed, or "" */
+    uint32_t essential;             /* 1: the system needs it: no stop, no pause */
+    uint32_t reserved;
 };
 
 struct svc_reply {

@@ -2,7 +2,7 @@
 
 /*
  * libdaemon (<ldaemon.h>, /lib/libdaemon.so): a daemon's main loop, for
- * the service manager's events (docs/daemons.md).
+ * the daemon manager's events (docs/daemons.md).
  *
  * svcd starts a daemon, and later stops (SIGTERM), pauses (SIGTSTP) and
  * resumes (SIGCONT) it. ldaemon_run turns those signals into calls of
@@ -29,7 +29,7 @@
  * with sigtimedwait). A program the daemon starts gets that blocked set:
  * give it POSIX_SPAWN_SETSIGMASK with an empty set.
  *
- * The daemon's stdout and stderr are its log (/var/log/services/<name>.log).
+ * The daemon's stdout and stderr are its log (/var/log/daemons/<name>.log).
  * Run by hand (not from svcd), it works the same: Ctrl+C stops it,
  * Ctrl+Z pauses it, fg resumes it.
  */
@@ -69,7 +69,7 @@ void ldaemon_quit(int status);
 /* A line in the log: "2026-12-22 18:01:02 <text>\n" (UTC), printf-style. */
 void ldaemon_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 
-/* The service's name (LEPT_SERVICE), or "" when run by hand. */
+/* The daemon's name (LEPT_SERVICE), or "" when run by hand. */
 const char *ldaemon_name(void);
 
 #ifdef __cplusplus

@@ -69,6 +69,26 @@
  *                    exceeded": the reply then has icmp_type 11 and `from`
  *                    is that router (icmp_type 3: "unreachable").
  *
+ * The firewall (docs/firewall.md; its rules in /etc/firewall.conf):
+ *
+ *   NET_FW_RELOAD    root only: read /etc/firewall.conf again and use it
+ *                    (RAT_EINVAL: the file is not right; nothing changed,
+ *                    netd's log says why).
+ *   NET_FW_STATUS    -> data[]: struct net_fw_status, then `len` struct
+ *                    net_fw_rule, the rules in use with their counters.
+ *   NET_FW_LOG       -> data[]: `len` struct net_fw_event, what was blocked
+ *                    lately, the newest first.
+ *   NET_FW_CHECK     root only, for tests: what the firewall would do,
+ *                    counting and noting nothing. flags NET_FW_IN: data[]
+ *                    is an IPv4 packet (`size` bytes) as if from the cable;
+ *                    NET_FW_OUT: data[] is a struct net_fw_probe. -> status
+ *                    NET_FW_ALLOW/DROP/REJECT, handle: the rule (1-based;
+ *                    0: none), len: why (NET_FW_WHY_*). With NET_FW_IN,
+ *                    flags may add NET_FW_CHECK_TRUST (no forged-source
+ *                    check: a test's connection over loopback) and
+ *                    NET_FW_CHECK_COUNT (counted and noted as if it came:
+ *                    the flood limit, scans, the log).
+ *
  * IPv4 addresses are uint32_t in host order: 10.0.2.15 is
  * 10 << 24 | 0 << 16 | 2 << 8 | 15 (NET_IP(10, 0, 2, 15)).
  */
@@ -98,6 +118,10 @@ enum net_op {
     NET_STAT,
     NET_ARP,
     NET_RELOAD,
+    NET_FW_RELOAD,
+    NET_FW_STATUS,
+    NET_FW_LOG,
+    NET_FW_CHECK,
 };
 
 #define NET_MODE_DHCP   0       /* net_reply.mode: the address is lent by DHCP */
@@ -234,6 +258,106 @@ struct net_arp_entry {
     uint32_t queued;            /* bytes waiting for the answer */
 };
 #define NET_ARP_MAX 16
+
+/* ---- the firewall ---- */
+#define NET_FW_ALLOW  0         /* actions; also NET_FW_CHECK's status */
+#define NET_FW_DROP   1         /* silently */
+#define NET_FW_REJECT 2         /* in: a TCP reset or an ICMP "port unreachable";
+                                   out: the program gets RAT_ECONNREFUSED */
+#define NET_FW_IN     0         /* directions: a connection from outside */
+#define NET_FW_OUT    1         /* ... from a program here */
+#define NET_FW_RULES_MAX 64
+#define NET_FW_CHECK_TRUST 2    /* NET_FW_CHECK flags, with NET_FW_IN */
+#define NET_FW_CHECK_COUNT 4
+
+/* Why a packet got what it got (NET_FW_CHECK's len, net_fw_event.why). */
+#define NET_FW_WHY_OFF      0   /* the firewall is off */
+#define NET_FW_WHY_LOCAL    1   /* to or from this machine itself */
+#define NET_FW_WHY_TRACKED  2   /* part of a connection already allowed */
+#define NET_FW_WHY_SYSTEM   3   /* netd's own: DHCP, DNS answers */
+#define NET_FW_WHY_RULE     4   /* a rule matched */
+#define NET_FW_WHY_POLICY   5   /* no rule matched: the default */
+#define NET_FW_WHY_PING     6   /* an echo request no rule decided: the ping setting */
+#define NET_FW_WHY_PROTECT  7   /* protection: a forged source, or a SYN flood */
+
+/* Whose a connection is (net_fw_rule.who): the program that starts it
+   (out), or that listens for it (in: the TCP listener or UDP socket on
+   our port; none, and no such rule matches). A program is the file the
+   kernel keeps for its process (RAT_PROC_GETPATH): what spawn or exec
+   loaded, a script rather than its interpreter, a lua-app's script. */
+#define NET_FW_WHO_ANY      0
+#define NET_FW_WHO_APP      1   /* what: a pack name: a program under /apps/NAME/ */
+#define NET_FW_WHO_PROGRAM  2   /* what: the program file, as the kernel has it */
+#define NET_FW_WHO_USER     3   /* what: the user's name (or number); uid */
+#define NET_FW_WHAT_MAX     128 /* = RAT_PROC_PATH_MAX */
+#define NET_FW_NO_UID       0xFFFFFFFFu     /* a user name netd does not know */
+
+/* One rule. Every field given must match; the first rule that matches
+   decides. The address and the port are the other side's address and the
+   service's port (ours for in, theirs for out). */
+struct net_fw_rule {
+    uint8_t  action;            /* NET_FW_ALLOW, DROP, REJECT */
+    uint8_t  dir;               /* NET_FW_IN, NET_FW_OUT */
+    uint8_t  proto;             /* 0 any, 1 ICMP, 6 TCP, 17 UDP */
+    uint8_t  bits;              /* addr/bits: the other side; 0: anyone */
+    uint32_t addr;
+    uint16_t port_lo, port_hi;  /* 0, 0: any port */
+    int16_t  icmp_type;         /* ICMP: -1 any, else the type (8: echo request) */
+    uint8_t  who;               /* NET_FW_WHO_* */
+    uint8_t  pad;
+    uint32_t uid;               /* NET_FW_WHO_USER: the user (netd looks the name up) */
+    char     what[NET_FW_WHAT_MAX];
+    uint64_t packets, bytes;    /* NET_FW_STATUS: what it decided so far */
+};
+
+struct net_fw_status {
+    uint8_t  enabled, in_policy, out_policy, log;  /* policies: NET_FW_ALLOW/DROP/REJECT */
+    uint32_t rules;
+    uint64_t in_policy_packets, out_policy_packets;    /* decided by the default */
+    uint64_t tracked;           /* packets let in as part of an allowed connection */
+    uint64_t blocked;           /* dropped or rejected, in all */
+    uint32_t flows;             /* UDP conversations being followed */
+    uint8_t  ping;              /* echo requests no rule decides: answered (1) or dropped */
+    uint8_t  scans;             /* port scans noticed: logged and counted (1) */
+    uint16_t flood;             /* new TCP connections a second one address may start
+                                   (more are dropped); 0: no limit */
+    uint64_t forged;            /* dropped: a source that cannot be (ours, a broadcast,
+                                   127/8 or 0/8 from the cable) */
+    uint64_t flooded;           /* dropped: over the flood limit */
+    uint64_t scans_seen;        /* port scans noticed so far */
+    uint32_t scan_ip;           /* the last one's address */
+    uint32_t scan_age_s;        /* how long ago; 0xFFFFFFFF: none yet */
+    uint32_t block_age_s;       /* the last connection attempt blocked; 0xFFFFFFFF: none */
+    uint32_t pad2;
+};
+
+/* A port scan: one address trying NET_FW_SCAN_PORTS different ports of
+   ours that it may not reach, within NET_FW_SCAN_SECONDS. */
+#define NET_FW_SCAN_PORTS   10
+#define NET_FW_SCAN_SECONDS 10
+
+/* NET_FW_LOG: one blocked packet (or connection attempt from here). */
+struct net_fw_event {
+    uint32_t age_ms;            /* how long ago */
+    uint8_t  dir, proto, action, why;
+    int16_t  rule;              /* 1-based; 0: the default policy */
+    int16_t  icmp_type;
+    uint32_t ip;                /* the other side */
+    uint16_t rport, lport;      /* their port, ours */
+    uint32_t pid;               /* out: the program's process; in: 0 */
+    char     program[28];       /* out: its file's name ("" unknown) */
+};
+#define NET_FW_LOG_MAX 32
+
+/* NET_FW_CHECK, out: a connection a program would start. */
+struct net_fw_probe {
+    uint8_t  proto;             /* 1, 6, 17 */
+    uint8_t  pad;
+    int16_t  icmp_type;         /* ICMP: 8 (echo request) */
+    uint32_t ip;                /* where to */
+    uint16_t port, lport;       /* their port; ours (UDP) */
+    uint64_t pid;               /* the program asking; 0: the caller */
+};
 
 /* Both sides clear the header with sizeof and then send sizeof + len bytes:
    that is only right if no padding at the end overlaps data[]. */

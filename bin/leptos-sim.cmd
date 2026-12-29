@@ -9,7 +9,8 @@ rem                                       LeptOS (lua --test /apps/myapp, with
 rem                                       --mount myapp.lapp)
 rem
 rem Options as leptos-sim's: --as UID, --lang CODE, --screen WxH, --scale N,
-rem --mount F, --driver PROGRAM, --test SCRIPT, --fresh. The simulated
+rem --mount F, --cmodules DIR (Lua modules in C, built in WSL with
+rem LEPTOS_SIM_HOST=windows leptos-cc --sim), --driver PROGRAM, --test SCRIPT, --fresh. The simulated
 rem machine's disk is kept between runs in %LOCALAPPDATA%\leptos-sim
 rem (LEPTOS_SIM_STATE names another folder).
 setlocal EnableExtensions DisableDelayedExpansion
@@ -31,6 +32,7 @@ if /i "%~1"=="--fresh" (set "FRESH=1" & shift & goto next)
 if "%~1"=="--" goto program
 if /i "%~1"=="--test" goto test
 if /i "%~1"=="--mount" goto mount
+if /i "%~1"=="--cmodules" goto cmodules
 if /i "%~1"=="--as" goto pair
 if /i "%~1"=="--lang" goto pair
 if /i "%~1"=="--screen" goto pair
@@ -86,6 +88,19 @@ echo leptos-sim: --mount needs a pack or folder 1>&2
 exit /b 2
 :mount_ok
 set "ARGS=%ARGS% --mount "%~f2""
+shift
+shift
+goto next
+
+rem %~f2 of "DIR\" ends in a backslash, which would quote the " after it.
+:cmodules
+if exist "%~f2\*" goto cmodules_ok
+echo leptos-sim: --cmodules needs a folder 1>&2
+exit /b 2
+:cmodules_ok
+set "CMODULES=%~f2"
+if "%CMODULES:~-1%"=="\" set "CMODULES=%CMODULES:~0,-1%"
+set "ARGS=%ARGS% --cmodules "%CMODULES%""
 shift
 shift
 goto next

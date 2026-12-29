@@ -2,7 +2,7 @@
 
 A VNC server for LeptOS's screen and a VNC viewer, as two packs:
 
-- `vncd.lapp`: the server, which svcd runs as the service `vncd`, and
+- `vncd.lapp`: the server, which svcd runs as the daemon `vncd`, and
   `vncpasswd`, which sets its password. Any VNC viewer elsewhere then
   shows this screen, with its keyboard, mouse and clipboard;
 - `vncview.lapp`: the viewer, an app with a window, for any VNC server.
@@ -23,13 +23,13 @@ Installing leaves the service off. It does not start without a password:
 
 ```sh
 sudo /apps/vncd/bin/vncpasswd        # asks for it; a second one is for watching only
-sudo service start vncd              # now
-sudo service enable vncd             # ... and at every boot
-service log vncd                     # who came, and from where (sudo)
+sudo daemon start vncd              # now
+sudo daemon enable vncd             # ... and at every boot
+daemon log vncd                     # who came, and from where (sudo)
 ```
 
 It listens on port 5900 (display 0) and shows what is on the screen,
-the login screen too. Options go in `args =` in `/etc/services.d/vncd.conf`:
+the login screen too. Options go in `args =` in `/etc/daemons/vncd.conf`:
 
 | Option | |
 |---|---|

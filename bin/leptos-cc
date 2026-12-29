@@ -7,6 +7,8 @@
 #   leptos-cc -c util.c                        an object file only
 #   leptos-cc -shared -o lib/lua/vec.so vec.c  a shared object: a Lua C
 #                                              module (dlopen'ed by Lua)
+#   leptos-cc --sim -shared -o build/sim/linux/vec.so vec.c   the same module
+#                                              for the simulator on this PC
 #   leptos-cc -shared -o lib/libgreet.so greet.c   a library of the pack's own
 #   leptos-cc -o bin/hello main.c lib/libgreet.so  a program that needs it
 #
@@ -35,15 +37,33 @@
 # a pack's program, bin/<name>, and its lib/ folder. The system's
 # libraries come from /lib.
 #
+# --sim builds a Lua C module for leptos-sim --cmodules (simulator.md,
+# "Modules in C"): with -shared, or -c for one of its objects. It is for
+# the Linux simulator, or with LEPTOS_SIM_HOST=windows for the Windows one
+# (with MinGW-w64's gcc). Such a module can use Lua and the C library.
+#
 # Environment: CC (default gcc), LD (default ld), LEPTOS_DEVKIT (default:
 # the folder this script is in, one up).
 set -e
 
 DK=${LEPTOS_DEVKIT:-$(cd "$(dirname "$0")/.." && pwd)}
+
+# --sim: sim/<host>/cc/simcc does it.
+sim=0
+for a in "$@"; do
+    shift
+    if [ "$a" = --sim ]; then sim=1; else set -- "$@" "$a"; fi
+done
+if [ $sim = 1 ]; then
+    host=${LEPTOS_SIM_HOST:-linux}
+    [ -f "$DK/sim/$host/cc/simcc" ] || { echo "leptos-cc --sim: this devkit has no simulator for $host" >&2; exit 1; }
+    exec sh "$DK/sim/$host/cc/simcc" "$@"
+fi
+
 CC=${CC:-gcc}
 # Build systems may set CC to this script (CMake does, while it tries the
 # compiler): the compiler under it is then gcc.
-case ${CC##*/} in leptos-cc*|leptos-clang*) CC=gcc ;; esac
+case ${CC##*/} in leptos-cc*) CC=gcc ;; esac
 LD=${LD:-ld}
 
 GCC_INC=$($CC -print-file-name=include)
@@ -71,9 +91,7 @@ stop=-c
 cflags=
 ldflags=
 sources=
-nsrc=0
-visibility=
-objects=
+inputs=             # sources, objects and archives, in the order given
 libs=
 tmp=
 
@@ -94,14 +112,9 @@ while [ $# -gt 0 ]; do
         -shared) shared=1 ;;
         -lm|-lpthread|-ldl|-lrt) ;;     # all in libc.so: nothing to add
         -lSDL2main) ;;                  # SDL 2 needs no main of its own here
-        # libc.so finds the program's main and posix_stack_size by name, so
-        # in a program they must not be hidden. Kept only for a shared
-        # object made in one step (-shared with its .c files).
-        -fvisibility=*|-fvisibility-inlines-hidden) visibility="$visibility $1" ;;
         -l*|-L*) libs="$libs $1" ;;
-        *.c) # its object takes its place among the inputs (before the archives after it)
-            nsrc=$((nsrc + 1)); sources="$sources $1"; objects="$objects @src$nsrc@" ;;
-        *.o|*.a|*.obj) objects="$objects $1" ;;
+        *.c) sources="$sources $1" inputs="$inputs $1" ;;
+        *.o|*.a|*.obj) inputs="$inputs $1" ;;
         *.so|*.so.*) libs="$libs $1" ;;
         -h|--help) usage ;;
         --version|-dumpversion|-dumpfullversion) exec $CC "$1" ;;   # the compiler's own
@@ -111,8 +124,7 @@ while [ $# -gt 0 ]; do
     esac
     shift
 done
-[ -n "$sources$objects" ] || usage
-[ $shared = 1 ] && [ $compile_only = 0 ] && cflags="$cflags$visibility"
+[ -n "$inputs" ] || usage
 
 if [ $compile_only = 1 ]; then
     if [ -n "$out" ]; then
@@ -158,11 +170,16 @@ fi
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 n=0
-for s in $sources; do
-    n=$((n + 1))
-    o="$tmp/$n-$(basename "${s%.c}").o"
-    $CC $CFLAGS $cflags -c "$s" -o "$o"
-    objects=$(echo "$objects" | sed "s|@src$n@|$o|")
+objects=
+for s in $inputs; do
+    case $s in
+        *.c)
+            n=$((n + 1))
+            o="$tmp/$n-$(basename "${s%.c}").o"
+            $CC $CFLAGS $cflags -c "$s" -o "$o"
+            objects="$objects $o" ;;
+        *) objects="$objects $s" ;;     # an archive after what needs it
+    esac
 done
 [ -n "$out" ] || out=a.out
 

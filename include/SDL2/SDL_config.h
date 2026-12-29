@@ -148,7 +148,17 @@
 #define HAVE_SEM_TIMEDWAIT 1
 #define HAVE_POLL 1
 #define HAVE__EXIT 1
+/* TinyCC (/bin/tcc on LeptOS) has no SSE intrinsics: SDL_cpuinfo.h then
+   leaves out all their headers. */
+#ifdef __TINYC__
+#define SDL_DISABLE_IMMINTRIN_H 1
+#define SDL_DISABLE_MMINTRIN_H 1
+#define SDL_DISABLE_XMMINTRIN_H 1
+#define SDL_DISABLE_EMMINTRIN_H 1
+#define SDL_DISABLE_PMMINTRIN_H 1
+#else
 #define HAVE_IMMINTRIN_H 1
+#endif
 
 /* The parts of SDL left out. */
 #define SDL_HAPTIC_DISABLED 1

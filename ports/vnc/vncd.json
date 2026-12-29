@@ -6,7 +6,7 @@
   "entry": { "exec": "bin/vncd", "args": [] },
   "service": { "user": "root", "enable": false, "restart": "on-failure" },
   "title": "VNC server",
-  "description": "This screen for VNC viewers elsewhere: a service, off until started. Set a password first: sudo /apps/vncd/bin/vncpasswd, then sudo service start vncd. VNC is not encrypted: use it on a trusted network or through SSH.",
+  "description": "This screen for VNC viewers elsewhere: a daemon, off until started. Set a password first: sudo /apps/vncd/bin/vncpasswd, then sudo daemon start vncd. VNC is not encrypted: use it on a trusted network or through SSH.",
   "company": "LibVNCServer's authors (GPL-2.0; LeptOS port)",
   "files": [
     { "path": "bin/vncd", "mode": "0755", "uid": 0, "gid": 0 },

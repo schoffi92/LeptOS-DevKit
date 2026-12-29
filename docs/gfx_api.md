@@ -97,6 +97,8 @@ Nothing is called back: the program loops on `gfx_wait`. Colours are
 | `int gfx_set_screen_mode(width, height)` | switch the screen mode: the logged-in user and root only. Users choose theirs in the Display settings, so most apps never call this. |
 | `void gfx_close(w)` | close it |
 | `int gfx_request_focus(w)` | ask for the keyboard focus. A new window has none until clicked; dialogs ask on opening. |
+| `int gfx_capture_pointer(w, mode)` | what the pointer does over the window: `GFX_POINTER_HIDE` hides it over the content; `GFX_POINTER_RELATIVE` holds it (hidden, still) and sends every movement as a `WIN_MOUSE_MOVE` with `dx`, `dy`: a game's mouse look. Only for the focused window (`RAT_EBUSY`); the server lets go when the window loses the focus, on a Super key, the lock or the password prompt, and sends `WIN_EVENT_CAPTURE`. 0: neither (2.6) |
+| `int gfx_warp_pointer(w, x, y)` | put the pointer at (x, y) in the focused window; the window gets a `WIN_MOUSE_MOVE` there (2.6) |
 
 `struct gfx_window` has `width`, `height` and `pixels` (XRGB, `width`
 pixels per line) for the program to use.
@@ -130,7 +132,8 @@ pixels per line) for the program to use.
 | Type | Fields of `struct gfx_event` |
 |---|---|
 | `WIN_EVENT_KEY` | `key.scancode` (PC set 1), `key.pressed` (0 on release), `key.extended` (arrows and the like), `key.modifiers` (`INPUT_MOD_SHIFT`, `_CTRL`, `_ALT`, `_ALTGR`, `_CAPS`), `key.ch` (the Unicode character typed in the user's layout, 0 for none), `key.ascii` |
-| `WIN_EVENT_MOUSE` | `x`, `y` (in the window), `kind` (`WIN_MOUSE_MOVE`, `_PRESS`, `_RELEASE`, `_WHEEL`), `buttons` (`INPUT_BUTTON_LEFT`, `_RIGHT`, `_MIDDLE` held); for `WIN_MOUSE_WHEEL`, `wheel`: the notches, positive towards the user (scroll down). The wheel goes to the window under the pointer, focused or not |
+| `WIN_EVENT_MOUSE` | `x`, `y` (in the window), `kind` (`WIN_MOUSE_MOVE`, `_PRESS`, `_RELEASE`, `_WHEEL`), `buttons` (`INPUT_BUTTON_LEFT`, `_RIGHT`, `_MIDDLE` held); for `WIN_MOUSE_WHEEL`, `wheel`: the notches, positive towards the user (scroll down). The wheel goes to the window under the pointer, focused or not. For `WIN_MOUSE_MOVE`, `dx`, `dy`: how far it moved (2.6; while the window holds the pointer, only these change) |
+| `WIN_EVENT_CAPTURE` | `captured` 0: the server let go of the pointer this window held (`gfx_capture_pointer`); ask again to take it back, e.g. on the next click (2.6) |
 | `WIN_EVENT_CLOSE` | the close box was clicked |
 | `WIN_EVENT_FOCUS` | `focused`: got (1) or lost (0) the keyboard focus |
 | `WIN_EVENT_RESIZE` | `width`, `height`: a resizable window was maximised or restored. It already has its new size and pixels (the old picture top-left): draw everything again, then `gfx_show`. |

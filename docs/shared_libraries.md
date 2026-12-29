@@ -239,7 +239,8 @@ keeps it.
 - **`dlopen(name)`**: a name without a slash is looked for in the
   program's `$ORIGIN` RUNPATH folders inside its pack, then `/lib`; one
   with a slash is opened as it is (the program asks for it itself: it
-  could as well read the code in by hand). Then `ld.so` does what it does
+  could as well read the code in by hand), a relative one from the
+  current folder, which `libc.so` puts before it. Then `ld.so` does what it does
   at start, for the new objects only: loads what the library needs,
   relocates, protects, runs the constructors. A library already loaded,
   by its name or by its soname, is not loaded twice: `dlopen("/lib/libz.so")`
@@ -638,7 +639,7 @@ the program's copies of them (COPY, above).
 | `privlib`      | a pack's own libraries, started by `init`: `/apps/tests/lib/libpriv.so` through RUNPATH `$ORIGIN/../lib`, and `libpriv2.so` through `libpriv.so`'s own `$ORIGIN`; `dlopen("libpriv2.so")` by its bare name |
 | `privtest`     | `privlib` through `posix_spawn`; `privescape`, whose RUNPATH leaves the pack for `/tmp/privlib` (the libraries copied there), and a copy of `privlib` with its libraries in `/tmp/privx/{bin,lib}`: both refused (exit 127) |
 
-They run at boot from `/kernel/launch.list` (in the `tests` pack) and
+They are boot tests (`tests.list` in the `tests` pack; `boot.md`) and
 log PASS/FAIL to the kernel log.
 
 `libc.so` and `libgfx.so` are tested by their users. Every POSIX test in

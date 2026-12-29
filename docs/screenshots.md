@@ -5,6 +5,8 @@
 | PrtSc | the whole screen |
 | Alt+PrtSc | the active window, with its title bar and frame |
 | Shift+PrtSc | the whole screen, asking where to save it (the Save dialog) |
+| Ctrl+PrtSc | the whole screen, onto the clipboard instead of into a file |
+| Ctrl+Alt+PrtSc | the active window, onto the clipboard |
 
 The picture goes to `~/Pictures/Screenshot-YYYY-MM-DD-HHMMSS.png`, and
 the folder is made if it is missing. A shutter click plays and "Screenshot
@@ -15,13 +17,14 @@ keys do nothing.
 ## The command
 
 ```
-screenshot [-w] [-a] [-d SECONDS] [-q] [FILE]
+screenshot [-w] [-a | -c] [-d SECONDS] [-q] [FILE]
 ```
 
 | Option | |
 |---|---|
 | `-w` | the active window with its frame, not the whole screen |
 | `-a` | ask where to save it (the Save dialog); `.png` is added if missing |
+| `-c` | onto the clipboard (`clipboard.md`), not into a file |
 | `-d SECONDS` | wait first, to open a menu, say |
 | `-q` | quietly: no sound and no note in the strip |
 | `FILE` | where to save it, instead of `~/Pictures/...` |
@@ -36,9 +39,9 @@ root) may take screenshots, so it works from that user's Terminal, not over
    Alt+PrtSc as a different key, SysRq (scancode 0x54), and the server
    takes that as Alt+PrtSc too. The server does not start programs itself:
    it passes the key on to the desktop window as `WIN_EVENT_HOTKEY`
-   (`WIN_HOTKEY_SHOT_SCREEN`, `_WINDOW` or `_ASK`), the way Super+E reaches
-   it. The desktop then runs `screenshot`, `screenshot -w` or
-   `screenshot -a`.
+   (`WIN_HOTKEY_SHOT_SCREEN`, `_WINDOW` or `_ASK`; `WIN_HOTKEY_COPY_SCREEN`
+   or `_WINDOW` with Ctrl), the way Super+E reaches it. The desktop then
+   runs `screenshot` with `-w`, `-a` or `-c`.
 2. **The pixels.** `screenshot` calls `gfx_screenshot` (libgfx 2.3). That
    sends `WIN_SHOT` to the display server (`rat/window.h`):
    - First it asks for the size only.

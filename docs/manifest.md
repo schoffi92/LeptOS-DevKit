@@ -65,7 +65,7 @@ A Lua script, which runs on the system's `/bin/lua`:
 | `version` | yes | At most 15 characters, e.g. `"1.0"`. The signature names it (trusted comment `leptos-pack <name> <version>`). |
 | `title` | yes | The name people see: the App Manager, the Terminal window's title, the "open with" dialog. |
 | `description`, `company` | yes | Shown by the App Manager. |
-| `type` | yes | `"native-app"` (a program in the pack) or `"lua-app"` (a script for `/bin/lua`); for a daemon, `"native-daemon"` or `"lua-daemon"` (`daemons.md`); `"library"` for a library pack, whose `lib/` files `pkg install` puts in `/lib` ("Library packs" below). `applaunch` refuses any other type, daemons and libraries included: the service manager runs daemons. |
+| `type` | yes | `"native-app"` (a program in the pack) or `"lua-app"` (a script for `/bin/lua`); for a daemon, `"native-daemon"` or `"lua-daemon"` (`daemons.md`); `"library"` for a library pack, whose `lib/` files `pkg install` puts in `/lib` ("Library packs" below). `applaunch` refuses any other type, daemons and libraries included: the daemon manager runs daemons. |
 | `entry.exec` | native-app, native-daemon | The program to run, as a path in the pack (`bin/myapp`). |
 | `entry.script` | lua-app, lua-daemon | The script to run, as a path in the pack (`share/myapp/main.lua`). `mkpack` checks that it is in the pack. |
 | `entry.args` | no | Arguments, always passed. At most 16, each up to 159 characters. |
@@ -77,7 +77,7 @@ A Lua script, which runs on the system's `/bin/lua`:
 | `lua.version` | lua-app, lua-daemon | The Lua it was written for: `"5.5"`. |
 | `lua.path` | no | The pack's own module folders, searched by `require` before the system's: `["src", "vendor"]` (`"."` is the pack's top). Without it: `src` and the top. See "Lua apps" below. |
 | `lua.modules` | lua-app, lua-daemon | Each module it `require`s, with the version it needs: `{ "gfx": "1.1", "sys": "1.0" }`. See "Lua apps" below. |
-| `service` | no (daemons) | A daemon's service file, which `pkg install` writes as `/etc/services.d/<name>.conf`: `{ "user": "guest", "enable": true, "restart": "on-failure", "after": "netd-up" }`, each optional (`daemons.md`, "Packs"). |
+| `service` | no (daemons) | A daemon's own file, which `pkg install` writes as `/etc/daemons/<name>.conf`: `{ "user": "guest", "enable": true, "restart": "on-failure", "after": "netd-up" }`, each optional (`daemons.md`, "Packs"). |
 | `file_types` | no | Extensions the app opens, with their dot (`[".epub"]`). `open` offers the app for those files (`file_types.md`). |
 | `file_arg` | no | `"url"`: hand the file over as a `file://` URL (`file_types.md`). |
 | `files` | yes | Every file in the pack, with its `mode` (`"0755"` for a program, `"0644"` otherwise). Write bits are dropped: a pack is read-only. `uid` and `gid` are written as `0` and not used. |
@@ -98,7 +98,7 @@ manifest and runs:
 |---|---|
 | native-app | `/apps/<name>/<exec> <args>` |
 | lua-app | `/bin/lua --pack /apps/<name> /apps/<name>/<script> <args>` |
-| native-daemon, lua-daemon | not by `applaunch`: the service manager, `svcd`, runs `/apps/<name>/<exec> <args>` or `/bin/lua --daemon /apps/<name> /apps/<name>/<script> <args>` (`daemons.md`) |
+| native-daemon, lua-daemon | not by `applaunch`: the daemon manager, `svcd`, runs `/apps/<name>/<exec> <args>` or `/bin/lua --daemon /apps/<name> /apps/<name>/<script> <args>` (`daemons.md`) |
 | either, with `"terminal": true` | `/bin/terminal -T <title> <the command above>` |
 
 The app runs as the user who started it. Its working directory is
@@ -148,7 +148,7 @@ the system's own libraries are). Every path it made is listed in
   The release is read from the file name the library has in `/lib`
   (`libfoo.so.1.2.0` is 1.2.0), so name a library file by its full
   release; one without (`lua/vec.so`) meets no `min`. `applaunch` and
-  the service manager check the same before they start an app, in case
+  the daemon manager check the same before they start an app, in case
   a library went missing since.
 - **Remove waits.** `pkg remove foo` refuses (exit 7) while an installed
   pack needs one of foo's files, and names the packs; otherwise it deletes

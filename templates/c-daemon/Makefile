@@ -2,9 +2,9 @@
 #
 #   make        build myapp (a LeptOS program: it runs on LeptOS, not here)
 #   make lapp   the pack myapp.lapp; on LeptOS, as root:
-#                 pkg install myapp.lapp     its service file, and it starts
-#                 service log myapp          what it wrote
-#                 service pause|resume|stop|start myapp
+#                 pkg install myapp.lapp     its daemon file, and it starts
+#                 daemon log myapp          what it wrote
+#                 daemon pause|resume|stop|start myapp
 #   make clean
 #
 # Every .c file here is part of the program. Add libraries to LIBS only for

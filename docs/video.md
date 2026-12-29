@@ -174,8 +174,8 @@ are boot modules of their own).
    reference.
 
 The clips are not in the repository, and a build does not need them. When
-they exist, the tests pack carries them in `share/media` (`/apps/tests/share/media`). `fftest` runs
-at boot (`/kernel/launch.list`) and checks:
+they exist, the tests pack carries them in `share/media` (`/apps/tests/share/media`). `fftest`, a
+boot test (`tests.list`), checks:
 - `ffprobe` on a WAV;
 - FLAC and FFV1 round trips (exact) and AAC and MPEG-4 encodes (close);
 - a filter, and `-benchmark`;

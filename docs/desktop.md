@@ -49,6 +49,7 @@ everywhere. Each app's own keys are in its page (below).
 | PrtSc | a screenshot of the screen to `~/Pictures` (`screenshots.md`) |
 | Alt+PrtSc | ... of the active window |
 | Shift+PrtSc | ... asking where to save it |
+| Ctrl+PrtSc, Ctrl+Alt+PrtSc | the screen, the active window: onto the clipboard (`clipboard.md`) |
 
 These keys go by their place on the keyboard, so they stay the same
 whatever the keyboard layout (`input.md`). While the lock screen or the
@@ -89,7 +90,7 @@ See `usb.md`, `fat.md` and `cdrom.md`.
 | App | Page |
 |---|---|
 | Files, Trash | `file_types.md` (Open With), `commands.md` (the shell's file tools) |
-| Terminal, the shell | `shell.md`, `commands.md`. Shift+PgUp/PgDn scroll back |
+| Terminal, the shell | `shell.md`, `commands.md`. Shift+PgUp/PgDn scroll back; Ctrl+Shift+C/V copy and paste (`clipboard.md`) |
 | Text Editor (`edit`) | `edit.md` |
 | Markdown Editor (`mdedit`) | its window: a C app on MGF (`mgf.md`) |
 | Image Viewer | `imageview.md` |

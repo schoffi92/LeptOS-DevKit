@@ -1,6 +1,6 @@
--- fast_test: csrc/fast.c's tests. On LeptOS, in the installed pack:
+-- fast_test: csrc/fast.c's tests: make test runs them in the simulator,
+-- with the module built for this PC. On LeptOS, in the installed pack:
 --   lua --test /apps/myapp
--- (The simulator does not load C modules: run them on LeptOS.)
 local test = require "test"
 local fast = require "fast"
 
