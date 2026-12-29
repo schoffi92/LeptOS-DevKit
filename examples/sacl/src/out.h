@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-only
+/* SPDX-License-Identifier: LGPL-2.1-only
  *
  * out.h - a named channel of audiod's, for what an effect sends (struct
  * sacl_send). The volume mixer shows it by its name.

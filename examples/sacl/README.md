@@ -1,7 +1,7 @@
 # LeptOS SACL
 
-SoftwareAudioCardLayer: a software sound card for LeptOS, in C, under the
-GNU GPL version 2 (`LICENSE`).
+SoftwareAudioCardLayer: a software sound card for LeptOS, in C. It is free
+software; its parts have different licences (see [Licences](#licences)).
 
 **It is not a sound card yet.** That needs a way to register one with
 LeptOS's `audiod`, which there is not so far. What is here: fourteen pedals,
@@ -143,7 +143,8 @@ It can also have, each optional:
 | `send` | sound that leaves as a channel of its own, or to a file: SACL gives it to `audiod`, and writes the file |
 
 It is code, and runs with SACL's rights: SACL is to ask before it installs
-one. As SACL is GPLv2 only, effects need a licence that goes with it.
+one. An effect can have any licence, closed source too: `sacl_effect.h` is
+under the MIT license.
 
 ## Pedals: `.saclpedal`
 
@@ -235,6 +236,29 @@ board can be given to someone else.
   40 ms late, but not steadily.)
 - With a pedal off, each of its outputs gets the input of that number, or
   its last input: a splitter sends both ways, a mixer lets the first through.
+
+## Licences
+
+| | |
+|---|---|
+| the engine: `src/`, `tools/cell.c` (`sacl-cell`) | GNU LGPL 2.1 (`LICENSE.LGPL`) |
+| `include/sacl_effect.h` | MIT (the text is in it) |
+| the rest: the window, the tools, the tests, the pedals | GNU GPL 2 (`LICENSE`) |
+
+The LGPL is there so that other programs, such as a DAW, can use the engine,
+also those that are sold and closed. Such a program has the engine as a
+shared library, linked to it or opened with `dlopen`. Its makers say that
+SACL is in use and under the LGPL, give its licence and its source with any
+changes, and let people put a changed library in its place. What is copied
+out of the engine into another program stays under the LGPL. This is a
+summary; the licence is what counts. (There is no ready-made shared library
+yet.)
+
+The pedals here are under the GPL. A closed program must not load them into
+itself: it calls `sacl_shelf_cells()`, and each effect runs in `sacl-cell`, a
+program of its own.
+
+A change to a file here comes under that file's licence.
 
 ## Files
 

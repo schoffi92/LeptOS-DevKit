@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-only
+/* SPDX-License-Identifier: LGPL-2.1-only
  *
  * cell.c - sacl-cell LIBRARY ID: one effect in a process of its own.
  * src/cell.c starts it, and asks it for all that the effect does.

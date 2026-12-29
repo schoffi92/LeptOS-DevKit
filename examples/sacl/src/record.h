@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-only
+/* SPDX-License-Identifier: LGPL-2.1-only
  *
  * record.h - WAV files of what an effect sends (struct sacl_send). Never
  * over another file: if NAME.wav is there it becomes NAME-2.wav.

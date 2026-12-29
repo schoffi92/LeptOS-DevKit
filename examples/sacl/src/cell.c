@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-only
+/* SPDX-License-Identifier: LGPL-2.1-only
  * cell.c - see cell.h.
  *
  * Every answer brings all values, so get() asks nobody. A thread looks 50

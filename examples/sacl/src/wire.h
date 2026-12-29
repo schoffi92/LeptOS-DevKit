@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-only
+/* SPDX-License-Identifier: LGPL-2.1-only
  *
  * wire.h - a program of ours in a process of its own that answers calls:
  * LeptOS's call and reply; a socket on Linux, for the tests.

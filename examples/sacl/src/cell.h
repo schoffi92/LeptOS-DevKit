@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-only
+/* SPDX-License-Identifier: LGPL-2.1-only
  *
  * cell.h - an effect in a process of its own. What SACL gets is a struct
  * sacl_effect as if the effect were here, whose functions ask the process

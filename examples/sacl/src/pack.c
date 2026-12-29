@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-only
+/* SPDX-License-Identifier: LGPL-2.1-only
  * pack.c - see pack.h. */
 #include <errno.h>
 #include <stdint.h>

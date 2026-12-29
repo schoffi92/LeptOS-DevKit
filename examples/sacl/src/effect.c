@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-only
+/* SPDX-License-Identifier: LGPL-2.1-only
  * effect.c - opens an effect's library (shelf.h), and looks whether all of
  * it is there. */
 #include <dlfcn.h>

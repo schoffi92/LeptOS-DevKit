@@ -48,7 +48,7 @@ for J in $ALL; do wait "$J" || BAD=1; done
 mkdir -p build/test
 "$DK/bin/leptos-cc" $FLAGS -Iapp -o build/test/sacl $APP -lmgf -lgfx -limage -lz -lm
 "$DK/bin/leptos-cc" $FLAGS -o build/test/sacl-cell $CELL -Wl,--no-as-needed build/leptos/*.so
-set -- "$1" "bin/sacl=build/bin/sacl" "bin/sacl-cell=build/bin/sacl-cell" "share/doc/sacl/LICENSE=LICENSE"
+set -- "$1" "bin/sacl=build/bin/sacl" "bin/sacl-cell=build/bin/sacl-cell" "share/doc/sacl/LICENSE=LICENSE" "share/doc/sacl/LICENSE.LGPL=LICENSE.LGPL"
 for F in boards/*.saclboard; do set -- "$@" "share/sacl/$F=$F"; done
 for F in pedals/*/*.saclpedal; do set -- "$@" "share/sacl/pedals/$(basename "$F")=$F"; done
 WHAT=$1; shift

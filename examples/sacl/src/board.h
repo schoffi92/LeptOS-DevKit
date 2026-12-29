@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-only
+/* SPDX-License-Identifier: LGPL-2.1-only
  *
  * board.h - a pedalboard that runs: the pedals in their order, the cables
  * between them, and what README.md says a board keeps to.

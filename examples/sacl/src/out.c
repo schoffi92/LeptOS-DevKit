@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-only
+/* SPDX-License-Identifier: LGPL-2.1-only
  * out.c - see out.h. */
 #include <string.h>
 #include "out.h"

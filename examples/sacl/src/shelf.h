@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-only
+/* SPDX-License-Identifier: LGPL-2.1-only
  *
  * shelf.h - the pedals there are: the .saclpedal files of a folder, each
  * loaded when it is first used, with its effects' libraries.
