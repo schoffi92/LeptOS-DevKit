@@ -22,8 +22,6 @@ static void Twice(const v8::FunctionCallbackInfo<v8::Value>& info) {
 int main(int argc, char* argv[]) {
   const char* source = argc > 1 ? argv[1] : "`V8 ${version()} says: ` + native.twice(21)";
 
-  // Jitless is how this V8 is built (lite mode); saying so does no harm.
-  v8::V8::SetFlagsFromString("--jitless");
   v8::V8::InitializeICUDefaultLocation(argv[0]);
   v8::V8::InitializeExternalStartupData(argv[0]);
   std::unique_ptr<v8::Platform> platform = v8::platform::NewDefaultPlatform();

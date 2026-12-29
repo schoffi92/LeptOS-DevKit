@@ -28,19 +28,22 @@ builtins and the startup snapshot are most of it.
 
 ## How it differs from V8 on Linux
 
-- **Jitless.** LeptOS never lets memory be writable and executable at
-  once. A JIT that writes its code first and then makes it executable
-  works there (`ports/luajit`), and V8 can work so
-  (`--write-protect-code-memory`), but it also reserves 128 MB for code,
-  which on LeptOS is real memory; that has not been tried. V8 is built in
-  "lite mode":
-  JavaScript runs in V8's interpreter (Ignition), with the builtins compiled
-  into the program, and V8 makes no code at run time. Expect it several
-  times slower than V8 with its JIT, and still faster than most other
-  interpreters.
-- **No WebAssembly** (jitless V8 has none), **no `Intl`** (V8 is built
-  without ICU: `toLocaleString` gives the C locale's forms), **no
-  inspector** (no Chrome DevTools).
+- **The JIT keeps to W^X.** LeptOS never lets memory be writable and
+  executable at once. V8 writes its code first and then makes it
+  executable, and back again to change it (its own way, with
+  `write_code_using_rwx` off, which here cannot be turned on). Only the
+  thread that runs a heap's JavaScript changes its code, so nothing runs a
+  page while it is being written.
+- **16 MB for code**, for each isolate (a Node `Worker` is one), not V8's
+  128 MB: what V8 reserves is real memory here. `--code-range-size=N` (in
+  MB, 3 to 128) changes it. When it is nearly full, V8 collects garbage,
+  and if that does not help, functions and regular expressions not compiled
+  yet stay in the interpreter: slower, but the program goes on.
+- **`--jitless`** still works: the interpreter only, and 3 MB for code.
+- **No WebAssembly**: V8 changes its code while other threads may be
+  running it, which W^X does not allow; that needs work of its own. **No
+  `Intl`** (V8 is built without ICU: `toLocaleString` gives the C locale's
+  forms), **no inspector** (no Chrome DevTools).
 - **No pointer compression.** It reserves 4 GiB at a time; LeptOS's `mmap`
   gives at most 256 MiB per call, and its pages are real memory at once.
 - **Memory is real.** LeptOS's `mmap` gives zeroed pages at once, with no
@@ -79,19 +82,49 @@ builtins and the startup snapshot are most of it.
   signal-based stack dumps or samples.
 - `src/base/cpu.cc`, `src/base/sys-info.cc`: no `<linux/auxvec.h>`, no
   `getrlimit`.
+- `src/flags/flag-definitions.h`, `src/heap/heap.cc`,
+  `src/heap/code-range.h`: never write+execute; `--code-range-size`; is
+  there room for more code (`CodeRange::NearlyFull`).
+- `src/codegen/compiler.cc`, `src/regexp/regexp.cc`: compile only if so.
 - `src/d8/d8-posix.cc`: d8's 8 MiB stack.
 - `tools/v8_gypfiles/d8.gyp`: a dependency on a target Node 16 no longer
   has.
 
-## Not tested on LeptOS yet
+## Tests
 
-The simulator runs no C or C++ programs, so `d8` has been built and
-linked here, not run. What can only be seen on LeptOS:
+`test/jit.js` checks that code is compiled, goes back to the interpreter
+when a guess was wrong, and stays right through exceptions, garbage
+collection and more code than fits. For `d8` and for Node:
+
+```sh
+d8 --allow-natives-syntax --expose-gc jit.js
+```
+
+`test/wx.c` keeps a Linux build to LeptOS's rule for executable memory;
+`ports/node/test/run_host_tests.sh` uses both.
+
+LeptOS's own `d8` and `node` pass it in the simulator, which refuses
+writable and executable memory as LeptOS does. There, on a PC, in
+milliseconds:
+
+| | `--jitless` | with the JIT |
+|---|---|---|
+| calls (`fib`) | 372 | 26 |
+| arithmetic (Mandelbrot) | 500 | 11 |
+| typed arrays (sieve) | 368 | 14 |
+| a `Map` and small objects | 128 | 77 |
+| sorting | 301 | 180 |
+| JSON | 204 | 190 |
+| regular expressions | 116 | 21 |
+
+(The middle one of five runs each. JSON is C++ in V8 anyway.)
+
+Not tested on LeptOS itself yet. What can only be seen there:
 
 - whether `munmap` takes part of a mapping (if not, each 256 KiB heap page
   costs up to twice that);
 - whether `mprotect` to read-only works on any page (V8's "no access");
-- how much memory a small script takes, with every page real.
+- how much memory a small script takes, with every page real;
+- what switching a page between writing and running costs.
 
-A first run: `d8 -e "print(1 + 1)"`, then a script with closures,
-classes, promises, `async` functions, typed arrays and a long loop.
+A first run: `d8 -e "print(1 + 1)"`, then `jit.js` as above.

@@ -345,6 +345,40 @@ index 6f69e2a..c74bbe5 100644
    return 0;
  #elif V8_OS_POSIX
    struct rlimit rlim;
+diff --git a/deps/v8/src/codegen/compiler.cc b/deps/v8/src/codegen/compiler.cc
+index 5c368c4..8df8d59 100644
+--- a/deps/v8/src/codegen/compiler.cc
++++ b/deps/v8/src/codegen/compiler.cc
+@@ -37,6 +37,7 @@
+ #include "src/execution/runtime-profiler.h"
+ #include "src/execution/vm-state-inl.h"
+ #include "src/handles/maybe-handles.h"
++#include "src/heap/code-range.h"
+ #include "src/heap/heap-inl.h"
+ #include "src/heap/local-factory-inl.h"
+ #include "src/heap/local-heap-inl.h"
+@@ -1130,6 +1131,10 @@ MaybeHandle<Code> GetOptimizedCode(
+   DCHECK(shared->is_compiled());
+   function->feedback_vector().set_profiler_ticks(0);
+ 
++#if V8_OS_LEPTOS
++  if (CodeRange::NearlyFull(isolate->heap())) return {};
++#endif
++
+   VMState<COMPILER> state(isolate);
+   TimerEventScope<TimerEventOptimizeCode> optimize_code_timer(isolate);
+   RCS_SCOPE(isolate, RuntimeCallCounterId::kOptimizeCode);
+@@ -1949,6 +1954,10 @@ bool Compiler::CompileSharedWithBaseline(Isolate* isolate,
+   // Check if we actually can compile with baseline.
+   if (!CanCompileWithBaseline(isolate, *shared)) return false;
+ 
++#if V8_OS_LEPTOS
++  if (CodeRange::NearlyFull(isolate->heap())) return false;
++#endif
++
+   StackLimitCheck check(isolate);
+   if (check.JsHasOverflowed(kStackSpaceRequiredForCompilation * KB)) {
+     if (flag == Compiler::KEEP_EXCEPTION) {
 diff --git a/deps/v8/src/d8/d8-posix.cc b/deps/v8/src/d8/d8-posix.cc
 index 05e475f..9e1b77f 100644
 --- a/deps/v8/src/d8/d8-posix.cc
@@ -414,6 +448,133 @@ index b9ab117..01e1ac6 100644
    } else if (options.multi_mapped_mock_allocator) {
      Shell::array_buffer_allocator = &multi_mapped_mock_allocator;
  #endif  // V8_OS_LINUX
+diff --git a/deps/v8/src/flags/flag-definitions.h b/deps/v8/src/flags/flag-definitions.h
+index 2b865da..c87a7b3 100644
+--- a/deps/v8/src/flags/flag-definitions.h
++++ b/deps/v8/src/flags/flag-definitions.h
+@@ -677,7 +677,9 @@ DEFINE_BOOL(trace_baseline_batch_compilation, false,
+ #undef FLAG
+ #define FLAG FLAG_FULL
+ 
+-#if !defined(V8_OS_MACOSX) || !defined(V8_HOST_ARCH_ARM64)
++// LeptOS: memory is never writable and executable at once (W^X).
++#if (!defined(V8_OS_MACOSX) || !defined(V8_HOST_ARCH_ARM64)) && \
++    !defined(V8_OS_LEPTOS)
+ DEFINE_BOOL(write_code_using_rwx, true,
+             "flip permissions to rwx to write page instead of rw")
+ DEFINE_NEG_IMPLICATION(jitless, write_code_using_rwx)
+@@ -1153,6 +1155,10 @@ DEFINE_BOOL(scavenge_separate_stack_scanning, false,
+             "use a separate phase for stack scanning in scavenge")
+ DEFINE_BOOL(trace_parallel_scavenge, false, "trace parallel scavenge")
+ DEFINE_BOOL(write_protect_code_memory, true, "write protect code memory")
++#if defined(V8_OS_LEPTOS)
++DEFINE_SIZE_T(code_range_size, 16,
++              "memory for generated code, per isolate (in Mbytes, 3 to 128)")
++#endif
+ #if defined(V8_ATOMIC_MARKING_STATE) && defined(V8_ATOMIC_OBJECT_FIELD_WRITES)
+ #define V8_CONCURRENT_MARKING_BOOL true
+ #else
+diff --git a/deps/v8/src/heap/code-range.h b/deps/v8/src/heap/code-range.h
+index 689d368..16996e8 100644
+--- a/deps/v8/src/heap/code-range.h
++++ b/deps/v8/src/heap/code-range.h
+@@ -15,6 +15,8 @@
+ namespace v8 {
+ namespace internal {
+ 
++class Heap;
++
+ // The process-wide singleton that keeps track of code range regions with the
+ // intention to reuse free code range regions as a workaround for CFG memory
+ // leaks (see crbug.com/870054).
+@@ -127,7 +129,18 @@ class CodeRange final : public VirtualMemoryCage {
+   // initialized CodeRange. Otherwise returns an empty std::shared_ptr.
+   V8_EXPORT_PRIVATE static std::shared_ptr<CodeRange> GetProcessWideCodeRange();
+ 
++#if V8_OS_LEPTOS
++  // Is there hardly room for more code? The range is small (it is real
++  // memory), and V8 stops the program when code it must have does not fit:
++  // so what can run without code of its own should, then. Collects garbage
++  // first if that may help. For the heap's own thread.
++  static bool NearlyFull(Heap* heap);
++#endif
++
+  private:
++#if V8_OS_LEPTOS
++  double next_gc_ms_ = 0;  // see NearlyFull
++#endif
+   // Used when short builtin calls are enabled, where embedded builtins are
+   // copied into the CodeRange so calls can be nearer.
+   std::atomic<uint8_t*> embedded_blob_code_copy_{nullptr};
+diff --git a/deps/v8/src/heap/heap.cc b/deps/v8/src/heap/heap.cc
+index 1784bdd..50d3d42 100644
+--- a/deps/v8/src/heap/heap.cc
++++ b/deps/v8/src/heap/heap.cc
+@@ -394,6 +394,33 @@ size_t Heap::CommittedPhysicalMemory() {
+   return total;
+ }
+ 
++#if V8_OS_LEPTOS
++// static
++bool CodeRange::NearlyFull(Heap* heap) {
++  CodeRange* range = heap->code_range();
++  if (range == nullptr || FLAG_jitless) return false;
++  const size_t size = range->reservation()->size();
++  const size_t enough = std::max(size / 8, size_t{512 * KB});
++  auto low = [=] {
++    // Free pieces in pages in use count half: not all are large enough.
++    size_t used = heap->CommittedMemoryExecutable();
++    size_t room = size > used ? size - used : 0;
++    return room + heap->code_space()->Available() / 2 < enough;
++  };
++  if (!low()) return false;
++  const double start = heap->MonotonicallyIncreasingTimeInMs();
++  if (start < range->next_gc_ms_) return true;
++  heap->CollectAllGarbage(Heap::kNoGCFlags,
++                          GarbageCollectionReason::kAllocationFailure);
++  heap->mark_compact_collector()->EnsureSweepingCompleted();
++  if (!low()) return false;
++  // It did not help: not again for a while, for at most 5% of the time.
++  const double end = heap->MonotonicallyIncreasingTimeInMs();
++  range->next_gc_ms_ = end + std::max(500.0, 20 * (end - start));
++  return true;
++}
++#endif  // V8_OS_LEPTOS
++
+ size_t Heap::CommittedMemoryExecutable() {
+   if (!HasBeenSetUp()) return 0;
+ 
+@@ -5526,6 +5553,18 @@ void Heap::SetUp() {
+ 
+   v8::PageAllocator* code_page_allocator;
+   if (isolate_->RequiresCodeRange() || code_range_size_ != 0) {
++#if V8_OS_LEPTOS
++    // What is reserved is real memory: not V8's 128 MB, and as little as
++    // can be when there is no code to come.
++    size_t most = kMinimumCodeRangeSize;
++    if (!FLAG_jitless) {
++      most = std::min(FLAG_code_range_size, kMaximalCodeRangeSize / MB) * MB;
++    }
++    if (code_range_size_ == 0 || code_range_size_ > most) {
++      code_range_size_ = most;
++    }
++    code_range_size_ = RoundUp(code_range_size_, MemoryChunk::kPageSize);
++#endif
+     const size_t requested_size =
+         code_range_size_ == 0 ? kMaximalCodeRangeSize : code_range_size_;
+     // When a target requires the code range feature, we put all code objects in
+@@ -5695,7 +5734,11 @@ void Heap::SetUpSpaces() {
+     new_space()->AddAllocationObserver(stress_scavenge_observer_);
+   }
+ 
++#if V8_OS_LEPTOS
++  write_protect_code_memory_ = true;  // W^X, whatever the flags say
++#else
+   write_protect_code_memory_ = FLAG_write_protect_code_memory;
++#endif
+ }
+ 
+ void Heap::InitializeMainThreadLocalHeap(LocalHeap* main_thread_local_heap) {
 diff --git a/deps/v8/src/libsampler/sampler.cc b/deps/v8/src/libsampler/sampler.cc
 index 49c8406..fcd0081 100644
 --- a/deps/v8/src/libsampler/sampler.cc
@@ -465,6 +626,73 @@ index 35bcf23..02021ed 100644
  #define USE_SIGNALS
  #endif
  
+diff --git a/deps/v8/src/regexp/regexp.cc b/deps/v8/src/regexp/regexp.cc
+index 9bdebe1..20313f5 100644
+--- a/deps/v8/src/regexp/regexp.cc
++++ b/deps/v8/src/regexp/regexp.cc
+@@ -8,6 +8,7 @@
+ #include "src/codegen/compilation-cache.h"
+ #include "src/diagnostics/code-tracer.h"
+ #include "src/execution/interrupts-scope.h"
++#include "src/heap/code-range.h"
+ #include "src/heap/heap-inl.h"
+ #include "src/objects/js-regexp-inl.h"
+ #include "src/regexp/experimental/experimental.h"
+@@ -562,12 +563,44 @@ void RegExpImpl::IrregexpInitialize(Isolate* isolate, Handle<JSRegExp> re,
+ }
+ 
+ // static
++#if V8_OS_LEPTOS
++namespace {
++
++// When it is time to compile a regexp to native code and there is no room
++// for it (CodeRange::NearlyFull), stay with bytecode. |prepare|: before a
++// match, when a regexp without any code for this encoding may still become
++// a bytecode one; not in the middle of a global one.
++void StayInterpretedIfFull(Isolate* isolate, Handle<JSRegExp> re,
++                           bool is_one_byte, bool prepare) {
++  if (!FLAG_regexp_tier_up || !re->MarkedForTierUp()) return;
++  const Smi none = Smi::FromInt(JSRegExp::kUninitializedValue);
++  if (!re->Bytecode(is_one_byte).IsByteArray() &&
++      !(prepare && re->Code(is_one_byte) == none)) {
++    return;  // it has native code
++  }
++  if (!CodeRange::NearlyFull(isolate->heap())) return;
++  FixedArray data = FixedArray::cast(re->data());
++  data.set(JSRegExp::kIrregexpTicksUntilTierUpIndex, Smi::FromInt(1 << 20));
++  // One kind of code for both encodings: native code for the other goes.
++  for (bool one_byte : {false, true}) {
++    if (!re->Bytecode(one_byte).IsByteArray()) {
++      data.set(JSRegExp::code_index(one_byte), none);
++    }
++  }
++}
++
++}  // namespace
++#endif  // V8_OS_LEPTOS
++
+ int RegExpImpl::IrregexpPrepare(Isolate* isolate, Handle<JSRegExp> regexp,
+                                 Handle<String> subject) {
+   DCHECK(subject->IsFlat());
+ 
+   // Check representation of the underlying storage.
+   bool is_one_byte = String::IsOneByteRepresentationUnderneath(*subject);
++#if V8_OS_LEPTOS
++  StayInterpretedIfFull(isolate, regexp, is_one_byte, true);
++#endif
+   if (!RegExpImpl::EnsureCompiledIrregexp(isolate, regexp, subject,
+                                           is_one_byte)) {
+     return -1;
+@@ -589,6 +622,9 @@ int RegExpImpl::IrregexpExecRaw(Isolate* isolate, Handle<JSRegExp> regexp,
+ 
+   bool is_one_byte = String::IsOneByteRepresentationUnderneath(*subject);
+ 
++#if V8_OS_LEPTOS
++  StayInterpretedIfFull(isolate, regexp, is_one_byte, false);
++#endif
+   if (!regexp->ShouldProduceBytecode()) {
+     do {
+       EnsureCompiledIrregexp(isolate, regexp, subject, is_one_byte);
 diff --git a/tools/v8_gypfiles/d8.gyp b/tools/v8_gypfiles/d8.gyp
 index 46b415c..4eaf6c5 100644
 --- a/tools/v8_gypfiles/d8.gyp

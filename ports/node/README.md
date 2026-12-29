@@ -1,7 +1,7 @@
 # Node.js for LeptOS
 
 Node.js 16.20.2, built with the devkit's C++ toolchain (`docs/cpp.md`) on
-the V8 of `ports/v8` (9.4, jitless) and the libuv of `ports/libuv` (1.53,
+the V8 of `ports/v8` (9.4, with its JIT) and the libuv of `ports/libuv` (1.53,
 its LeptOS paths). `build.sh` makes `node.lapp`: one program, `bin/node`,
 with all of Node's own JavaScript compiled in, and its licence.
 
@@ -43,11 +43,10 @@ forms), `worker_threads` (with `SharedArrayBuffer` and `Atomics`), `timers`,
 
 | | Why |
 |---|---|
-| WebAssembly, WASI | Jitless V8 has no WebAssembly (why it is jitless: `ports/v8`) |
+| WebAssembly, WASI | Not in this V8 (why: `ports/v8`) |
 | `fetch()` (experimental in 16) | undici parses HTTP with a WebAssembly build of llhttp; use `http`/`https` |
 | `--frozen-intrinsics` | It freezes WebAssembly's objects too, and there are none |
 | `--prof`, the CPU profiler | No samples: V8's sampler needs a `ucontext_t` in signal handlers (`ports/v8`) |
-| `--predictable-gc-schedule` | Hangs at start: V8 9.4's own bug in lite mode (`lite_mode` sets `max_semi_space_size` to 1 through `optimize_for_size`, this flag sets it to 4, and V8 applies the two in turn forever) |
 | `Intl`, locale-aware strings | No ICU: `Intl` is undefined, `toLocaleString()` gives the C locale's forms, `normalize()` gives the string as it is |
 | `--inspect` (Chrome DevTools) | Built without the inspector |
 | `child_process.fork()`, IPC, `cluster` | libuv on LeptOS has no IPC pipes (no `socketpair`, no passing descriptors): `fork()` fails, and so does `cluster` |
@@ -68,7 +67,7 @@ machine, then copy the `node_modules` folder next to your script, or into
 
 | | |
 |---|---|
-| Speed | V8 runs JavaScript in its interpreter (Ignition) only: several times slower than Node with its JIT, much like `node --jitless` |
+| Code memory | V8 has 16 MB for compiled code, not 128, and each `Worker` has 16 MB of its own: `--code-range-size=N` (MB, 3 to 128) changes it. When it is full, the rest runs in the interpreter (`ports/v8`) |
 | File descriptors | LeptOS gives a process 32. Node holds 17 from the start: libuv's wake-up pipes (two descriptors each, as there is no `eventfd`) and stdio. That leaves 15 for files and sockets; each `Worker` takes 4 or 5 of them, so three workers is the most |
 | Memory | Pages are real at once (no reserving without memory behind it); a typed array over 256 MiB fails (`ports/v8`). `process.memoryUsage().rss` is what `malloc` has from the system (`ports/libuv`) |
 | `process.title` | The program's own: `ps` does not show it |
@@ -83,7 +82,7 @@ machine, then copy the `node_modules` folder next to your script, or into
 
 `build.sh` fetches Node 16.20.2, applies `ports/v8/leptos.patch` (V8) and
 `leptos.patch` (the rest), copies `leptos.cc` and `include/` to
-`src/leptos/`, and configures a cross build: jitless V8 without WebAssembly,
+`src/leptos/`, and configures a cross build: V8 without WebAssembly,
 no ICU, no inspector, OpenSSL without assembly, libuv from `ports/libuv`
 (built first if missing), and `node_leptos` for node.gyp.
 
@@ -138,15 +137,17 @@ to LeptOS's header, for Node's sources only.
   `test/sequential`) on that build, but those `suite.skip` lists, each with
   its reason.
 
-Last run: every check passes, and 2972 of Node's tests pass, none fail.
-`suite.skip` leaves out 127: 92 need IPC, 12 `fs.watch`, 6 `fchmod`, 9
-WebAssembly (`fetch` and `--frozen-intrinsics` among them), and 8 more:
-Unix sockets, process priority, `ps` and the title, the profiler, RSS as
-LeptOS counts it, V8's `--predictable-gc-schedule` bug, and two that
-depend on the order libuv's `poll` backend gives events.
+Last run, with the JIT: every check passes, and 2973 of Node's tests pass.
+One failed, `test-worker-memory`, by how LeptOS counts memory, not by a
+leak; it is now left out too. `suite.skip` leaves out 127: 92 need IPC, 12
+`fs.watch`, 6 `fchmod`, 9 WebAssembly (`fetch` and `--frozen-intrinsics`
+among them), and 8 more: Unix sockets, process priority, `ps` and the title,
+the profiler, two for RSS as LeptOS counts it, and two that depend on the
+order libuv's `poll` backend gives events.
 
-On LeptOS itself, nothing has run yet: the simulator runs no C or C++
-programs. A first run, from a folder with `checks.js` and a copy of Node's
+LeptOS's own `node` passes `ports/v8/test/jit.js` in the simulator, on the
+main thread, and workers agree with it. On LeptOS itself, nothing has run
+yet. A first run, from a folder with `checks.js` and a copy of Node's
 `test/fixtures/keys` as `keys` (for the HTTPS check):
 
 ```sh

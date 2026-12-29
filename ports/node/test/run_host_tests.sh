@@ -23,6 +23,7 @@
 # (default /tmp/leptos-node-tests) holds this machine's build, some 4 GB.
 # JOBS (default: every CPU) limits the compile jobs.
 set -e
+SUITE=$1       # "set --" below takes the place of $1
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 PORT=$(cd "$HERE/.." && pwd)
@@ -126,11 +127,16 @@ cp "$N" "$P/bin/node"
 
 # ---- The pack, run ---------------------------------------------------------------------
 cd "$T"
+# As on LeptOS, memory is never writable and executable at once (wx.c).
+gcc -O2 -shared -fPIC -o "$W/wx.so" "$DK/ports/v8/test/wx.c"
 run() {     # run COMMAND...: in the pack's world, with 32 descriptors at most
-    ( ulimit -n 32; env -i HOME="$T/home" PATH=/usr/bin:/bin TERM=dumb LEPTOS_PATHS=1 "$@" )
+    ( ulimit -n 32; env -i LD_PRELOAD="$W/wx.so" HOME="$T/home" PATH=/usr/bin:/bin TERM=dumb LEPTOS_PATHS=1 "$@" )
 }
 check "starts, saying nothing" sh -c "[ -z \"\$( (ulimit -n 32; env -i HOME='$T/home' '$P/bin/node' -e 0) 2>&1)\" ]"
 run "$P/bin/node" "$HERE/checks.js" "$B/test/fixtures" || fails=$((fails + 1))
+for range in 16 3; do
+    check "the JIT, with $range MB for code" sh -c "(ulimit -n 32; LD_PRELOAD='$W/wx.so' '$P/bin/node' --allow-natives-syntax --expose-gc --code-range-size=$range '$DK/ports/v8/test/jit.js') > '$W/jit' 2>&1; cat '$W/jit'; grep -q '^0 failed' '$W/jit' && ! grep -q '^wx:' '$W/jit'"
+done
 # What a script has to work with: LeptOS gives 32 descriptors, and node
 # holds some from the start (libuv's wake-up pipes, two descriptors each
 # without eventfd; stdio).
@@ -166,12 +172,11 @@ sys.exit(not ok)
 EOF
 
 # ---- Node's own tests -----------------------------------------------------------------
-if [ "$1" = suite ]; then
+if [ "$SUITE" = suite ]; then
     cd "$B"
     # suite.skip: "parallel/test-name  reason" lines.
     skip=$(sed -n 's/^\(parallel\/[^ ]*\|sequential\/[^ ]*\).*/\1/p' "$HERE/suite.skip" | tr '\n' ',' | sed 's/,$//')
-    # A longer timeout: jitless, some tests are slow when many run at once.
-    python3 tools/test.py -j "$JOBS" --mode=release --shell="$N" -p tap --timeout=360 \
+    LD_PRELOAD="$W/wx.so" python3 tools/test.py -j "$JOBS" --mode=release --shell="$N" -p tap --timeout=360 \
         --skip-tests="$skip" parallel sequential > "$W/suite.tap" 2>&1 || true
     pass=$(grep -c '^ok ' "$W/suite.tap" || true)
     failn=$(grep -c '^not ok ' "$W/suite.tap" || true)

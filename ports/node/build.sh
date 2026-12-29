@@ -1,6 +1,6 @@
 #!/bin/sh
-# build.sh - Node.js 16 for LeptOS: node.lapp, with V8 9.4 jitless (as in
-# ports/v8) and libuv 1.53 (ports/libuv) under it. See ports/node/README.md.
+# build.sh - Node.js 16 for LeptOS: node.lapp, with V8 9.4 and its JIT (as
+# in ports/v8) and libuv 1.53 (ports/libuv) under it. See ports/node/README.md.
 #
 #   ./build.sh            fetch, patch, configure, build, pack
 #   ./build.sh clean      remove what it made
@@ -79,16 +79,16 @@ export CC_target CXX_target LINK_target AR_target CC_host CXX_host LINK_host AR_
 PKG_CONFIG_PATH="$UV/lib/pkgconfig"
 export PKG_CONFIG_PATH
 set -- --ninja --dest-os=linux --dest-cpu=x64 --cross-compiling \
-    --v8-lite-mode --without-intl --without-inspector --openssl-no-asm \
+    --without-intl --without-inspector --openssl-no-asm \
     --without-npm --without-corepack --without-dtrace --without-etw \
     --without-node-snapshot --without-node-code-cache \
     --shared-libuv --shared-libuv-includes="$UV/include" \
     --shared-libuv-libpath="$UV/lib"
 # Again only when these options change (or node.gyp, with the patch).
-STAMP="$* $CC_target $(cksum < "$HERE/leptos.patch")"
+STAMP="$* $CC_target $(cat "$DK/ports/v8/leptos.patch" "$HERE/leptos.patch" | cksum)"
 if [ ! -f "$OUT/build.ninja" ] || [ "$(cat .leptos-configured 2>/dev/null)" != "$STAMP" ]; then
     ./configure "$@"
-    # Jitless V8 cannot run WebAssembly: leave it out.
+    # No WebAssembly: ports/v8/README.md.
     sed -i "s/'v8_enable_webassembly': 1/'v8_enable_webassembly': 0/" config.gypi
     python3 tools/gyp_node.py -f ninja -Dnode_leptos=true
     # The code generators' actions are in both toolsets and write the same

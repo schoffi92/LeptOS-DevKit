@@ -10,9 +10,8 @@
 # Needs: libc++ in the devkit (ports/libcxx/build.sh), g++ 9+, python3,
 # ninja, curl, about 3 GB of disk and an hour on 12 cores.
 #
-# V8 is built "lite" (jitless: the interpreter and the builtins compiled in;
-# a JIT has not been tried on LeptOS, see README.md),
-# without WebAssembly, pointer compression, Intl or the inspector.
+# V8 is built with its JIT, which writes code first and then makes it
+# executable (README.md), without WebAssembly, pointer compression, Intl or the inspector.
 #
 # Environment: WORK, where the sources and the build go (default ./work;
 # on WSL, a folder in Linux's own file system is several times faster than
@@ -63,13 +62,15 @@ export PATH="$WORK/bin:$PATH"
 # Node's configure writes config.gypi (V8's options); tools such as
 # mksnapshot and torque are built for this machine (the host), the rest for
 # LeptOS (the target).
-if [ ! -f "$SRC/config.gypi" ]; then
-    ./configure --dest-os=linux --dest-cpu=x64 --cross-compiling \
-        --v8-lite-mode --without-intl --without-inspector \
-        --without-ssl --without-npm --without-corepack --without-dtrace --without-etw \
-        --without-node-snapshot --without-node-code-cache >/dev/null
-    # Jitless V8 cannot run WebAssembly: leave it out.
+set -- --dest-os=linux --dest-cpu=x64 --cross-compiling \
+    --without-intl --without-inspector \
+    --without-ssl --without-npm --without-corepack --without-dtrace --without-etw \
+    --without-node-snapshot --without-node-code-cache
+if [ ! -f config.gypi ] || [ "$(cat .leptos-options 2>/dev/null)" != "$*" ]; then
+    ./configure "$@" >/dev/null
+    # WebAssembly's code is written while it runs: leave it out.
     sed -i "s/'v8_enable_webassembly': 1/'v8_enable_webassembly': 0/" config.gypi
+    echo "$*" > .leptos-options
 fi
 export CC_target="$DK/bin/leptos-c++" CXX_target="$DK/bin/leptos-c++" \
        LINK_target="$DK/bin/leptos-c++" AR_target=ar \

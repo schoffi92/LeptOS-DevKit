@@ -6,7 +6,7 @@
   "entry": { "exec": "bin/node", "args": [] },
   "terminal": true,
   "title": "Node.js",
-  "description": "Node.js 16.20.2: JavaScript programs and a REPL, on V8 9.4 (jitless: the interpreter, no WebAssembly) and libuv. Opens .js, .mjs and .cjs files.",
+  "description": "Node.js 16.20.2: JavaScript programs and a REPL, on V8 9.4 (with its JIT; no WebAssembly) and libuv. Opens .js, .mjs and .cjs files.",
   "company": "OpenJS Foundation (LeptOS port)",
   "file_types": [".js", ".mjs", ".cjs"],
   "files": [

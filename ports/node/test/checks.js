@@ -46,12 +46,24 @@ check('versions', () => {
   assert.ok(process.versions.openssl);
 });
 
-check('jitless: no WebAssembly, no Intl', () => {
+check('no WebAssembly, no Intl', () => {
   assert.strictEqual(typeof WebAssembly, 'undefined');
   assert.strictEqual(typeof Intl, 'undefined');
   // Without ICU, normalize() gives the string as it is.
   assert.strictEqual('a\u0308'.normalize('NFC'), 'a\u0308');
-  assert.strictEqual(process.config.variables.v8_enable_lite_mode, 1);
+});
+
+check('the JIT compiles', () => {
+  require('v8').setFlagsFromString('--allow-natives-syntax');
+  const [r, status] = new Function(`
+    function add(a, b) { return a + b; }
+    %PrepareFunctionForOptimization(add);
+    add(1, 2); add(3, 4);
+    %OptimizeFunctionOnNextCall(add);
+    return [add(20, 22), %GetOptimizationStatus(add)];`)();
+  require('v8').setFlagsFromString('--no-allow-natives-syntax');
+  assert.strictEqual(r, 42);
+  assert.ok(status & 16, `status ${status}`);
 });
 
 check('language: classes, generators, async, BigInt, regexps', async () => {

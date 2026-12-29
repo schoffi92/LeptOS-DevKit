@@ -6,7 +6,7 @@
   "entry": { "exec": "bin/d8", "args": [] },
   "terminal": true,
   "title": "V8 shell",
-  "description": "d8, V8 9.4's JavaScript shell (jitless: the interpreter, no WebAssembly). Opens .js and .mjs files.",
+  "description": "d8, V8 9.4's JavaScript shell (with its JIT; no WebAssembly). Opens .js and .mjs files.",
   "company": "The V8 project (LeptOS port)",
   "file_types": [".js", ".mjs"],
   "files": [
