@@ -1,0 +1,200 @@
+# LeptOS SACL
+
+SoftwareAudioCardLayer: a software sound card for LeptOS, in C, under the
+GNU GPL version 2 (`LICENSE`).
+
+**The sound card itself is not written yet.** What is here: how effects and
+pedals are made (`include/sacl_effect.h` and the two file types below, both
+still open to change), and ten pedals.
+
+```sh
+sacl/build.sh          # on Linux or WSL: the pedals, for LeptOS
+sacl/build.sh test     # and their tests, here and in the simulator
+```
+
+Until there is a sound card to put them in, `fxrun` runs an effect on a WAV
+file, and changes its settings at the seconds you give:
+
+```sh
+fxrun effect.so in.wav out.wav 0:slot1=Recording 4:slot1=Active 8:slot2=Recording 12:slot2=Active
+fxrun effect.so in.wav out.wav 0:file1=drums.wav 0:slot1=Active 6:save2=mine.wav
+```
+
+An effect with two inputs or outputs has `--in2 FILE` and `--out2 FILE`,
+before the rest.
+
+It ends with 3, and says why, if the sound was far too loud or no sound at
+all (SACL mutes that), or if the effect was too slow.
+
+## The pedals
+
+| `pedals/` | |
+|---|---|
+| `looper` | four loops that go round together: below |
+| `tuner` | shows the note, its octave, and how far off it is; "In tune" is within 3 cents (hundredths of a semitone). A can be 415 to 466 Hz. One note at a time, from A0 (27.5 Hz) up to about 3.6 kHz; pure tones were read within 1.3 cents, and strings within 0.2. Can mute the sound while you tune |
+| `eq` | eight sliders, 63 Hz to 8 kHz, each 15 dB up or down, and the level |
+| `octave` | the notes higher or lower: by octaves and semitones, 24 semitones at most either way; the original can sound with it. Up to about 40 ms late. Made for one instrument: whole chords and drums will sound rougher |
+| `forward` | sends what comes in to `audiod` as a channel of its own (Output), to a WAV file, or to both. The volume mixer shows the channel by the name you type (15 bytes at most). Each time you switch it on makes a new file, and none is written over: `take.wav`, `take-2.wav`... The pedals after it hear silence, or the same sound |
+| `splitter` | one input to two outputs, A and B, each with its volume, or only one of them |
+| `mixer` | two inputs to one output, each with its volume (0 to 2) and a level bar. A light shows when the two together are too loud: turn them down. The two halves of a splitter mixed at 1 are twice as loud as before; at 0.5 each, as loud |
+| `boost` | Clean Boost: louder or quieter, and nothing else |
+| `testbench` | makes tones and noise, and measures what comes in: to test other pedals |
+| `trouble` | Troublemaker: too loud, invalid, slow, stuck or crashing on purpose, to test SACL. Not for music |
+
+## The four-slot looper
+
+`pedals/looper/looper4.saclpedal`. It has four memory slots. Each is
+
+- **Inactive**: silent, but it keeps its loop;
+- **Active**: its loop plays;
+- **Recording**: what comes in goes into it.
+
+The first recording sets how long the loop is (0.1 to 30 seconds): it
+starts when a slot is set to Recording and ends when that slot is set to
+something else. After that all four go round together, and a recording may
+start anywhere: it lands where the loop is. Any number of slots can be
+active, or recording, at once.
+
+| Control | |
+|---|---|
+| Volume (each slot) | 0 to 1.5 times |
+| Load (each slot) | puts a WAV file in the slot (8 to 32 bits, mono or stereo, any usual rate). The first sets the loop's length; later ones are repeated if they fit evenly, or else get silence after them, or are cut |
+| Save (each slot) | writes the slot's loop as a 16-bit WAV file, as it was recorded: without its volume. Not while the slot is recording |
+| Clear (each slot) | empties it. When the last one is emptied, the next recording sets a new length |
+| Overdub | On: a recording adds to what the slot has. Off: it replaces it, as far as it goes |
+| Direct | how much of the sound coming in is heard |
+
+The light shows that a slot has a loop, the bar where in the loop it is.
+It keeps loops in memory only, 22 MiB for stereo at 48 kHz.
+
+## Effects: `.saclfx`
+
+A ZIP file:
+
+| | |
+|---|---|
+| `effect.json` | `id`, `name`, `version`, `author`, `licence`, `api` (1), `library`, `source` |
+| `effect.so` | the effect, for LeptOS: `include/sacl_effect.h` |
+| `src/` | its source |
+| `LICENSE` | |
+
+An effect works on the sound in place (`process`), and never waits there.
+It can also have, each optional:
+
+| | |
+|---|---|
+| `latency`, `tail` | how late its sound is, and how long it goes on after the input ends |
+| `files` | sound files to load and save (`SACL_FILE`, `SACL_SAVE`): SACL reads and writes them, the effect only gets the sound |
+| `ports` | more than one input or output |
+| `text` | words as a setting (`SACL_TEXT`) |
+| `send` | sound that leaves as a channel of its own, or to a file: SACL gives it to `audiod`, and writes the file |
+
+It is code, and runs with SACL's rights: SACL is to ask before it installs
+one. As SACL is GPLv2 only, effects need a licence that goes with it.
+
+## Pedals: `.saclpedal`
+
+A ZIP file with no code of its own:
+
+| | |
+|---|---|
+| `pedal.json` | the effects in their order (`chain`), and the controls |
+| `face.png` | its picture, without knobs and lights: SACL draws those |
+| `effects/` | the `.saclfx` files it needs that SACL does not have (the looper's is one) |
+| `LICENSE` | |
+
+A control has its middle (`at`, in the picture's pixels), and what it is
+for: `sets` a parameter, or shows a `value`, as `CHAIN_ID.PARAMETER`.
+Its `type` is `knob`, `switch` (with `choices` and their `colours`),
+`button`, `slider`, `light`, `meter` (with `centre`: from the middle),
+`number`, `display` (a value's name, large), `entry` (words; with `files`, a file's name), `file` or
+`save` (both with the endings of the `files`).
+
+One knob can set several things: `sets` is then a list of
+`{"set": ..., "from": ..., "to": ...}`, and `start` (0 to 1) is where it is
+at first.
+
+`test_tool` marks a pedal that is for testing, not for music.
+
+## Pedalboards: `.saclboard`
+
+*(The design. SACL is to do this; so far there is the file, an example,
+`boards/guitar.saclboard`, and `tools/check_board.py`.)*
+
+**Two ways.** A splitter's second output can go to other pedals, and a
+mixer brings them back. A pedal's `in` says what is on its inputs: `split`
+or `split:1` is the first output of the pedal called `split`, `split:2` the
+second, `input` what comes into the board, `null` nothing. Without `in`, the
+first input is the first output of the pedal before it, and others are
+silent. Only pedals further up in the list can be named, so sound never goes
+round in a circle, and the list is still the order they run in. What leaves
+the last pedal is what leaves the board. `boards/two-ways.saclboard`:
+
+```
+        +- A ------------------------+
+Splitter|                            |Mixer
+        +- B - Octave Shifter - EQ --+
+```
+
+**The order.** Pedals stand in one row, and the sound goes from left to
+right: that is the order of `pedals` in the file. Inside a pedal it goes
+through the effects in the order of its `chain`. You move a pedal by
+dragging it. The order matters: with the equalizer before the looper, the
+loop is recorded with its sound; after it, the loop is recorded clean.
+
+**The ends.** Left is where the sound comes from, right where it goes. Each
+program, and an input once LeptOS has one, can have its own board. Which
+board belongs to what is in SACL's own settings, not in the board: so a
+board can be given to someone else.
+
+**The file** is JSON, with no code and no pedals in it:
+
+| | |
+|---|---|
+| `format`, `kind`, `name` | 1, `board`, and what you call it |
+| `pedals` | the pedals, in their order. For each: |
+| `id` | its own name on this board: a pedal can be there more than once |
+| `pedal`, `version` | which pedal, and the version it was saved with |
+| `on` | false: the sound passes it unchanged |
+| `in` | what is on its inputs, if not simply the pedal before it |
+| `settings` | `CHAIN_ID.PARAMETER`: a number, a choice's name, or words. What is not there is as the effect has it at first |
+
+**What SACL must keep to:**
+
+- Moving, adding, removing or switching a pedal fades out and in, 5 ms each,
+  so that it does not click. The other pedals keep their loops and settings.
+- A pedal that is off keeps its place, settings and loops, and is not run.
+  A file it was writing is completed, and its channel closed.
+- Opening a board never starts a recording: settings marked `SACL_LIVE`
+  (the looper's slots, Forward) are not kept, and are off at first.
+- Loops are not in the board. Before it closes one with loops that are not
+  saved, SACL asks.
+- A pedal that is not installed keeps its place and settings, marked as
+  missing, and the sound passes it. Settings that are not valid are left
+  out, and SACL says which.
+
+- Where two ways meet, SACL delays the one that is early, by what the
+  effects say of their `latency`. (The octave shifter says none: it is up to
+  40 ms late, but not steadily.)
+- With a pedal off, each of its outputs gets the input of that number, or
+  its last input: a splitter sends both ways, a mixer lets the first through.
+
+## Files
+
+| | |
+|---|---|
+| `include/sacl_effect.h` | what an effect is, in C |
+| `src/guard.c` | mutes an effect gone wrong |
+| `src/wav.c` | reads and writes WAV files |
+| `src/record.c` | writes what comes to a WAV file, never over another |
+| `src/out.c` | a named channel of `audiod`'s |
+| `pedals/NAME/` | a pedal: its effect in C, `effect.json`, `pedal.json`, `face.png` |
+| `tools/fxrun.c` | runs an effect on a WAV file |
+| `tools/pack_pedal.py` | checks a pedal against its effect, and packs both |
+| `tools/make_face.py` | draws `face.png` from `pedal.json` |
+| `tools/check_board.py` | checks a board against the pedals |
+| `boards/` | two examples |
+| `test/` | the tests |
+
+Not tested on LeptOS itself yet, nor heard by anyone: the tests measure. The simulator cannot open a library while
+a program runs, so there `fxrun` is linked with the effect from the pedal.

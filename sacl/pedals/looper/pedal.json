@@ -1,0 +1,51 @@
+{
+  "format": 1,
+  "kind": "pedal",
+  "id": "looper4",
+  "name": "Four-slot looper",
+  "version": "1.0",
+  "author": "LeptOS SACL",
+  "licence": "GPL-2.0-only",
+  "description": "Records up to four loops that play together. Each slot is inactive, active or recording, and can load and save WAV files; the first loop sets the length, up to 30 seconds.",
+  "size": [
+    560,
+    420
+  ],
+  "face": "face.png",
+  "chain": [
+    {
+      "id": "looper",
+      "effect": "looper"
+    }
+  ],
+  "controls": [
+    {"type": "light", "at": [88, 96], "value": "looper.filled1"},
+    {"type": "switch", "at": [88, 150], "label": "1", "sets": "looper.slot1", "choices": ["Inactive", "Active", "Recording"], "colours": ["#5a5f66", "#3fc66b", "#e5484d"]},
+    {"type": "knob", "at": [88, 226], "label": "Volume", "sets": "looper.volume1"},
+    {"type": "save", "at": [115, 276], "label": "Save", "sets": "looper.save1", "files": [".wav"]},
+    {"type": "file", "at": [61, 276], "label": "Load", "sets": "looper.file1", "files": [".wav"]},
+    {"type": "button", "at": [88, 305], "label": "Clear", "sets": "looper.clear1"},
+    {"type": "light", "at": [216, 96], "value": "looper.filled2"},
+    {"type": "switch", "at": [216, 150], "label": "2", "sets": "looper.slot2", "choices": ["Inactive", "Active", "Recording"], "colours": ["#5a5f66", "#3fc66b", "#e5484d"]},
+    {"type": "knob", "at": [216, 226], "label": "Volume", "sets": "looper.volume2"},
+    {"type": "save", "at": [243, 276], "label": "Save", "sets": "looper.save2", "files": [".wav"]},
+    {"type": "file", "at": [189, 276], "label": "Load", "sets": "looper.file2", "files": [".wav"]},
+    {"type": "button", "at": [216, 305], "label": "Clear", "sets": "looper.clear2"},
+    {"type": "light", "at": [344, 96], "value": "looper.filled3"},
+    {"type": "switch", "at": [344, 150], "label": "3", "sets": "looper.slot3", "choices": ["Inactive", "Active", "Recording"], "colours": ["#5a5f66", "#3fc66b", "#e5484d"]},
+    {"type": "knob", "at": [344, 226], "label": "Volume", "sets": "looper.volume3"},
+    {"type": "save", "at": [371, 276], "label": "Save", "sets": "looper.save3", "files": [".wav"]},
+    {"type": "file", "at": [317, 276], "label": "Load", "sets": "looper.file3", "files": [".wav"]},
+    {"type": "button", "at": [344, 305], "label": "Clear", "sets": "looper.clear3"},
+    {"type": "light", "at": [472, 96], "value": "looper.filled4"},
+    {"type": "switch", "at": [472, 150], "label": "4", "sets": "looper.slot4", "choices": ["Inactive", "Active", "Recording"], "colours": ["#5a5f66", "#3fc66b", "#e5484d"]},
+    {"type": "knob", "at": [472, 226], "label": "Volume", "sets": "looper.volume4"},
+    {"type": "save", "at": [499, 276], "label": "Save", "sets": "looper.save4", "files": [".wav"]},
+    {"type": "file", "at": [445, 276], "label": "Load", "sets": "looper.file4", "files": [".wav"]},
+    {"type": "button", "at": [472, 305], "label": "Clear", "sets": "looper.clear4"},
+    {"type": "meter", "at": [280, 48], "size": [448, 10], "value": "looper.position"},
+    {"type": "number", "at": [472, 366], "label": "Loop", "value": "looper.length"},
+    {"type": "switch", "at": [88, 366], "label": "Overdub", "sets": "looper.overdub", "choices": ["Off", "On"], "colours": ["#5a5f66", "#e0a030"]},
+    {"type": "knob", "at": [216, 366], "label": "Direct", "sets": "looper.dry"}
+  ]
+}

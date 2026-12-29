@@ -1,0 +1,29 @@
+{
+  "format": 1,
+  "kind": "pedal",
+  "id": "mixer",
+  "name": "Mixer",
+  "version": "1.0",
+  "author": "LeptOS SACL",
+  "licence": "GPL-2.0-only",
+  "description": "Puts two sounds together into one, each with its own volume.",
+  "colour": "#2f5a34",
+  "size": [
+    300,
+    290
+  ],
+  "face": "face.png",
+  "chain": [
+    {
+      "id": "mix",
+      "effect": "mix"
+    }
+  ],
+  "controls": [
+    {"type": "knob", "at": [85, 100], "label": "Volume 1", "sets": "mix.volume1"},
+    {"type": "knob", "at": [215, 100], "label": "Volume 2", "sets": "mix.volume2"},
+    {"type": "meter", "at": [85, 170], "size": [100, 12], "value": "mix.level1"},
+    {"type": "meter", "at": [215, 170], "size": [100, 12], "value": "mix.level2"},
+    {"type": "light", "at": [150, 220], "label": "Too loud", "value": "mix.loud", "colour": "#e5484d"}
+  ]
+}

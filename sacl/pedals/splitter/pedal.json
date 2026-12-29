@@ -1,0 +1,27 @@
+{
+  "format": 1,
+  "kind": "pedal",
+  "id": "splitter",
+  "name": "Splitter",
+  "version": "1.0",
+  "author": "LeptOS SACL",
+  "licence": "GPL-2.0-only",
+  "description": "Sends what comes in two ways, each with its own volume.",
+  "colour": "#8a6a12",
+  "size": [
+    300,
+    270
+  ],
+  "face": "face.png",
+  "chain": [
+    {
+      "id": "split",
+      "effect": "split"
+    }
+  ],
+  "controls": [
+    {"type": "knob", "at": [85, 100], "label": "Volume A", "sets": "split.volume1"},
+    {"type": "knob", "at": [215, 100], "label": "Volume B", "sets": "split.volume2"},
+    {"type": "switch", "at": [150, 200], "label": "Send to", "sets": "split.to", "choices": ["Both", "Only A", "Only B"], "colours": ["#3fc66b", "#3f8fc6", "#c65a3f"]}
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "format": 1,
+  "kind": "pedal",
+  "id": "cleanboost",
+  "name": "Clean Boost",
+  "version": "1.0",
+  "author": "LeptOS SACL",
+  "licence": "GPL-2.0-only",
+  "description": "Louder or quieter, and nothing else: at 0 dB what comes out is exactly what went in.",
+  "colour": "#7a5a1e",
+  "size": [
+    220,
+    300
+  ],
+  "face": "face.png",
+  "chain": [
+    {
+      "id": "boost",
+      "effect": "boost"
+    }
+  ],
+  "controls": [
+    {"type": "knob", "at": [110, 110], "label": "Gain", "sets": "boost.gain"},
+    {"type": "switch", "at": [110, 220], "label": "Effect", "sets": "boost.bypass", "choices": ["On", "Bypassed"], "colours": ["#3fc66b", "#5a5f66"]}
+  ]
+}

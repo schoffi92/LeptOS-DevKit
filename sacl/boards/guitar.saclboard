@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "kind": "board",
+  "name": "Guitar",
+  "pedals": [
+    {"id": "tuner", "pedal": "tuner", "version": "1.0", "on": true, "settings": {"tuner.reference": 440}},
+    {"id": "boost", "pedal": "cleanboost", "version": "1.0", "on": true, "settings": {"boost.gain": 3}},
+    {"id": "octave", "pedal": "octaver", "version": "1.0", "on": false, "settings": {"octave.octave": "1 down", "octave.original": 1}},
+    {"id": "eq", "pedal": "equalizer", "version": "1.0", "on": true, "settings": {"eq.hz125": 2, "eq.hz4k": 3}},
+    {"id": "looper", "pedal": "looper4", "version": "1.0", "on": true, "settings": {"looper.volume2": 0.8}},
+    {"id": "forward", "pedal": "forward", "version": "1.0", "on": true, "settings": {"forward.name": "Guitar", "forward.file": "Guitar.wav", "forward.to": "Both", "forward.through": "Hear it too"}}
+  ]
+}

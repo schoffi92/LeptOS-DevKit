@@ -1,7 +1,8 @@
 # simulator.sh - what test/run_leptos_tests.sh of the ports that use port.sh
 # shares: the pack's own programs with LeptOS's own C library, in the simulator
 # on Linux or WSL (ports/vnc/test/leptrun.c). Sourced with HERE the port's
-# folder; ../build.sh first.
+# folder (and SIM_DK the devkit's, if that is not HERE/../..); ../build.sh
+# first.
 #
 #   $ROOT                /, as the programs see it: put files there
 #   simulate < SCRIPT    runs LeptOS's sh on it; $R/NAME is a program of the
@@ -13,7 +14,7 @@
 # The simulator has no fork(): a program that starts others does it here only
 # with posix_spawn, and only LeptOS ones (the simulator's own commands are
 # built for the PC): $ROOT/bin/lept-NAME is the pack's NAME, for that.
-DK=$(cd "${HERE:?}/../.." && pwd)
+DK=${SIM_DK:-$(cd "${HERE:?}/../.." && pwd)}
 [ -d "$HERE/build/bin" ] || { echo "run $HERE/build.sh first" >&2; exit 1; }
 W=$(mktemp -d)
 trap 'rm -rf "${W:?}"' EXIT

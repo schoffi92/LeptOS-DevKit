@@ -1,0 +1,32 @@
+{
+  "format": 1,
+  "kind": "pedal",
+  "id": "trouble",
+  "name": "Troublemaker",
+  "version": "1.0",
+  "author": "LeptOS SACL",
+  "licence": "GPL-2.0-only",
+  "description": "TEST TOOL: goes wrong on purpose, to see that SACL mutes it and the other sound plays on. Not for use with headphones on.",
+  "colour": "#7a2626",
+  "test_tool": true,
+  "size": [
+    460,
+    220
+  ],
+  "face": "face.png",
+  "chain": [
+    {
+      "id": "trouble",
+      "effect": "trouble"
+    }
+  ],
+  "controls": [
+    {"type": "button", "at": [60, 100], "label": "Too loud", "sets": "trouble.loud"},
+    {"type": "button", "at": [145, 100], "label": "Not a number", "sets": "trouble.invalid"},
+    {"type": "button", "at": [230, 100], "label": "Too slow", "sets": "trouble.slow"},
+    {"type": "button", "at": [315, 100], "label": "Stuck", "sets": "trouble.stuck"},
+    {"type": "button", "at": [400, 100], "label": "Crash", "sets": "trouble.crash"},
+    {"type": "light", "at": [60, 175], "label": "Broken", "value": "trouble.broken"},
+    {"type": "button", "at": [400, 175], "label": "Behave", "sets": "trouble.behave"}
+  ]
+}

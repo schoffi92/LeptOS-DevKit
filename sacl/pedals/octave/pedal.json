@@ -1,0 +1,28 @@
+{
+  "format": 1,
+  "kind": "pedal",
+  "id": "octaver",
+  "name": "Octave Shifter",
+  "version": "1.0",
+  "author": "LeptOS SACL",
+  "licence": "GPL-2.0-only",
+  "description": "Plays the notes higher or lower: by one or two octaves, and by up to 12 semitones more, 24 in all. The original can sound with it.",
+  "colour": "#7a3f1e",
+  "size": [
+    360,
+    300
+  ],
+  "face": "face.png",
+  "chain": [
+    {
+      "id": "octave",
+      "effect": "octave"
+    }
+  ],
+  "controls": [
+    {"type": "switch", "at": [110, 95], "label": "Octave", "sets": "octave.octave", "choices": ["2 down", "1 down", "Same", "1 up", "2 up"], "colours": ["#8a5fd0", "#6f7fe0", "#5a5f66", "#3fa6c6", "#3fc66b"]},
+    {"type": "knob", "at": [250, 95], "label": "Semitones", "sets": "octave.notes"},
+    {"type": "knob", "at": [110, 215], "label": "Shifted", "sets": "octave.shifted"},
+    {"type": "knob", "at": [250, 215], "label": "Original", "sets": "octave.original"}
+  ]
+}

@@ -1,0 +1,34 @@
+{
+  "format": 1,
+  "kind": "pedal",
+  "id": "equalizer",
+  "name": "Equalizer",
+  "version": "1.0",
+  "author": "LeptOS SACL",
+  "licence": "GPL-2.0-only",
+  "description": "Eight sliders for low to high sounds, each up to 15 dB louder or quieter, and one for all of it.",
+  "colour": "#1f5f63",
+  "size": [
+    500,
+    330
+  ],
+  "face": "face.png",
+  "chain": [
+    {
+      "id": "eq",
+      "effect": "eq"
+    }
+  ],
+  "controls": [
+    {"type": "slider", "at": [50, 140], "size": [26, 150], "label": "63", "sets": "eq.hz63"},
+    {"type": "slider", "at": [100, 140], "size": [26, 150], "label": "125", "sets": "eq.hz125"},
+    {"type": "slider", "at": [150, 140], "size": [26, 150], "label": "250", "sets": "eq.hz250"},
+    {"type": "slider", "at": [200, 140], "size": [26, 150], "label": "500", "sets": "eq.hz500"},
+    {"type": "slider", "at": [250, 140], "size": [26, 150], "label": "1k", "sets": "eq.hz1k"},
+    {"type": "slider", "at": [300, 140], "size": [26, 150], "label": "2k", "sets": "eq.hz2k"},
+    {"type": "slider", "at": [350, 140], "size": [26, 150], "label": "4k", "sets": "eq.hz4k"},
+    {"type": "slider", "at": [400, 140], "size": [26, 150], "label": "8k", "sets": "eq.hz8k"},
+    {"type": "slider", "at": [450, 140], "size": [26, 150], "label": "Level", "sets": "eq.level"},
+    {"type": "switch", "at": [250, 272], "label": "Effect", "sets": "eq.bypass", "choices": ["On", "Bypassed"], "colours": ["#3fc66b", "#5a5f66"]}
+  ]
+}

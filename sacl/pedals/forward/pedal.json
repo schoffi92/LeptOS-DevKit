@@ -1,0 +1,31 @@
+{
+  "format": 1,
+  "kind": "pedal",
+  "id": "forward",
+  "name": "Forward",
+  "version": "1.0",
+  "author": "LeptOS SACL",
+  "licence": "GPL-2.0-only",
+  "description": "While it is on, what comes in goes straight to the speakers as a channel of its own, with the name you give it, to a WAV file, or to both.",
+  "colour": "#4a2f63",
+  "size": [
+    320,
+    360
+  ],
+  "face": "face.png",
+  "chain": [
+    {
+      "id": "forward",
+      "effect": "forward"
+    }
+  ],
+  "controls": [
+    {"type": "entry", "at": [160, 75], "size": [270, 32], "label": "Channel name", "sets": "forward.name"},
+    {"type": "entry", "at": [160, 142], "size": [270, 32], "label": "File", "sets": "forward.file", "files": [".wav"]},
+    {"type": "switch", "at": [62, 228], "label": "Forward", "sets": "forward.forward", "choices": ["Off", "On"], "colours": ["#5a5f66", "#3fc66b"]},
+    {"type": "switch", "at": [160, 228], "label": "Send to", "sets": "forward.to", "choices": ["Output", "File", "Both"], "colours": ["#3f8fc6", "#c65a3f", "#8a5fd0"]},
+    {"type": "switch", "at": [258, 228], "label": "Next pedals", "sets": "forward.through", "choices": ["Silent", "Hear it too"], "colours": ["#5a5f66", "#3f8fc6"]},
+    {"type": "light", "at": [100, 300], "label": "Sending", "value": "forward.sending"},
+    {"type": "light", "at": [220, 300], "label": "Sound lost", "value": "forward.lost", "colour": "#e5484d"}
+  ]
+}

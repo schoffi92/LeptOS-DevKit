@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "kind": "board",
+  "name": "Two ways: clean, and an octave down",
+  "pedals": [
+    {"id": "split", "pedal": "splitter", "version": "1.0", "on": true, "settings": {}},
+    {"id": "octave", "pedal": "octaver", "version": "1.0", "on": true, "in": ["split:2"], "settings": {"octave.octave": "1 down"}},
+    {"id": "eq", "pedal": "equalizer", "version": "1.0", "on": true, "settings": {"eq.hz4k": -6}},
+    {"id": "mix", "pedal": "mixer", "version": "1.0", "on": true, "in": ["split:1", "eq"], "settings": {"mix.volume1": 0.7, "mix.volume2": 0.5}}
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "format": 1,
+  "kind": "pedal",
+  "id": "testbench",
+  "name": "Test Bench",
+  "version": "1.0",
+  "author": "LeptOS SACL",
+  "licence": "GPL-2.0-only",
+  "description": "Makes test sounds, and measures what comes in. Put one first to make a sound, and one last to measure it.",
+  "colour": "#2f5d3a",
+  "size": [
+    460,
+    300
+  ],
+  "face": "face.png",
+  "chain": [
+    {
+      "id": "bench",
+      "effect": "bench"
+    }
+  ],
+  "controls": [
+    {"type": "switch", "at": [90, 100], "label": "Sound", "sets": "bench.source", "choices": ["Through", "Tone", "Sweep", "Noise", "Clicks"], "colours": ["#5a5f66", "#3f8fc6", "#3f8fc6", "#3f8fc6", "#3f8fc6"]},
+    {"type": "knob", "at": [220, 100], "label": "Frequency", "sets": "bench.frequency"},
+    {"type": "knob", "at": [350, 100], "label": "Level", "sets": "bench.level"},
+    {"type": "number", "at": [90, 220], "label": "Left peak, dB", "value": "bench.left"},
+    {"type": "number", "at": [220, 220], "label": "Right peak, dB", "value": "bench.right"},
+    {"type": "light", "at": [330, 220], "label": "Clipped", "value": "bench.clipped"},
+    {"type": "button", "at": [400, 220], "label": "Reset", "sets": "bench.reset"}
+  ]
+}

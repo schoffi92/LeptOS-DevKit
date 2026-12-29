@@ -33,3 +33,8 @@ include/sqlite3ext.h
 include/ncursesw/
 # clang, installed by ports/clang/build.sh
 /clang/
+
+# LeptOS SACL: made by sacl/build.sh
+sacl/build/
+sacl/pedals/*/*.saclfx
+sacl/pedals/*/*.saclpedal

@@ -1,0 +1,33 @@
+{
+  "format": 1,
+  "kind": "pedal",
+  "id": "tuner",
+  "name": "Tuner",
+  "version": "1.0",
+  "author": "LeptOS SACL",
+  "licence": "GPL-2.0-only",
+  "description": "Shows the note that is played, and how far off it is, to tune an instrument: turn until the middle light is on.",
+  "colour": "#34344a",
+  "size": [
+    360,
+    360
+  ],
+  "face": "face.png",
+  "chain": [
+    {
+      "id": "tuner",
+      "effect": "tuner"
+    }
+  ],
+  "controls": [
+    {"type": "display", "at": [150, 95], "size": [96, 64], "value": "tuner.note"},
+    {"type": "display", "at": [232, 95], "size": [44, 64], "value": "tuner.octave"},
+    {"type": "meter", "at": [180, 155], "size": [280, 14], "centre": true, "value": "tuner.cents"},
+    {"type": "light", "at": [80, 190], "label": "Flat", "value": "tuner.flat", "colour": "#e5a030"},
+    {"type": "light", "at": [180, 190], "label": "In tune", "value": "tuner.intune", "colour": "#3fc66b"},
+    {"type": "light", "at": [280, 190], "label": "Sharp", "value": "tuner.sharp", "colour": "#e5a030"},
+    {"type": "number", "at": [80, 285], "label": "Hz", "value": "tuner.frequency"},
+    {"type": "knob", "at": [180, 285], "label": "A is, Hz", "sets": "tuner.reference"},
+    {"type": "switch", "at": [280, 285], "label": "Sound", "sets": "tuner.mute", "choices": ["On", "Muted"], "colours": ["#3fc66b", "#5a5f66"]}
+  ]
+}
