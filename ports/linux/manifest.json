@@ -1,0 +1,23 @@
+{
+  "format": 1,
+  "name": "linux",
+  "version": "1.0",
+  "type": "native-app",
+  "entry": { "exec": "bin/linux", "args": [] },
+  "terminal": true,
+  "title": "Linux",
+  "description": "A Linux shell in a small virtual machine: Alpine Linux, kept in your home folder. Needs an AMD processor with SVM and the right to virtual machines (group virt).",
+  "company": "LeptOS DevKit (MIT; Linux GPL-2.0, Alpine Linux)",
+  "files": [
+    { "path": "bin/linux", "mode": "0755", "uid": 0, "gid": 0 },
+    { "path": "share/doc/linux/COPYING.kernel", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "share/doc/linux/COPYRIGHT.musl", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "share/doc/linux/LICENSE", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "share/doc/linux/SOURCES", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "share/linux/disk.gz", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "share/linux/initrd.gz", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "share/linux/kernel", "mode": "0644", "uid": 0, "gid": 0 }
+  ],
+  "permissions": [],
+  "needs": []
+}

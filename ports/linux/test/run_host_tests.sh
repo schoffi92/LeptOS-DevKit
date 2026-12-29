@@ -1,0 +1,36 @@
+#!/bin/sh
+# run_host_tests.sh [PART...] - the program with real guests, on Linux or in
+# WSL, after ./build.sh tests. Needs qemu-system-x86_64; no /dev/kvm: QEMU
+# plays an AMD processor with SVM, and a Linux with KVM runs on that. Each
+# part (parts.sh) has a QEMU of its own, side by side: about 90 s.
+HERE=$(cd "$(dirname "$0")" && pwd)
+B=$HERE/../build; TB=$B/test
+[ -x "$TB/linux" ] || { echo "run ./build.sh tests first" >&2; exit 2; }
+W=$(mktemp -d); trap 'rm -rf "${W:?}"' EXIT
+[ $# -gt 0 ] || set -- disk first pipe keep shell big
+
+part() {
+    if [ "$1" = disk ]; then
+        for s in 1 2 3 4; do ASAN_OPTIONS=detect_leaks=0 timeout 100 "$TB/disktest" "$W" $s & done
+        wait; echo ALL-DONE; return
+    fi
+    R=$W/$1; mkdir -p "$R/t"
+    tar -xzf "$TB/alpine.tar.gz" -C "$R" --no-same-owner 2> /dev/null
+    cp "$TB/linux" "$TB/ptyrun" "$B"/share/linux/* "$R/t/"
+    cp "$HERE/outer.sh" "$R/init"; chmod 755 "$R/init"
+    { cat "$HERE/parts.sh"; echo "part_$1"; } > "$R/t/part"
+    (cd "$R" && find . | cpio -o -H newc -R 0:0 --quiet | gzip -1) > "$W/$1.gz"
+    # npt=0: QEMU 4.2's nested paging never gets a guest going.
+    timeout 170 qemu-system-x86_64 -cpu max -m 2300 -smp 2 -nographic -no-reboot -kernel "$TB/outer-kernel" \
+        -initrd "$W/$1.gz" -append "console=ttyS0 quiet panic=1 rdinit=/init kvm_amd.npt=0" < /dev/null
+}
+for p in "$@"; do part "$p" > "$W/$p.out" 2>&1 & done
+wait
+bad=0
+for p in "$@"; do
+    echo "---- $p"
+    if grep -aq "FAIL" "$W/$p.out" || ! grep -aq "ALL-DONE" "$W/$p.out"; then bad=1; tail -c 5000 "$W/$p.out"
+    else grep -a "PASS\|^idle" "$W/$p.out"; fi
+done
+[ $bad = 0 ] && echo "all passed"
+exit $bad
