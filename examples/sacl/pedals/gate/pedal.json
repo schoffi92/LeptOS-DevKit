@@ -1,0 +1,31 @@
+{
+  "format": 1,
+  "kind": "pedal",
+  "id": "noisegate",
+  "name": "Noise Gate",
+  "version": "1.0",
+  "author": "LeptOS SACL",
+  "licence": "GPL-2.0-only",
+  "description": "Silence between the notes: what is quieter than the threshold is shut out.",
+  "colour": "#4b3f72",
+  "size": [
+    320,
+    260
+  ],
+  "face": "face.png",
+  "chain": [
+    {
+      "id": "gate",
+      "effect": "gate"
+    }
+  ],
+  "controls": [
+    {"type": "knob", "at": [60, 90], "label": "Threshold", "sets": "gate.threshold"},
+    {"type": "knob", "at": [127, 90], "label": "Attack", "sets": "gate.attack"},
+    {"type": "knob", "at": [194, 90], "label": "Hold", "sets": "gate.hold"},
+    {"type": "knob", "at": [260, 90], "label": "Release", "sets": "gate.release"},
+    {"type": "knob", "at": [60, 190], "label": "Closed", "sets": "gate.floor"},
+    {"type": "light", "at": [127, 184], "label": "Open", "value": "gate.open", "colour": "#3fc66b"},
+    {"type": "switch", "at": [228, 190], "label": "Effect", "sets": "gate.bypass", "choices": ["On", "Bypassed"], "colours": ["#3fc66b", "#5a5f66"]}
+  ]
+}

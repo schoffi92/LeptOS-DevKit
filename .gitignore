@@ -36,7 +36,7 @@ include/ncursesw/
 # clang, installed by ports/clang/build.sh
 /clang/
 
-# LeptOS SACL: made by sacl/build.sh
-sacl/build/
-sacl/pedals/*/*.saclfx
-sacl/pedals/*/*.saclpedal
+# LeptOS SACL: made by examples/sacl/build.sh
+examples/sacl/build/
+examples/sacl/pedals/*/*.saclfx
+examples/sacl/pedals/*/*.saclpedal

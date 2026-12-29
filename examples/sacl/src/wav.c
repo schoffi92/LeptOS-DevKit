@@ -71,6 +71,9 @@ const char *wav_read(const char *path, uint32_t rate, uint32_t channels, uint32_
     if (!is_float && !(kind == 1 && (bits == 8 || bits == 16 || bits == 24 || bits == 32))) { fclose(f); return "not PCM or 32-bit float"; }
     if (ch < 1 || ch > 2 || from < 4000 || from > 192000) { fclose(f); return "not mono or stereo, 4 to 192 kHz"; }
 
+    out->rate = rate = rate ? rate : from;
+    out->channels = channels = channels ? channels : ch;
+
     /* What is in the file, not what it says: only as much as is wanted. */
     uint32_t frame = ch * bits / 8, count = 0, has = size / frame;
     double ratio = (double)from / rate;

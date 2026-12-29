@@ -1,0 +1,30 @@
+{
+  "format": 1,
+  "kind": "pedal",
+  "id": "delay",
+  "name": "Delay",
+  "version": "1.0",
+  "author": "LeptOS SACL",
+  "licence": "GPL-2.0-only",
+  "description": "Echoes, up to 2 seconds apart.",
+  "colour": "#2b5a8a",
+  "size": [
+    320,
+    260
+  ],
+  "face": "face.png",
+  "chain": [
+    {
+      "id": "delay",
+      "effect": "delay"
+    }
+  ],
+  "controls": [
+    {"type": "knob", "at": [60, 90], "label": "Time", "sets": "delay.time"},
+    {"type": "knob", "at": [127, 90], "label": "Repeat", "sets": "delay.repeat"},
+    {"type": "knob", "at": [194, 90], "label": "Echo", "sets": "delay.echo"},
+    {"type": "knob", "at": [260, 90], "label": "Tone", "sets": "delay.tone"},
+    {"type": "switch", "at": [92, 190], "label": "Way", "sets": "delay.way", "choices": ["Straight", "Side to side"], "colours": ["#5a5f66", "#3f8fc6"]},
+    {"type": "switch", "at": [228, 190], "label": "Effect", "sets": "delay.bypass", "choices": ["On", "Bypassed"], "colours": ["#3fc66b", "#5a5f66"]}
+  ]
+}

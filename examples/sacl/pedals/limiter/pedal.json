@@ -1,0 +1,29 @@
+{
+  "format": 1,
+  "kind": "pedal",
+  "id": "limiter",
+  "name": "Limiter",
+  "version": "1.0",
+  "author": "LeptOS SACL",
+  "licence": "GPL-2.0-only",
+  "description": "Nothing gets louder than the ceiling. The sound comes 1.5 ms later.",
+  "colour": "#5b5b2a",
+  "size": [
+    320,
+    250
+  ],
+  "face": "face.png",
+  "chain": [
+    {
+      "id": "limit",
+      "effect": "limit"
+    }
+  ],
+  "controls": [
+    {"type": "knob", "at": [60, 90], "label": "Ceiling", "sets": "limit.ceiling"},
+    {"type": "knob", "at": [160, 90], "label": "Drive", "sets": "limit.drive"},
+    {"type": "knob", "at": [260, 90], "label": "Release", "sets": "limit.release"},
+    {"type": "meter", "at": [95, 180], "size": [130, 16], "label": "Turned down", "value": "limit.reduction"},
+    {"type": "switch", "at": [240, 186], "label": "Effect", "sets": "limit.bypass", "choices": ["On", "Bypassed"], "colours": ["#3fc66b", "#5a5f66"]}
+  ]
+}

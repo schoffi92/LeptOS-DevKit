@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "kind": "board",
+  "name": "Voice",
+  "pedals": [
+    {"id": "gate", "pedal": "noisegate", "version": "1.0", "on": true, "settings": {"gate.threshold": -45, "gate.hold": 120, "gate.floor": -20}},
+    {"id": "eq", "pedal": "equalizer", "version": "1.0", "on": true, "settings": {"eq.hz63": -12, "eq.hz4k": 2}},
+    {"id": "comp", "pedal": "compressor", "version": "1.0", "on": true, "settings": {"comp.threshold": -24, "comp.ratio": 3, "comp.makeup": 6}},
+    {"id": "delay", "pedal": "delay", "version": "1.0", "on": true, "settings": {"delay.time": 120, "delay.repeat": 0.2, "delay.echo": 0.15}},
+    {"id": "limiter", "pedal": "limiter", "version": "1.0", "on": true, "settings": {}}
+  ]
+}

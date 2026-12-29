@@ -18,5 +18,5 @@ enum sacl_fault sacl_guard(enum sacl_fault *fault, float *samples, uint32_t coun
 
 const char *sacl_fault_name(enum sacl_fault fault)
 {
-    return fault == SACL_INVALID ? "invalid numbers" : fault == SACL_TOO_LOUD ? "far too loud" : "fine";
+    return fault == SACL_INVALID ? "invalid numbers" : fault == SACL_TOO_LOUD ? "far too loud" : fault == SACL_TOO_SLOW ? "too slow" : "fine";
 }

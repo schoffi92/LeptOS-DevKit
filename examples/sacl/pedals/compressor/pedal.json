@@ -1,0 +1,32 @@
+{
+  "format": 1,
+  "kind": "pedal",
+  "id": "compressor",
+  "name": "Compressor",
+  "version": "1.0",
+  "author": "LeptOS SACL",
+  "licence": "GPL-2.0-only",
+  "description": "Brings loud and quiet closer together.",
+  "colour": "#7a3b2e",
+  "size": [
+    320,
+    310
+  ],
+  "face": "face.png",
+  "chain": [
+    {
+      "id": "comp",
+      "effect": "comp"
+    }
+  ],
+  "controls": [
+    {"type": "knob", "at": [60, 90], "label": "Threshold", "sets": "comp.threshold"},
+    {"type": "knob", "at": [160, 90], "label": "Ratio", "sets": "comp.ratio"},
+    {"type": "knob", "at": [260, 90], "label": "Attack", "sets": "comp.attack"},
+    {"type": "knob", "at": [60, 170], "label": "Release", "sets": "comp.release"},
+    {"type": "knob", "at": [160, 170], "label": "Make-up", "sets": "comp.makeup"},
+    {"type": "knob", "at": [260, 170], "label": "Mix", "sets": "comp.mix"},
+    {"type": "meter", "at": [95, 240], "size": [130, 16], "label": "Turned down", "value": "comp.reduction"},
+    {"type": "switch", "at": [240, 246], "label": "Effect", "sets": "comp.bypass", "choices": ["On", "Bypassed"], "colours": ["#3fc66b", "#5a5f66"]}
+  ]
+}

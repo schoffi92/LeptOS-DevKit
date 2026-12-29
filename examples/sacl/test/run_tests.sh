@@ -4,7 +4,7 @@
 # the address checker, then LeptOS's own fxrun with the effects out of the
 # packed pedals, in the simulator.
 HERE=$(cd "$(dirname "$0")/.." && pwd)
-SIM_DK=$(cd "$HERE/.." && pwd)
+SIM_DK=$(cd "$HERE/../.." && pwd)
 . "$SIM_DK/ports/simulator.sh"
 cd "$HERE"
 CC="gcc -std=gnu11 -Wall -Wextra -Wno-misleading-indentation -Iinclude -Isrc -g -O1 -fsanitize=address,undefined"
@@ -16,12 +16,30 @@ job $CC -o "$W/t1" test/test_looper.c pedals/looper/looper.c src/wav.c -lm
 job $CC -o "$W/t2" test/test_pedals.c src/guard.c -lm -ldl
 job $CC -I"$W/h" -o "$W/t3" test/test_out.c src/out.c src/guard.c src/record.c src/wav.c -lm
 job $CC -o "$W/fxrun" tools/fxrun.c src/guard.c src/wav.c src/record.c -lm -ldl
+BOARD="src/board.c src/shelf.c src/pack.c src/json.c src/guard.c src/wav.c src/record.c"
+for s in address,undefined thread; do
+    k=${s%,*}; T="gcc -std=gnu11 -Wall -Wextra -Wno-misleading-indentation -Iinclude -Isrc -g -O1 -fsanitize=$s"
+    mkdir -p "$W/$k/so" "$W/$k/packs" "$W/$k/cache" "$W/$k/tmp"
+    job $T -o "$W/$k/board" test/test_board.c $BOARD -lm -ldl -lz -lpthread
+    for e in pedals/*/effect.json; do
+        id=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["id"])' "$e")
+        job $T -fPIC -shared -o "$W/$k/so/$id.so" "$(dirname "$e")/$id.c" -lm
+    done
+done
+job $CC -o "$W/t4" test/test_effects.c -lm -ldl
 done_all
+for k in address thread; do python3 -I test/host_packs.py "$W/$k/so" "$W/$k/packs" pedals/*/*.saclpedal; done
+"$W/t4" "$W/address/so" > "$W/t4.out" 2>&1 &
+"$W/address/board" "$W/address/packs" "$W/address/cache" boards "$W/address/tmp" > "$W/t5.out" 2>&1 &
+"$W/thread/board" "$W/thread/packs" "$W/thread/cache" boards "$W/thread/tmp" thread > "$W/t6.out" 2>&1 &
 "$W/t1" > "$W/t1.out" 2>&1 & "$W/t2" build/host > "$W/t2.out" 2>&1 & wait
 check "a channel of audiod's, on this machine" "0 failed" "$("$W/t3" | tee "$W/t3.out" | tail -n 1)"
 check "the looper, on this machine" "0 failed" "$(tail -n 1 "$W/t1.out")"
 check "the other pedals and the guard, on this machine" "0 failed" "$(tail -n 1 "$W/t2.out")"
-grep -h "FAIL\|ERROR" "$W/t1.out" "$W/t2.out" "$W/t3.out"
+check "gate, compressor, delay and limiter, on this machine" "0 failed" "$(tail -n 1 "$W/t4.out")"
+check "boards, on this machine" "0 failed" "$(tail -n 1 "$W/t5.out")"
+check "boards, with the thread checker" "0 failed 0" "$(tail -n 1 "$W/t6.out") $(grep -c "WARNING" "$W/t6.out")"
+grep -h "FAIL\|ERROR\|WARNING" "$W"/t?.out
 
 # What pack_pedal.py must take and refuse: pedal.json changed by one line.
 try() {     # try NAME WANT PYTHON: p is the pedal
@@ -95,7 +113,10 @@ for id in looper boost bench trouble tuner forward eq octave split mix; do
     job "$DK/bin/leptos-cc" -std=gnu11 -O2 -Iinclude -Isrc -o "$W/bin/fx-$id" tools/fxrun.c src/guard.c src/wav.c src/record.c src/out.c \
         -Wl,--no-as-needed "build/leptos/$id.so" -lgfx -lm
 done
+job "$DK/bin/leptos-cc" -std=gnu11 -O2 -Iinclude -Isrc -o "$W/bin/boards" tools/boardrun.c $BOARD src/out.c \
+    -Wl,--no-as-needed build/leptos/*.so -lgfx -lz -lm
 done_all
+cp boards/*.saclboard pedals/*/*.saclpedal "$ROOT/tmp/"
 simulate <<'L'
 echo "== list"; $R/fx-looper looper.so | head -3
 echo "== run"; $R/fx-looper looper.so /tmp/in.wav /tmp/out.wav 0:slot1=Recording 1:slot1=Active 3:slot1=Inactive; echo "exit $?"
@@ -113,8 +134,23 @@ echo "== boost"; $R/fx-boost boost.so /tmp/in.wav /tmp/same.wav; echo "exit $?"
 echo "== tone"; $R/fx-bench bench.so /tmp/in.wav /tmp/tone.wav 0:source=Tone 0:level=0; $R/fx-bench bench.so /tmp/tone.wav /tmp/x.wav | grep left; echo "exit $?"
 echo "== loud"; $R/fx-trouble trouble.so /tmp/in.wav /tmp/loud.wav 0.5:loud=1; echo "exit $?"
 echo "== invalid"; $R/fx-trouble trouble.so /tmp/in.wav /tmp/invalid.wav 0.5:invalid=1; echo "exit $?"
+echo "== board"; $R/boards --linked --show --save /tmp/saved.saclboard /tmp /tmp/two-ways.saclboard /tmp/in.wav /tmp/ways.wav 0.5:eq=off "0.7:+limiter" "0.8:mix.mix.volume1=0.9"; echo "exit $?"
+$R/boards --linked /tmp /tmp/saved.saclboard /tmp/in.wav /tmp/ways2.wav; echo "exit $?"
+echo "== voice"; $R/boards --linked /tmp /tmp/voice.saclboard /tmp/in.wav /tmp/voice.wav; echo "exit $?"
+echo "== guitar"; $R/boards --linked --live /tmp /tmp/guitar.saclboard /tmp/in.wav /tmp/guitar.wav 0.1:nobody=on; echo "exit $?"
 echo "== end"
 L
+part board
+check "on LeptOS: a board runs, and is changed meanwhile" "exit 0 exit 0" "$(part board | grep exit | tr '\n' ' ' | sed 's/ $//')"
+check "on LeptOS: and is saved" "split octave eq mix limiter 0.9 false" "$(python3 -I - "$ROOT/tmp/saved.saclboard" <<'P'
+import json, sys
+b = json.load(open(sys.argv[1]))["pedals"]
+print(*[p["id"] for p in b], b[3]["settings"]["mix.volume1"], str(b[2]["on"]).lower())
+P
+)"
+python3 tools/check_board.py "$ROOT/tmp/saved.saclboard" > "$W/o"; check "on LeptOS: and is a good one" 0 $?
+check "on LeptOS: a voice" "exit 0" "$(part voice | tail -n 1)"
+check "on LeptOS: a change that cannot be" "boardrun: nobody: no such pedal on the board exit 1" "$(part guitar | tr '\n' ' ' | sed 's/ $//')"
 check "on LeptOS: it loads" "Looper (looper)" "$(part list | head -n 1)"
 check "on LeptOS: it runs" "exit 0" "$(part run | tail -n 1)"
 check "on LeptOS: a wrong name is refused" "exit 1" "$(part wrong | tail -n 1)"
