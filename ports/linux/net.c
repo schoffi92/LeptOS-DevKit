@@ -12,8 +12,9 @@
  * answered, so each connection is made in a thread of its own, and so is
  * each ping. All that is shared is under the device's lock.
  *
- * LeptOS gives a program 32 descriptors. When all TCP_MAX are in use, a new
- * connection is not refused but not answered: Linux asks again.
+ * LeptOS gives a program 32 descriptors: here and in the windows (host.h)
+ * SOCKETS of them. When all are in use, a new connection is not refused but
+ * not answered: Linux asks again.
  */
 #include <arpa/inet.h>
 #include <errno.h>
@@ -28,6 +29,7 @@
 #include <unistd.h>
 
 #include "guest.h"
+#include "host.h"
 #include "net.h"
 #include "virtio.h"
 
@@ -37,9 +39,9 @@
 #define LOOPBACK IP(127, 0, 0, 1)
 
 #ifndef TCP_MAX
-#define TCP_MAX  12
+#define TCP_MAX  13
 #endif
-#define UDP_MAX  5
+#define UDP_MAX  3
 #define PINGS_MAX 4
 #define RING     131072u                /* a power of 2 */
 #define SHIFT    2                      /* of our window */
@@ -390,8 +392,9 @@ static void tcp_in(uint32_t ip, const uint8_t *t, size_t size)
         uint32_t where = real(ip, port);
         if (!where) { unreachable(ip, 1, 6, guest_port, port, number); return; }
         c = NULL;
-        for (int i = 0; i < TCP_MAX && !c; i++) if (tcps[i].state == FREE) c = &tcps[i];
-        if (!c) return;
+        int used = 1 + host_windows();                  /* (one is kept for the next window) */
+        for (int i = 0; i < TCP_MAX; i++) if (tcps[i].state == FREE) c = &tcps[i]; else used++;
+        if (!c || used >= SOCKETS) return;
         memset(c, 0, sizeof *c);
         c->fd = -1;
         c->in.data = malloc(RING);

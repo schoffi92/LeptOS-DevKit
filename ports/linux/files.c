@@ -30,7 +30,7 @@
 #include "virtio.h"
 
 #ifndef FDS_MAX
-#define FDS_MAX 8
+#define FDS_MAX 7
 #endif
 #define MESSAGE_MAX 65536u
 #define PATH_SIZE   4096

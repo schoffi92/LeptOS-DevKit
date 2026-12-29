@@ -61,6 +61,7 @@ tests() {
     log nettest musl/bin/musl-gcc -O2 -Wall -Wextra -static -o "$O/nettest" test/nettest.c -lpthread
     for s in address,undefined thread; do
         log "netfuzz-${s%,*}" gcc -O1 -g -Wall -Wextra -fsanitize="$s" -fno-sanitize-recover -o "$O/netfuzz-${s%,*}" test/netfuzz.c netsys.c -lpthread
+        log "hosttest-${s%,*}" gcc -O1 -g -Wall -Wextra -fsanitize="$s" -fno-sanitize-recover -o "$O/hosttest-${s%,*}" test/hosttest.c -lpthread
     done
     log disktest gcc -O2 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover -o "$O/disktest" test/disktest.c disk.c
     log filestest gcc -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover -o "$O/filestest" test/filestest.c -lpthread

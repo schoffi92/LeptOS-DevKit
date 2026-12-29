@@ -17,7 +17,7 @@ part_keep() {
     $L sh -c 'echo kept > /root/note; mkdir /opt/x; head -c 5000000 /dev/urandom > /opt/x/f; md5sum /opt/x/f > /opt/x/sum'
     check "files are kept" "$($L sh -c 'cat /root/note; md5sum -c /opt/x/sum')" "kept
 /opt/x/f: OK"
-    $L sh -c 'echo synced > /root/s; sync; echo up; sleep 100' > /tmp/up & until_up; kill -9 $!; wait
+    $L sh -c 'echo synced > /root/s; sync; echo up; sleep 100' > /tmp/up & c=$!; until_up; pkill -9 -f -- --host; wait $c; check "the host was killed: its window says so" $? 125
     check "killed after a sync: that is kept, the disk is whole" "$($L cat /root/s /root/note | tr '\n' ' ')" "synced kept "
     check "its clock" "$($L date +%Y)" "$(date +%Y)"
 }
@@ -57,11 +57,13 @@ part_big() {
     check "many at once" "$($L sh -c 'for i in $(seq 200); do (echo $i) & done; wait; echo end' | sort -u | wc -l)" 201
     $L sh -c 'dd if=/dev/zero of=/big bs=1M count=100 2>/dev/null; rm /big; sync; fstrim / 2>&1; df / | tail -1'
     check "a file made and deleted gives its room back" "$([ $(du -m $HOME/.local/share/linux/disk | cut -f1) -lt 90 ] && echo yes)" yes; ls -ls $HOME/.local/share/linux/
-    $L sh -c 'echo up; sleep 100' > /tmp/up & until_up; sleep 3; check "a second one is refused" "$($L true 2>&1)" "linux: Linux is already running in another window"
-    a=$(cut -d" " -f14,15 /proc/$!/stat); sleep 5; b=$(cut -d" " -f14,15 /proc/$!/stat)
-    echo "idle: processor time (user system, 1/100 s) in 5 s: $a to $b"; kill $!; wait $!; check "ended by a signal" $? 143
+    $L sh -c 'echo up; sleep 100' > /tmp/up & c=$!; until_up; sleep 3; h=$(pgrep -f -- --host)
+    a=$(cut -d" " -f14,15 /proc/$h/stat); sleep 5; b=$(cut -d" " -f14,15 /proc/$h/stat)
+    echo "idle: processor time (user system, 1/100 s) in 5 s: $a to $b"; kill $c; wait $c; check "ended by a signal" $? 143
+    check "reset, while it runs" "$(echo yes | $L --reset 2>&1)" 'linux: Linux is running: "linux --stop" ends it'
+    $L --stop; check "stopped" "$? $(pgrep -f -- --host)" "0 "
     echo no | $L --reset 2>/dev/null; check "reset, but no" $? 1
-    echo yes | $L --reset 2>/dev/null; check "reset" "$? $(ls $HOME/.local/share/linux)" "0 "
+    echo yes | $L --reset 2>/dev/null; check "reset" "$? $(ls $HOME/.local/share/linux/disk 2>/dev/null)" "0 "
     check "-m" "$($L -m 100 sh -c 'free -m | sed -n 2p' 2>/dev/null | awk '{print ($2 > 60 && $2 < 100)}')" 1
 }
 part_files() {
@@ -102,4 +104,33 @@ part_internet() {   # the real one: run_host_tests.sh internet
     ip link set lo up; ip addr add 10.0.2.15/24 dev eth0; ip link set eth0 up; ip route add default via 10.0.2.2; echo "nameserver 10.0.2.3" > /etc/resolv.conf
     $L sh -c 'time apk add git && git --version && time wget -O /tmp/k https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/x86_64/alpine-minirootfs-3.25.1-x86_64.tar.gz && sha256sum /tmp/k' > /tmp/o 2>&1; tail -25 /tmp/o
     check "apk add, git, https" "$(grep -c "git version\|^b1382140c8e6c1b83d2aa7a1e2f1ea96d049110e9e75f79ea64af63ec0fa5a53" /tmp/o)" 2
+}
+part_windows() {
+    D=$HOME/.local/share/linux
+    # Three at the same moment, and none runs yet: one Linux for all.
+    for i in 1 2 3; do $L sh -c "echo $i; cat /proc/sys/kernel/random/boot_id >> /root/ids" > /tmp/w$i 2>/tmp/e$i & done; wait
+    cat /tmp/e?; check "three at once" "$(cat /tmp/w1 /tmp/w2 /tmp/w3 | tr '\n' ' ')" "1 2 3 "
+    check "one Linux for all" "$($L sh -c 'sort -u /root/ids | wc -l')" 1
+    check "the secret is the user's own" "$(stat -c %a $D/run $D | tr '\n' ' ')" "600 700 "
+    s=$(date +%s); for i in 1 2 3 4 5 6 7 8 9 10; do $L true; done; check "ten more are quick" "$([ $(($(date +%s) - s)) -lt 10 ] && echo yes)" yes
+    port=$(cut -d" " -f1 $D/run)
+    check "without the secret nobody gets in" "$( (printf LINUXWIN; head -c 64 /dev/zero; sleep 2) | nc 127.0.0.1 $port | wc -c)" 0
+    $L sh -c 'echo up; sleep 60; echo late' > /tmp/up & c=$!; until_up
+    cat > /tmp/script <<'S'
+wait :~#
+type echo $((6*7))x\n
+wait 42x
+type sleep 77\n
+hup
+S
+    /t/ptyrun 80x24 $L < /tmp/script > /dev/null; sleep 1
+    check "a closed window's programs end, the others' stay" "$($L sh -c 'ps | grep -c "[s]leep 77"; ps | grep -c "[s]leep 60"' | tr '\n' ' ')" "0 2 "
+    $L yes > /tmp/flood & y=$!; sleep 2; kill -9 $y; sleep 1
+    check "a window killed in a flood" "$($L sh -c 'ps | grep -c "[y]es"')" 0
+    s=$(date +%s); for i in $(seq 14); do $L sh -c "sleep 1; echo $i" > /tmp/m$i & done
+    while [ $(cat /tmp/m? /tmp/m?? | wc -l) -lt 14 ] && [ $(($(date +%s) - s)) -lt 60 ]; do sleep 1; done
+    check "more than ten: they wait" "$(cat /tmp/m? /tmp/m?? | sort -un | wc -l)" 14
+    kill $c; wait $c
+    sleep 22; check "after the last window it ends" "$(pgrep -f -- --host) $(ls $D | tr '\n' ' ')" " disk lock log "
+    check "and starts again" "$($L sh -c 'sort -u /root/ids | wc -l')" 1
 }

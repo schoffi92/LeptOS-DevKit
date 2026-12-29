@@ -8,6 +8,7 @@ What you install and change in it is kept.
 linux                       # a shell; "exit" leaves
 linux uname -a              # one command
 cat list | linux sort -u    # its input, output and exit status are the command's
+linux --stop                # end it, in all windows
 linux --reset               # throw this Linux away and begin anew (asks first)
 linux -m 2048               # its memory in MiB (1024 unless you say)
 linux -v                    # show the kernel's messages as it starts
@@ -16,8 +17,12 @@ linux -v                    # show the kernel's messages as it starts
 It needs an AMD processor with SVM, and the right to virtual machines: an
 administrator gives it with `sudo usermod -v NAME`.
 
-**Not there yet:** more than one window at a time. It has one processor and no
-graphics.
+All windows and commands share one Linux, up to ten at a time; more wait. The
+first one starts it in the background; 15 seconds after the last has ended it
+stops, and with it whatever still runs in it. `-m` and `-v` count only for a
+start. If it goes wrong, `~/.local/share/linux/log` has Linux's last words.
+
+It has one processor and no graphics.
 
 ## Your LeptOS files
 
@@ -55,8 +60,8 @@ with ordinary sockets, so LeptOS's firewall sees them as the program's
 
 - Servers on LeptOS itself are at `100.115.92.1` in Linux, also those that
   listen only on `127.0.0.1`.
-- 12 TCP connections at a time, as LeptOS gives a program 32 descriptors. One
-  more waits until another ends.
+- Up to 13 TCP connections at a time, fewer with more windows open, as LeptOS
+  gives a program 32 descriptors. One more waits until another ends.
 - IPv4 only; TCP, UDP and `ping`, no `traceroute`.
 
 ## Your Linux is one file
@@ -82,6 +87,7 @@ Linux itself cannot open or delete that file.
 | `files.c` | LeptOS's files for Linux: a server for 9P2000.L |
 | `net.c`, `netsys.c` | the network: the router, its TCP and UDP |
 | `link.c` | the way to the agent; random numbers |
+| `host.c` | the background program's side of the windows, and how they find it |
 | `session.c` | your terminal's side of a command |
 | `guest/init.c` | the agent: Linux's first program, starts what you ask for |
 | `proto.h` | what those two say to each other |
@@ -96,7 +102,8 @@ sources of all that is in the pack are.
 against a copy in memory, with power cuts (`test/disktest.c`), and the file
 server and the network with millions of senseless messages
 (`test/filestest.c`, in an empty folder that is its root; `test/netfuzz.c`,
-in a network of its own). `test/run_host_tests.sh internet` installs git from
+in a network of its own), and the background program
+with windows that come, flood and vanish (`test/hosttest.c`). `test/run_host_tests.sh internet` installs git from
 Alpine's server, over the real network. The rest runs
 the program with real guests, on Linux's KVM (`test/hvm_kvm.c` stands in for
 `<hvm.h>`) in a QEMU that plays an AMD processor: `test/outer.sh`,

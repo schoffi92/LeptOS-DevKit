@@ -7,7 +7,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 B=$HERE/../build; TB=$B/test
 [ -x "$TB/linux" ] || { echo "run ./build.sh tests first" >&2; exit 2; }
 W=$(mktemp -d); trap 'chmod -R u+rwx "$W"; rm -rf "${W:?}"' EXIT
-[ $# -gt 0 ] || set -- disk nonsense first pipe keep shell big files files2 user net
+[ $# -gt 0 ] || set -- disk nonsense first pipe keep shell big files files2 user net windows
 
 part() {
     if [ "$1" = disk ]; then
@@ -21,6 +21,8 @@ part() {
         done
         for s in 1 2; do for k in address thread; do
             ASAN_OPTIONS=detect_leaks=0 timeout 100 "$TB/netfuzz-$k" $s 30 || echo "FAIL: $k, seed $s: $?" &
+            mkdir "$W/host$k$s"
+            ASAN_OPTIONS=detect_leaks=0 timeout 100 "$TB/hosttest-$k" "$W/host$k$s" $s 30 || echo "FAIL: windows, $k, seed $s: $?" &
         done; done
         wait; echo ALL-DONE; return
     fi

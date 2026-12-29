@@ -1,7 +1,6 @@
 /*
- * session.c: see session.h, and proto.h for what is said. Threads: one
- * reads what is typed, one writes what the guest sends (so that a slow
- * terminal holds up the session, and nothing else), one waits for signals.
+ * session.c: see session.h, and proto.h for what is said. Threads: this one
+ * writes what the guest sends, one reads what is typed, one waits for signals.
  */
 #include <errno.h>
 #include <fcntl.h>
@@ -11,11 +10,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
+#include <sys/socket.h>
 #include <termios.h>
 #include <unistd.h>
 
-#include "guest.h"
-#include "link.h"
 #include "proto.h"
 #include "session.h"
 
@@ -24,13 +22,24 @@
 static char **command;
 static int terminal, raw;
 static struct termios saved;
-static char trouble[300];
-static int status = -1, started, over, asked;     /* asked: by which signal to end */
+static int host = -1, asked;                    /* asked: by which signal to end */
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t changed = PTHREAD_COND_INITIALIZER;
 static size_t credit = WINDOW;                  /* typed: the guest takes so much more */
-static struct piece { struct piece *next; int to; uint32_t size; unsigned char data[]; } *first, **last = &first;
+static pthread_mutex_t sending = PTHREAD_MUTEX_INITIALIZER;
+
+static int all(int fd, void *p, size_t n, int out)
+{
+    while (n) {
+        ssize_t k = out ? write(fd, p, n) : read(fd, p, n);
+        if (k < 0 && errno == EINTR) continue;
+        if (k <= 0) return -1;
+        p = (char *)p + k;
+        n -= (size_t)k;
+    }
+    return 0;
+}
 
 static void say(int type, const void *p, size_t n)
 {
@@ -38,7 +47,9 @@ static void say(int type, const void *p, size_t n)
     struct frame f = { NUMBER, (uint8_t)type, PROTO_VERSION, (uint32_t)n };
     memcpy(b, &f, sizeof f);
     if (n) memcpy(b + sizeof f, p, n);
-    link_send(b, sizeof f + n);
+    pthread_mutex_lock(&sending);
+    all(host, b, sizeof f + n, 1);
+    pthread_mutex_unlock(&sending);
 }
 
 static void restore(void) { if (raw) tcsetattr(0, TCSANOW, &saved); raw = 0; }
@@ -74,57 +85,37 @@ static void *typed_thread(void *unused)
     return unused;
 }
 
-/* ---- Written ----------------------------------------------------------------------------- */
+/* ---- Signals ------------------------------------------------------------------------------- */
 
-static void *written_thread(void *unused)
+static void *leave_thread(void *unused)
 {
-    for (;;) {
-        pthread_mutex_lock(&lock);
-        while (!first && !over) pthread_cond_wait(&changed, &lock);
-        struct piece *p = first;
-        if (p && !(first = p->next)) last = &first;
-        pthread_mutex_unlock(&lock);
-        if (!p) break;                          /* all of it is out */
-        for (uint32_t at = 0; at < p->size;) {
-            ssize_t n = write(p->to, p->data + at, p->size - at);
-            if (n < 0 && errno == EINTR) continue;
-            if (n <= 0) {                       /* nobody reads it any more */
-                if (errno == EPIPE) say(SIGNAL, &(char){ SIGPIPE }, 1);
-                break;
-            }
-            at += (uint32_t)n;
-        }
-        say(CREDIT, &p->size, sizeof p->size);
-        free(p);
-    }
-    say(HALT, NULL, 0);
+    sleep(2);                           /* (the host tells the command that we are gone) */
+    exit(128 + asked);
     return unused;
 }
-
-/* ---- Signals ------------------------------------------------------------------------------- */
 
 static void *signal_thread(void *set)
 {
     int s;
+    pthread_t t;
     while (sigwait(set, &s) == 0) {
         if (s == SIGWINCH) {
             struct open o = window();
             if (terminal) say(SIZE, &o, sizeof o);
             continue;
         }
-        int again = asked;
+        if (asked) exit(128 + s);       /* it does not listen */
         asked = s;
-        if (again || !started) machine_kill();      /* it does not listen */
         char c = (char)(s == SIGINT ? 2 : s == SIGHUP ? 1 : 15);
         say(SIGNAL, &c, 1);
-        if (s != SIGINT) say(HALT, NULL, 0);
+        if (s != SIGINT) pthread_create(&t, NULL, leave_thread, NULL);
     }
     return NULL;
 }
 
-/* ---- From the guest --------------------------------------------------------------------------- */
+/* ---- To and from the guest --------------------------------------------------------------------------- */
 
-static void start(void)
+static int start(void)
 {
     static const char *const pass[] = { "TERM", "LANG", "LC_ALL", "COLORTERM", "TZ" };
     char folder[1024] = "";                     /* the one we are in; from the desktop (/): home */
@@ -134,7 +125,7 @@ static void start(void)
     for (size_t i = 0; i < sizeof pass / sizeof *pass; i++) if (getenv(pass[i])) n += strlen(pass[i]) + strlen(getenv(pass[i])) + 2;
     for (char **w = command; *w; w++) n += strlen(*w) + 1;
     char *b = malloc(sizeof(struct frame) + n);
-    if (!b) return;
+    if (!b) return -1;
     struct open o = window();
     struct frame f = { NUMBER, OPEN, PROTO_VERSION, 0 };
     at = sizeof f;
@@ -147,8 +138,9 @@ static void start(void)
     for (char **w = command; *w; w++) at += (size_t)sprintf(b + at, "%s", *w) + 1;
     f.size = (uint32_t)(at - sizeof f);
     memcpy(b, &f, sizeof f);
-    link_send(b, at);
+    int e = all(host, b, at, 1);
     free(b);
+    if (e) return -1;
     if (terminal && tcgetattr(0, &saved) == 0) {
         struct termios t = saved;
         cfmakeraw(&t);
@@ -156,70 +148,16 @@ static void start(void)
         atexit(restore);
         tcsetattr(0, TCSANOW, &t);
     }
-    pthread_t t;
-    started = 1;
-    if (pthread_create(&t, NULL, typed_thread, NULL) != 0 || pthread_create(&t, NULL, written_thread, NULL) != 0) machine_kill();
+    return 0;
 }
 
-static void heard(const struct frame *f, const unsigned char *p)
-{
-    switch (f->type) {
-    case HELLO:
-        if (f->version != PROTO_VERSION) machine_kill(); else if (!started) start();
-        return;
-    case TROUBLE:
-        snprintf(trouble, sizeof trouble, "%.*s", (int)f->size, (const char *)p);
-        return;
-    }
-    if (f->session != NUMBER) return;
-    pthread_mutex_lock(&lock);
-    if (f->type == OUT || f->type == ERR) {
-        struct piece *n = malloc(sizeof *n + f->size);
-        if (n) {
-            *n = (struct piece){ NULL, f->type == OUT ? 1 : 2, f->size };
-            memcpy(n->data, p, f->size);
-            *last = n;
-            last = &n->next;
-        }
-    } else if (f->type == EXIT && f->size == 1) {
-        status = *p;
-        over = 1;
-    } else if (f->type == CREDIT && f->size == 4) {
-        uint32_t n;
-        memcpy(&n, p, 4);
-        credit += n;
-    }
-    pthread_cond_broadcast(&changed);
-    pthread_mutex_unlock(&lock);
-}
-
-void session_received(const void *from, size_t n)
-{
-    static unsigned char b[sizeof(struct frame) + FRAME_MAX];
-    static size_t have;
-    for (const unsigned char *p = from; n;) {
-        struct frame f;
-        size_t want = sizeof f;
-        if (have >= sizeof f) {
-            memcpy(&f, b, sizeof f);
-            if (f.size > FRAME_MAX) { machine_kill(); return; }
-            want += f.size;
-        }
-        size_t k = want - have < n ? want - have : n;
-        memcpy(b + have, p, k);
-        have += k;
-        p += k;
-        n -= k;
-        if (have < sizeof f) return;
-        memcpy(&f, b, sizeof f);
-        if (f.size <= FRAME_MAX && have == sizeof f + f.size) { have = 0; heard(&f, b + sizeof f); }
-    }
-}
-
-int session_prepare(char **words)
+int session_run(int fd, char **words)
 {
     static sigset_t set;
+    static unsigned char b[FRAME_MAX];
+    struct frame f;
     pthread_t t;
+    host = fd;
     command = words;
     terminal = isatty(0) && isatty(1);
     signal(SIGPIPE, SIG_IGN);
@@ -229,8 +167,27 @@ int session_prepare(char **words)
     sigaddset(&set, SIGHUP);
     sigaddset(&set, SIGINT);
     pthread_sigmask(SIG_BLOCK, &set, NULL);     /* (every thread made from now on, too) */
-    return pthread_create(&t, NULL, signal_thread, &set) == 0 ? 0 : -1;
+    if (start() != 0 || pthread_create(&t, NULL, typed_thread, NULL) != 0 || pthread_create(&t, NULL, signal_thread, &set) != 0) return -1;
+    while (all(fd, &f, sizeof f, 0) == 0 && f.size <= FRAME_MAX && all(fd, b, f.size, 0) == 0) {
+        if (f.type == EXIT && f.size == 1) {
+            restore();
+            return b[0];
+        }
+        if (f.type == CREDIT && f.size == 4) {
+            uint32_t n;
+            memcpy(&n, b, 4);
+            pthread_mutex_lock(&lock);
+            credit += n;
+            pthread_cond_broadcast(&changed);
+            pthread_mutex_unlock(&lock);
+        }
+        if (f.type != OUT && f.type != ERR) continue;
+        if (all(f.type == OUT ? 1 : 2, b, f.size, 1) != 0 && errno == EPIPE)
+            say(SIGNAL, &(char){ SIGPIPE }, 1);         /* nobody reads it any more */
+        say(CREDIT, &f.size, sizeof f.size);
+    }
+    restore();
+    return asked ? 128 + asked : -1;
 }
 
-int session_status(void) { restore(); return status < 0 && asked ? 128 + asked : status; }
-const char *session_trouble(void) { return trouble; }
+void session_stop_linux(int fd) { host = fd; say(HALT, NULL, 0); }

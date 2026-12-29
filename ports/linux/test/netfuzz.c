@@ -41,6 +41,8 @@ size_t request_in_size(const struct request *r) { (void)r; return sizeof room; }
 size_t request_read(const struct request *r, size_t s, void *to, size_t n) { (void)r; (void)s; if (n > message_size) n = message_size; memcpy(to, message, n); return n; }
 size_t request_write(const struct request *r, size_t s, const void *from, size_t n) { (void)r; (void)s; memcpy(room, from, n); return n; }
 
+int host_windows(void) { return 1; }
+
 static int port;
 static void *echo(void *arg)
 {
