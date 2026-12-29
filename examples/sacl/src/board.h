@@ -56,6 +56,10 @@ const char *sacl_board_switch(struct sacl_board *, const char *id, int on);
 /* from: "PEDAL", "PEDAL:2", "input"; 0: nothing. */
 const char *sacl_board_cable(struct sacl_board *, const char *id, uint32_t input, const char *from);
 
+/* What an input hears: a pedal's place in the row, -1 what comes into the
+   board, -2 nothing. *usual: it is so by itself, not by a cable. */
+int sacl_board_hears(struct sacl_board *, const char *id, uint32_t input, uint32_t *output, int *usual);
+
 /* Settings: what is "CHAIN.PARAMETER", value a number, a choice's name,
    words, or the path of a sound file to load. */
 const char *sacl_board_set(struct sacl_board *, const char *id, const char *what, const char *value);
@@ -72,7 +76,13 @@ struct sacl_board_pedal {
 };
 uint32_t sacl_board_count(struct sacl_board *);
 int sacl_board_look(struct sacl_board *, uint32_t at, struct sacl_board_pedal *);
+/* Has a pedal recorded something that nobody saved? */
+int sacl_board_unsaved(struct sacl_board *, const char *id);
 int sacl_board_get(struct sacl_board *, const char *id, const char *what, float *value);
+/* The words of a SACL_TEXT, or the file of a SACL_FILE. 0: none. */
+int sacl_board_words(struct sacl_board *, const char *id, const char *what, char *out, size_t size);
+const char *sacl_board_name(struct sacl_board *);
+void sacl_board_rename(struct sacl_board *, const char *name);
 void sacl_board_revive(struct sacl_board *, const char *id);    /* ...this */
 
 /* 1: mute a pedal that is too slow, for a board that is heard live. */

@@ -187,9 +187,15 @@ static void boards(const char *folder)
       }
       printf("  steepest %.4f, quietest %.2f\n", step, least);
       check("changes while it plays: no clicks, and the loop goes on", ok && step < 0.25f * 0.0131f * 1.6f && least > 0.24f); }
+    check("looper: slot 1 is not saved", sacl_board_unsaved(B, "l"));
     { char path2[600]; struct wav w = { 0 }; snprintf(path2, sizeof path2, "%s/loop.wav", tmp);
       int ok = is(sacl_board_save(B, "l", "looper.save1", path2), 0) && !wav_read(path2, 0, 0, RATE * 9, &w) && w.count == RATE;
       check("looper: saved, and loaded into another slot", ok && is(sacl_board_set(B, "l", "looper.file2", path2), 0) && is(sacl_board_save(B, "l", "looper.save3", path2), "there is nothing to save now")); free(w.frames);
+      check("looper: nothing is unsaved then", !sacl_board_unsaved(B, "l"));
+      sacl_board_set(B, "l", "looper.slot2", "Active"); check("nor by playing it", !sacl_board_unsaved(B, "l"));
+      sacl_board_set(B, "l", "looper.slot3", "Recording"); run(RATE); sacl_board_set(B, "l", "looper.slot3", "Active"); run(RATE);
+      check("but slot 3 is, once recorded", sacl_board_unsaved(B, "l"));
+      check("until a file takes its place", is(sacl_board_set(B, "l", "looper.file3", path2), 0) && !sacl_board_unsaved(B, "l"));
       char *s = sacl_board_text(B); check("looper: the file is in the board, the recording is not", strstr(s, "looper.file2") && !strstr(s, "slot1")); fresh();
       int again = is(open_text(s), 0) && !told[0]; float v = 0; run(256); check("looper: and opened with it", again && sacl_board_get(B, "l", "looper.length", &v) && fabsf(v - 1) < 0.01f); free(s); }
 
@@ -291,6 +297,7 @@ int main(int argc, char **argv)
         fresh();
         fuzz(argv[1], path);
     }
+    if (chdir(tmp)) return 2;           /* (Forward writes where one is) */
     both(1); both(2);
     sacl_board_free(B);
     sacl_shelf_free(shelf);

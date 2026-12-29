@@ -16,6 +16,8 @@
 struct sacl_pedal {
     char id[SACL_ID], version[16];
     struct json *doc;           /* pedal.json */
+    unsigned char *face;        /* its picture, a PNG file, or 0 */
+    size_t face_size;
     uint32_t effects, ins, outs;
     struct { char id[SACL_ID]; const struct sacl_effect *fx; } chain[SACL_CHAIN];
     struct sacl_pedal *next;
@@ -23,7 +25,9 @@ struct sacl_pedal {
 
 struct sacl_shelf;
 
-/* `cache`: a folder of the user's own, for the effects' libraries (0: the
+/* `folder`: or several, with a colon between them; what is in two is taken
+   from the first.
+   `cache`: a folder of the user's own, for the effects' libraries (0: the
    libraries are found by name, ID.so, as the program was linked with them).
    0: not enough memory. */
 struct sacl_shelf *sacl_shelf_new(const char *folder, const char *cache);
@@ -32,6 +36,12 @@ void sacl_shelf_free(struct sacl_shelf *);
 
 /* 0 and *why if there is none, or it is no good. */
 const struct sacl_pedal *sacl_shelf_find(struct sacl_shelf *, const char *id, const char **why);
+
+/* All there are, each once, without loading them. doc: its pedal.json. */
+void sacl_shelf_each(struct sacl_shelf *, void (*tell)(void *user, const char *id, const struct json *doc), void *user);
+
+/* The pedal.json of a pack, wherever it is; json_free() it. 0 and *why. */
+struct json *sacl_pack_about(const char *path, const char **why);
 
 /* Letters, digits, - and _ only: it may become part of a file's name. */
 int sacl_id_good(const char *id);

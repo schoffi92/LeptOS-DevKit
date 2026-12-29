@@ -37,6 +37,7 @@ struct use {                    /* one effect of one pedal */
     enum sacl_fault fault;
     struct sacl_record *record;
     char channel[64];           /* open under this name, or "" */
+    char *unsaved;              /* for each SACL_SAVE: recorded since it was last saved? */
     int told;                   /* that its file cannot be written */
 };
 
@@ -121,6 +122,7 @@ static void unit_free(struct sacl_board *b, struct unit *u)
         if (s->state) s->fx->destroy(s->state);
         for (uint32_t k = 0; s->file && k < s->fx->param_count; k++) free(s->file[k]);
         free(s->file);
+        free(s->unsaved);
         free(s->first);
     }
     json_free(u->settings);
@@ -144,9 +146,10 @@ static struct unit *unit_new(struct sacl_board *b, const char *id, const char *n
         const struct sacl_effect *fx = s->fx = pedal->chain[i].fx;
         s->first = calloc(fx->param_count + 1, sizeof *s->first);
         s->file = calloc(fx->param_count + 1, sizeof *s->file);
+        s->unsaved = calloc(fx->param_count + 1, 1);
         if (fx->send && !(s->record = calloc(1, sizeof *s->record))) goto no;
         if (s->record) sacl_record_init(s->record, b->rate, b->channels);
-        if (!s->first || !s->file || !(s->state = fx->create(b->rate, b->channels))) goto no;
+        if (!s->first || !s->file || !s->unsaved || !(s->state = fx->create(b->rate, b->channels))) goto no;
     }
     /* A knob for several settings has them where it stands at first. */
     const struct json *c = json_get(pedal->doc, "controls");
@@ -528,6 +531,17 @@ static const char *load_file(struct sacl_board *b, struct use *s, uint32_t param
     return 0;
 }
 
+/* What a recording switch or a file changes: the SACL_SAVEs whose names end
+   in the same number (slot2, file2, save2), or all, if it has none. */
+static void mark_unsaved(struct use *s, uint32_t param, int unsaved)
+{
+    const char *id = s->fx->params[param].id, *n = id + strcspn(id, "0123456789");
+    for (uint32_t k = 0; k < s->fx->param_count; k++) {
+        const char *other = s->fx->params[k].id;
+        if (s->fx->params[k].flags & SACL_SAVE && (!*n || !strcmp(n, other + strcspn(other, "0123456789")))) s->unsaved[k] = (char)unsaved;
+    }
+}
+
 /* `opening`: from a board, that starts nothing. */
 static const char *put(struct sacl_board *b, struct unit *u, const char *what, const struct json *v, int opening)
 {
@@ -540,7 +554,11 @@ static const char *put(struct sacl_board *b, struct unit *u, const char *what, c
     if (opening && p->flags & (SACL_LIVE | SACL_TRIGGER)) return "a board never starts it by itself";
     if (p->flags & (SACL_TEXT | SACL_FILE)) {
         if (v->type != JSON_TEXT) return "it is words";
-        if (p->flags & SACL_FILE) return v->text[0] ? load_file(b, s, param, v->text) : "it is the name of a file";
+        if (p->flags & SACL_FILE) {
+            const char *why = v->text[0] ? load_file(b, s, param, v->text) : "it is the name of a file";
+            if (!why) mark_unsaved(s, param, 0);
+            return why;
+        }
         pthread_mutex_lock(&b->lock);
         s->fx->text->set(s->state, param, v->text);
         pthread_mutex_unlock(&b->lock);
@@ -560,6 +578,7 @@ static const char *put(struct sacl_board *b, struct unit *u, const char *what, c
     pthread_mutex_lock(&b->lock);
     s->fx->set(s->state, param, x);
     pthread_mutex_unlock(&b->lock);
+    if (p->flags & SACL_LIVE && x >= p->max) mark_unsaved(s, param, 1);
     return 0;
 }
 
@@ -604,7 +623,9 @@ const char *sacl_board_save(struct sacl_board *b, const char *id, const char *wh
         if ((why = wav_more(&w, x, n))) { wav_end(&w, 0); return because(b, path, ": ", why); }
     }
     if ((why = wav_end(&w, n != SACL_CHANGED))) return because(b, path, ": ", why);
-    return n == SACL_CHANGED ? "it changed meanwhile" : 0;
+    if (n == SACL_CHANGED) return "it changed meanwhile";
+    s->unsaved[param] = 0;
+    return 0;
 }
 
 /* ---- Changes ---------------------------------------------------------------- */
@@ -889,6 +910,52 @@ int sacl_board_get(struct sacl_board *b, const char *id, const char *what, float
     pthread_mutex_unlock(&b->lock);
     return 1;
 }
+
+int sacl_board_unsaved(struct sacl_board *b, const char *id)
+{
+    struct unit *u = find(b, id, 0);
+    int any = 0;
+    for (uint32_t i = 0; u && u->pedal && i < u->pedal->effects; i++) {
+        struct use *s = &u->use[i];
+        pthread_mutex_lock(&b->lock);
+        for (uint32_t k = 0; k < s->fx->param_count; k++)
+            any |= s->fx->params[k].flags & SACL_SAVE && s->unsaved[k] && s->fx->get(s->state, k) > 0;
+        pthread_mutex_unlock(&b->lock);
+    }
+    return any;
+}
+
+int sacl_board_words(struct sacl_board *b, const char *id, const char *what, char *out, size_t size)
+{
+    uint32_t param;
+    struct unit *u = find(b, id, 0);
+    struct use *s = u ? setting(u, what, &param) : 0;
+    const char *w = 0;
+    if (!s) return 0;
+    pthread_mutex_lock(&b->lock);
+    if (s->fx->params[param].flags & SACL_TEXT) w = s->fx->text->get(s->state, param);
+    else if (s->fx->params[param].flags & SACL_FILE) w = s->file[param];
+    if (w) snprintf(out, size, "%s", w);
+    pthread_mutex_unlock(&b->lock);
+    return w != 0;
+}
+
+int sacl_board_hears(struct sacl_board *b, const char *id, uint32_t input, uint32_t *output, int *usual)
+{
+    uint32_t at, from;
+    struct unit *u = find(b, id, &at);
+    *output = 0;
+    *usual = 1;
+    if (!u) return -2;
+    if (!u->c.count) return input ? -2 : (int)at - 1;
+    *usual = 0;
+    if (input >= u->c.count || !u->c.in[input].from[0]) return -2;
+    *output = u->c.in[input].out;
+    return find(b, u->c.in[input].from, &from) ? (int)from : -1;
+}
+
+const char *sacl_board_name(struct sacl_board *b) { return b->name; }
+void sacl_board_rename(struct sacl_board *b, const char *name) { snprintf(b->name, sizeof b->name, "%s", name); }
 
 void sacl_board_revive(struct sacl_board *b, const char *id)
 {

@@ -20,6 +20,8 @@ BOARD="src/board.c src/shelf.c src/pack.c src/json.c src/guard.c src/wav.c src/r
 for s in address,undefined thread; do
     k=${s%,*}; T="gcc -std=gnu11 -Wall -Wextra -Wno-misleading-indentation -Iinclude -Isrc -g -O1 -fsanitize=$s"
     mkdir -p "$W/$k/so" "$W/$k/packs" "$W/$k/cache" "$W/$k/tmp"
+    job $T -I"$W/h" -Iapp -o "$W/$k/player" test/test_player.c app/player.c src/out.c $BOARD -lm -ldl -lz -lpthread
+    mkdir -p "$W/$k/cache2" "$W/$k/tmp2"
     job $T -o "$W/$k/board" test/test_board.c $BOARD -lm -ldl -lz -lpthread
     for e in pedals/*/effect.json; do
         id=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["id"])' "$e")
@@ -32,6 +34,7 @@ for k in address thread; do python3 -I test/host_packs.py "$W/$k/so" "$W/$k/pack
 "$W/t4" "$W/address/so" > "$W/t4.out" 2>&1 &
 "$W/address/board" "$W/address/packs" "$W/address/cache" boards "$W/address/tmp" > "$W/t5.out" 2>&1 &
 "$W/thread/board" "$W/thread/packs" "$W/thread/cache" boards "$W/thread/tmp" thread > "$W/t6.out" 2>&1 &
+for k in address thread; do "$W/$k/player" "$W/$k/packs" "$W/$k/cache2" "$W/$k/tmp2" > "$W/$k.out" 2>&1 & done
 "$W/t1" > "$W/t1.out" 2>&1 & "$W/t2" build/host > "$W/t2.out" 2>&1 & wait
 check "a channel of audiod's, on this machine" "0 failed" "$("$W/t3" | tee "$W/t3.out" | tail -n 1)"
 check "the looper, on this machine" "0 failed" "$(tail -n 1 "$W/t1.out")"
@@ -39,7 +42,9 @@ check "the other pedals and the guard, on this machine" "0 failed" "$(tail -n 1 
 check "gate, compressor, delay and limiter, on this machine" "0 failed" "$(tail -n 1 "$W/t4.out")"
 check "boards, on this machine" "0 failed" "$(tail -n 1 "$W/t5.out")"
 check "boards, with the thread checker" "0 failed 0" "$(tail -n 1 "$W/t6.out") $(grep -c "WARNING" "$W/t6.out")"
-grep -h "FAIL\|ERROR\|WARNING" "$W"/t?.out
+check "the window's player" "0 failed" "$(tail -n 1 "$W/address.out")"
+check "the window's player, with the thread checker" "0 failed 0" "$(tail -n 1 "$W/thread.out") $(grep -c "WARNING" "$W/thread.out")"
+grep -h "FAIL\|ERROR\|WARNING" "$W"/t?.out "$W/address.out" "$W/thread.out"
 
 # What pack_pedal.py must take and refuse: pedal.json changed by one line.
 try() {     # try NAME WANT PYTHON: p is the pedal

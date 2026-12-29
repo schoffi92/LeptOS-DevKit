@@ -5,16 +5,51 @@ GNU GPL version 2 (`LICENSE`).
 
 **It is not a sound card yet.** That needs a way to register one with
 LeptOS's `audiod`, which there is not so far. What is here: fourteen pedals,
-the board that runs them (`src/board.h`), and how effects and pedals are made
-(`include/sacl_effect.h` and the file types below, still open to change).
+the board that runs them (`src/board.h`), a window to use them in, and how
+effects and pedals are made (`include/sacl_effect.h` and the file types
+below, still open to change).
 
 ```sh
-examples/sacl/build.sh          # on Linux or WSL: the pedals, for LeptOS
+examples/sacl/build.sh          # on Linux or WSL: sacl.lapp and the pedals
 examples/sacl/build.sh test     # and their tests, here and in the simulator
+examples/sacl/test/run_window_tests.sh      # the window's (needs ports/vnc built)
 ```
 
-Until there is a sound card to put them in, `boardrun` runs a pedalboard on a
-WAV file, and changes it at the seconds you give:
+Not yet tried on LeptOS itself: the window has run only in the devkit's
+simulator.
+
+## The window
+
+`sacl.lapp` shows a board as pedals in a row, from left to right as the sound
+goes. "Sound file" takes a WAV file and "Play" sends it through the board to
+the speakers, again and again; everything can be changed meanwhile. Without a
+file it plays silence, for pedals that make sounds of their own. (What other
+programs play cannot come in before `audiod` takes a software sound card.)
+
+| | |
+|---|---|
+| Ctrl+E, "Add pedal" | another pedal, after the chosen one |
+| drag a knob up or down; the wheel | turn it; with Shift, finely. A double click: as it was at first |
+| a switch | the next choice, or a menu if there are more than two |
+| the switch above a pedal, Ctrl+T | the pedal on or off |
+| drag a pedal, Ctrl+Left, Ctrl+Right | its place in the row |
+| Ctrl+K | what its inputs hear. Cables that skip a pedal run below the row |
+| a right click | all that can be done with a pedal |
+| Left, Right, Up, Down, Space, Home | from knob to knob; turn; press; as at first |
+| Ctrl+O, Ctrl+S | open and save a board (File, Examples has three) |
+| Ctrl+F, Ctrl+P | choose a sound file; play or stop |
+
+A pedal that sends far too loud or invalid sound is muted, and says so in red;
+a click there tries it again. **One that crashes or gets stuck still takes the
+window with it**: pedals run inside it.
+
+File, "Install a pedal" copies a `.saclpedal` to `~/.local/share/sacl/pedals`.
+A pedal is a program and can do all that you can: install only what you trust.
+A file is read whole, its first five minutes at most.
+
+## Without the window
+
+`boardrun` runs a pedalboard on a WAV file, and changes it at the seconds you give:
 
 ```sh
 boardrun pedals boards/voice.saclboard in.wav out.wav
@@ -209,6 +244,8 @@ board can be given to someone else.
 | `src/wav.c` | reads and writes WAV files |
 | `src/record.c` | writes what comes to a WAV file, never over another |
 | `src/out.c` | a named channel of `audiod`'s |
+| `app/sacl.c`, `app/draw.c` | the window; smooth round shapes |
+| `app/player.c` | a sound file through the board to `audiod` |
 | `pedals/NAME/` | a pedal: its effect in C, `effect.json`, `pedal.json`, `face.png` |
 | `tools/boardrun.c` | runs a pedalboard on a WAV file |
 | `tools/fxrun.c` | runs an effect on a WAV file |
@@ -219,5 +256,6 @@ board can be given to someone else.
 | `test/` | the tests |
 
 Not tested on LeptOS itself yet, nor heard by anyone: the tests measure. The simulator cannot open a library while
-a program runs, so there `fxrun` and `boardrun` are linked with the effects from
-the pedals.
+a program runs, so there `fxrun`, `boardrun` and the window are linked with the effects
+from the pedals. It has no file and message dialogs either: `test/dialogs.c`
+answers for them.

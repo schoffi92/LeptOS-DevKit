@@ -1,0 +1,39 @@
+{
+  "format": 1,
+  "name": "sacl",
+  "version": "0.1",
+  "type": "native-app",
+  "entry": {
+    "exec": "bin/sacl",
+    "args": []
+  },
+  "file_types": [
+    ".saclboard"
+  ],
+  "title": "SACL",
+  "description": "Effect pedals in a row, for sound: a looper, a tuner, an equalizer, delay and more. Plays a sound file through them. Its source: examples/sacl in the LeptOS DevKit.",
+  "company": "Istvan Schoffhauzer (GPL-2.0)",
+  "files": [
+    { "path": "bin/sacl", "mode": "0755", "uid": 0, "gid": 0 },
+    { "path": "share/doc/sacl/LICENSE", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "share/sacl/boards/guitar.saclboard", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "share/sacl/boards/two-ways.saclboard", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "share/sacl/boards/voice.saclboard", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "share/sacl/pedals/cleanboost.saclpedal", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "share/sacl/pedals/compressor.saclpedal", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "share/sacl/pedals/delay.saclpedal", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "share/sacl/pedals/equalizer.saclpedal", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "share/sacl/pedals/forward.saclpedal", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "share/sacl/pedals/noisegate.saclpedal", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "share/sacl/pedals/limiter.saclpedal", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "share/sacl/pedals/looper4.saclpedal", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "share/sacl/pedals/mixer.saclpedal", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "share/sacl/pedals/octaver.saclpedal", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "share/sacl/pedals/splitter.saclpedal", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "share/sacl/pedals/testbench.saclpedal", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "share/sacl/pedals/trouble.saclpedal", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "share/sacl/pedals/tuner.saclpedal", "mode": "0644", "uid": 0, "gid": 0 }
+  ],
+  "permissions": [],
+  "needs": []
+}

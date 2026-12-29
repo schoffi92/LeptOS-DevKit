@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "title": "SACL",
+  "description": "Effect pedals for sound, on a board: a sound card in software, one day.",
+  "gives": "pack",
+  "on_leptos": false,
+  "why": "Its build needs strip and gcc; not tried on LeptOS yet"
+}

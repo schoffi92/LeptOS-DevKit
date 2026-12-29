@@ -28,7 +28,10 @@ extern "C" {
 #define SACL_FILE     16u   /* a sound file, given through `files`, not set().
                                max: the most of it that is used, in seconds */
 #define SACL_SAVE     32u   /* a sound to save, taken through `files`: get()
-                               is 1 when there is one */
+                               is 1 when there is one. That it was recorded
+                               and not saved, SACL knows by the names: "save2"
+                               saves what the SACL_LIVE "slot2" recorded when
+                               at its highest, or the SACL_FILE "file2" loaded */
 
 #define SACL_TEXT     64u   /* words, through `text`, not set(). max: bytes */
 #define SACL_LIVE    128u   /* not kept in a saved board: opening one must not

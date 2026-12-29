@@ -34,7 +34,7 @@ struct sacl_shelf *sacl_shelf_new(const char *folder, const char *cache)
     return s;
 }
 
-static void drop(struct sacl_pedal *p) { json_free(p->doc); free(p); }
+static void drop(struct sacl_pedal *p) { json_free(p->doc); free(p->face); free(p); }
 
 void sacl_shelf_free(struct sacl_shelf *s)
 {
@@ -67,6 +67,8 @@ static const char *put_library(const char *path, const unsigned char *data, size
     return 0;
 }
 
+static const char *next_folder(const char *f) { f += strcspn(f, ":"); return *f ? f + 1 : f; }
+
 static int parts_there(const struct sacl_effect *f)
 {
     if (!f->id || !f->name || !f->create || !f->destroy || !f->set || !f->get || (f->param_count && !f->params) || f->param_count > 256) return 0;
@@ -94,8 +96,11 @@ static const char *load_effect(struct sacl_shelf *s, const struct pack *pedal, c
     snprintf(name, sizeof name, "effects/%s.saclfx", id);
     if ((b = pack_get(pedal, name, &n))) why = pack_from(&fx, b, n);
     else {
-        snprintf(name, sizeof name, "%s/%s.saclfx", s->folder, id);
-        why = pack_open(&fx, name);
+        why = "";
+        for (const char *f = s->folder; why && *f; f = next_folder(f)) {
+            snprintf(name, sizeof name, "%.*s/%s.saclfx", (int)strcspn(f, ":"), f, id);
+            why = pack_open(&fx, name);
+        }
     }
     if (why) return "an effect it needs is missing or damaged";
     if ((b = pack_get(&fx, "effect.json", &n))) doc = json_read((char *)b, n, &why);
@@ -138,38 +143,101 @@ static const char *load(struct sacl_shelf *s, const struct pack *pack, struct sa
     const struct sacl_ports *first = p->chain[0].fx->ports, *last = p->chain[p->effects - 1].fx->ports;
     p->ins = first ? first->ins : 1;
     p->outs = last ? last->outs : 1;
+    const char *face = json_words(p->doc, "face");
+    if (face) p->face = pack_get(pack, face, &p->face_size);
     return 0;
+}
+
+static struct json *about(const struct pack *pack)
+{
+    size_t n;
+    unsigned char *b = pack_get(pack, "pedal.json", &n);
+    struct json *doc = b ? json_read((char *)b, n, 0) : 0;
+    free(b);
+    if (doc && !sacl_id_good(json_words(doc, "id"))) { json_free(doc); doc = 0; }
+    return doc;
+}
+
+struct json *sacl_pack_about(const char *path, const char **why)
+{
+    struct pack pack;
+    if ((*why = pack_open(&pack, path))) return 0;
+    struct json *doc = about(&pack);
+    pack_close(&pack);
+    if (!doc) *why = "it is not a pedal, or damaged";
+    return doc;
+}
+
+/* Each pack in the folders, until `each` gives 1. */
+static void packs(struct sacl_shelf *s, int (*each)(void *user, struct pack *, struct json *doc), void *user)
+{
+    for (const char *f = s->folder; *f; f = next_folder(f)) {
+        char path[PATH + 300];
+        const int n = (int)strcspn(f, ":");
+        snprintf(path, sizeof path, "%.*s", n, f);
+        DIR *d = opendir(path);
+        if (!d) continue;
+        int done = 0;
+        for (struct dirent *e; !done && (e = readdir(d));) {
+            const char *dot = strrchr(e->d_name, '.');
+            struct pack pack;
+            if (!dot || strcmp(dot, ".saclpedal")) continue;
+            snprintf(path, sizeof path, "%.*s/%s", n, f, e->d_name);
+            if (pack_open(&pack, path)) continue;
+            struct json *doc = about(&pack);
+            done = doc && each(user, &pack, doc);
+            pack_close(&pack);
+        }
+        closedir(d);
+        if (done) return;
+    }
+}
+
+struct search { struct sacl_shelf *s; const char *id, **why; struct sacl_pedal *found; };
+
+static int is_it(void *user, struct pack *pack, struct json *doc)
+{
+    struct search *q = user;
+    if (strcmp(json_words(doc, "id"), q->id)) { json_free(doc); return 0; }
+    if (!(q->found = calloc(1, sizeof *q->found))) { json_free(doc); *q->why = "not enough memory"; return 1; }
+    q->found->doc = doc;
+    strcpy(q->found->id, q->id);
+    if ((*q->why = load(q->s, pack, q->found))) { drop(q->found); q->found = 0; }
+    return 1;
 }
 
 const struct sacl_pedal *sacl_shelf_find(struct sacl_shelf *s, const char *id, const char **why)
 {
+    struct search q = { s, id, why, 0 };
     for (struct sacl_pedal *p = s->pedals; p; p = p->next) if (!strcmp(p->id, id)) return p;
     *why = "it is not installed";
     if (!sacl_id_good(id)) return 0;
-    DIR *d = opendir(s->folder);
-    if (!d) return 0;
-    struct sacl_pedal *found = 0;
-    for (struct dirent *e; !found && (e = readdir(d));) {
-        size_t n = strlen(e->d_name);
-        char path[PATH + 300];
-        struct pack pack;
-        unsigned char *b;
-        if (n < 11 || strcmp(e->d_name + n - 10, ".saclpedal")) continue;
-        snprintf(path, sizeof path, "%s/%s", s->folder, e->d_name);
-        if (pack_open(&pack, path)) continue;
-        struct json *doc = 0;
-        if ((b = pack_get(&pack, "pedal.json", &n))) doc = json_read((char *)b, n, 0);
-        free(b);
-        if (!json_words(doc, "id") || strcmp(json_words(doc, "id"), id)) json_free(doc);
-        else if (!(found = calloc(1, sizeof *found))) { json_free(doc); pack_close(&pack); *why = "not enough memory"; break; }
-        else {
-            found->doc = doc;
-            strcpy(found->id, id);
-            if ((*why = load(s, &pack, found))) { drop(found); found = 0; pack_close(&pack); break; }
-        }
-        pack_close(&pack);
-    }
-    closedir(d);
-    if (found) { found->next = s->pedals; s->pedals = found; }
-    return found;
+    packs(s, is_it, &q);
+    if (q.found) { q.found->next = s->pedals; s->pedals = q.found; }
+    return q.found;
+}
+
+#define EACH_MOST 256
+struct each { void (*tell)(void *, const char *, const struct json *); void *user; int count; char id[EACH_MOST][SACL_ID]; };
+
+static int one(void *user, struct pack *pack, struct json *doc)
+{
+    struct each *e = user;
+    const char *id = json_words(doc, "id");
+    int known = 0;
+    (void)pack;
+    for (int i = 0; i < e->count; i++) known |= !strcmp(e->id[i], id);
+    if (!known && e->count < EACH_MOST) { strcpy(e->id[e->count++], id); e->tell(e->user, id, doc); }
+    json_free(doc);
+    return 0;
+}
+
+void sacl_shelf_each(struct sacl_shelf *s, void (*tell)(void *, const char *, const struct json *), void *user)
+{
+    struct each *e = calloc(1, sizeof *e);
+    if (!e) return;
+    e->tell = tell;
+    e->user = user;
+    packs(s, one, e);
+    free(e);
 }

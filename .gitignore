@@ -38,5 +38,6 @@ include/ncursesw/
 
 # LeptOS SACL: made by examples/sacl/build.sh
 examples/sacl/build/
+examples/sacl/sacl.lapp
 examples/sacl/pedals/*/*.saclfx
 examples/sacl/pedals/*/*.saclpedal
