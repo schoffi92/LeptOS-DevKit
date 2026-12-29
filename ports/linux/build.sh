@@ -58,6 +58,10 @@ tests() {
     O=$HERE/build/test
     log test-linux gcc -O2 -g -Wall -Wextra -Iinc -Iuapi/include -static -o "$O/linux" *.c test/hvm_kvm.c -lz -lpthread
     log ptyrun gcc -O2 -static -o "$O/ptyrun" test/ptyrun.c -lutil
+    log nettest musl/bin/musl-gcc -O2 -Wall -Wextra -static -o "$O/nettest" test/nettest.c -lpthread
+    for s in address,undefined thread; do
+        log "netfuzz-${s%,*}" gcc -O1 -g -Wall -Wextra -fsanitize="$s" -fno-sanitize-recover -o "$O/netfuzz-${s%,*}" test/netfuzz.c netsys.c -lpthread
+    done
     log disktest gcc -O2 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover -o "$O/disktest" test/disktest.c disk.c
     log filestest gcc -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover -o "$O/filestest" test/filestest.c -lpthread
     cp outer/arch/x86/boot/bzImage "$O/outer-kernel"

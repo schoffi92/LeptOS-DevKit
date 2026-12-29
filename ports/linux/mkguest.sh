@@ -18,7 +18,7 @@ tar -xzf "$ALPINE" -C "$D/root" --no-same-owner
 R=$D/root
 echo linux > "$R/etc/hostname"
 printf '127.0.0.1\tlocalhost linux\n::1\tlocalhost\n' > "$R/etc/hosts"
-echo "nameserver 10.0.2.3" > "$R/etc/resolv.conf"
+echo "nameserver 100.115.92.1" > "$R/etc/resolv.conf"
 echo "/dev/vda / ext4 rw,noatime,discard 0 0" > "$R/etc/fstab"
 cat > "$R/etc/motd" <<'M'
 Linux on LeptOS (Alpine). "apk add NAME" installs programs, "exit" leaves.

@@ -5,9 +5,12 @@
  * stays process 1 and buries whatever others leave behind.
  */
 #define _GNU_SOURCE
+#include <arpa/inet.h>
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <net/if.h>
+#include <net/route.h>
 #include <poll.h>
 #include <pwd.h>
 #include <signal.h>
@@ -341,6 +344,33 @@ static void open_host(void)
     trouble("no way to the host");
 }
 
+/* The cable that ../net.c holds the other end of. */
+static void network(void)
+{
+    int s = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+    struct ifreq r = { .ifr_name = "lo", .ifr_flags = IFF_UP };
+    struct sockaddr_in a = { .sin_family = AF_INET };
+    ioctl(s, SIOCSIFFLAGS, &r);
+    strcpy(r.ifr_name, "eth0");
+    a.sin_addr.s_addr = inet_addr("100.115.92.2");
+    memcpy(&r.ifr_addr, &a, sizeof a);
+    if (ioctl(s, SIOCSIFADDR, &r) == 0) {
+        a.sin_addr.s_addr = inet_addr("255.255.255.0");
+        memcpy(&r.ifr_netmask, &a, sizeof a);
+        ioctl(s, SIOCSIFNETMASK, &r);
+        r.ifr_flags = IFF_UP;
+        ioctl(s, SIOCSIFFLAGS, &r);
+        struct rtentry way = { .rt_flags = RTF_UP | RTF_GATEWAY };
+        a.sin_addr.s_addr = inet_addr("100.115.92.1");
+        memcpy(&way.rt_gateway, &a, sizeof a);
+        a.sin_addr.s_addr = 0;
+        memcpy(&way.rt_dst, &a, sizeof a);
+        memcpy(&way.rt_genmask, &a, sizeof a);
+        ioctl(s, SIOCADDRT, &way);
+    }
+    close(s);
+}
+
 int main(void)
 {
     static char buffer[sizeof(struct frame) + 2 * FRAME_MAX + 65536];
@@ -378,6 +408,8 @@ int main(void)
         fclose(f);
     }
     if (*name) sethostname(name, strlen(name));
+
+    network();
 
     sigemptyset(&child);
     sigaddset(&child, SIGCHLD);

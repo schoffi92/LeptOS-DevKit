@@ -24,6 +24,7 @@
 #include "files.h"
 #include "guest.h"
 #include "link.h"
+#include "net.h"
 #include "session.h"
 #include "virtio.h"
 
@@ -146,6 +147,8 @@ int main(int argc, char **argv)
         fprintf(stderr, "linux: cannot start its devices\n");
         return 125;
     }
+    struct device *cable = net_device();
+    if (!cable || device_add(cable) != 0) fprintf(stderr, "linux: LeptOS's network does not answer: Linux has none now\n");
     int r = machine_run(), status = session_status();
     disk_flush(d);
     files_end();

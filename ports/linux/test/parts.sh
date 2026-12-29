@@ -1,4 +1,5 @@
 # parts.sh - what outer.sh runs, a function a part.
+until_up() { while ! grep -q up /tmp/up 2>/dev/null; do sleep 1; done; }     # Linux has begun
 part_first() {
     check "the first command" "$($L echo hello 2>/tmp/e)" hello; cat /tmp/e
     check "its kernel, and Alpine" "$($L sh -c 'uname -s -r; . /etc/os-release; echo $ID' | tr '\n' ' ')" "Linux 6.18.71-leptos alpine "
@@ -16,7 +17,7 @@ part_keep() {
     $L sh -c 'echo kept > /root/note; mkdir /opt/x; head -c 5000000 /dev/urandom > /opt/x/f; md5sum /opt/x/f > /opt/x/sum'
     check "files are kept" "$($L sh -c 'cat /root/note; md5sum -c /opt/x/sum')" "kept
 /opt/x/f: OK"
-    $L sh -c 'echo synced > /root/s; sync; sleep 100' & sleep 25; kill -9 $!; wait
+    $L sh -c 'echo synced > /root/s; sync; echo up; sleep 100' > /tmp/up & until_up; kill -9 $!; wait
     check "killed after a sync: that is kept, the disk is whole" "$($L cat /root/s /root/note | tr '\n' ' ')" "synced kept "
     check "its clock" "$($L date +%Y)" "$(date +%Y)"
 }
@@ -56,7 +57,7 @@ part_big() {
     check "many at once" "$($L sh -c 'for i in $(seq 200); do (echo $i) & done; wait; echo end' | sort -u | wc -l)" 201
     $L sh -c 'dd if=/dev/zero of=/big bs=1M count=100 2>/dev/null; rm /big; sync; fstrim / 2>&1; df / | tail -1'
     check "a file made and deleted gives its room back" "$([ $(du -m $HOME/.local/share/linux/disk | cut -f1) -lt 90 ] && echo yes)" yes; ls -ls $HOME/.local/share/linux/
-    $L sleep 100 & sleep 18; check "a second one is refused" "$($L true 2>&1)" "linux: Linux is already running in another window"
+    $L sh -c 'echo up; sleep 100' > /tmp/up & until_up; sleep 3; check "a second one is refused" "$($L true 2>&1)" "linux: Linux is already running in another window"
     a=$(cut -d" " -f14,15 /proc/$!/stat); sleep 5; b=$(cut -d" " -f14,15 /proc/$!/stat)
     echo "idle: processor time (user system, 1/100 s) in 5 s: $a to $b"; kill $!; wait $!; check "ended by a signal" $? 143
     echo no | $L --reset 2>/dev/null; check "reset, but no" $? 1
@@ -88,4 +89,17 @@ part_user() {       # a user who may not do everything
         D=/mnt/leptos/tmp/bob/.local/share/linux/disk; cat \$D | wc -c; rm -f \$D; sh -c \": > \$D\"; echo end"' > /tmp/o 2>&1; cat /tmp/o
     check "only the rights of the user" "$(grep -c 'Permission denied\|not permitted' /tmp/o) $(head -4 /tmp/o | tail -3 | tr '\n' ' ') $(ls -d $F/new /etc/x 2>/dev/null)" "4 mine root nobody  $F/new"
     check "its own disk is safe from it" "$(grep -c 'busy' /tmp/o) $(tail -1 /tmp/o) $(su bob -s /bin/sh -c 'HOME=/tmp/bob /t/linux --files /t echo still' 2>&1)" "3 end still"
+}
+part_net() {        # the world: 192.0.2.1, with nettest's servers
+    ip link add dummy0 type dummy; ip addr add 192.0.2.1/24 dev dummy0; ip link set dummy0 up; ip link set lo up
+    ip route add default dev dummy0; echo "nameserver 192.0.2.1" > /etc/resolv.conf; echo "0 0" > /proc/sys/net/ipv4/ping_group_range
+    /t/nettest serve & sleep 1; cd /t
+    $L ./nettest client 2>&1 | tee /tmp/o
+    check "all of it went through" "$(grep -c '^end of it' /tmp/o)" 1
+    check "ping" "$($L sh -c 'ping -c 2 -s 1000 192.0.2.1 | grep -c "bytes from"; ping -c 1 100.115.92.1 | grep -c "bytes from"' | tr '\n' ' ')" "2 1 "
+}
+part_internet() {   # the real one: run_host_tests.sh internet
+    ip link set lo up; ip addr add 10.0.2.15/24 dev eth0; ip link set eth0 up; ip route add default via 10.0.2.2; echo "nameserver 10.0.2.3" > /etc/resolv.conf
+    $L sh -c 'time apk add git && git --version && time wget -O /tmp/k https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/x86_64/alpine-minirootfs-3.25.1-x86_64.tar.gz && sha256sum /tmp/k' > /tmp/o 2>&1; tail -25 /tmp/o
+    check "apk add, git, https" "$(grep -c "git version\|^b1382140c8e6c1b83d2aa7a1e2f1ea96d049110e9e75f79ea64af63ec0fa5a53" /tmp/o)" 2
 }

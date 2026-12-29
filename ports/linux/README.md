@@ -16,8 +16,8 @@ linux -v                    # show the kernel's messages as it starts
 It needs an AMD processor with SVM, and the right to virtual machines: an
 administrator gives it with `sudo usermod -v NAME`.
 
-**Not there yet:** the network (so `apk add` cannot fetch anything), and more
-than one window at a time. It has one processor and no graphics.
+**Not there yet:** more than one window at a time. It has one processor and no
+graphics.
 
 ## Your LeptOS files
 
@@ -46,6 +46,19 @@ What is different there:
   such a file may be left; delete it.
 - Work with many small files is faster in Linux's own folders, such as `/root`.
 
+## The network
+
+Programs in Linux reach what LeptOS reaches: `apk add git`, `git clone`,
+`ssh`, `wget`. The program plays the router and makes the connections itself,
+with ordinary sockets, so LeptOS's firewall sees them as the program's
+(pack `linux`), and nobody can connect to Linux from outside.
+
+- Servers on LeptOS itself are at `100.115.92.1` in Linux, also those that
+  listen only on `127.0.0.1`.
+- 12 TCP connections at a time, as LeptOS gives a program 32 descriptors. One
+  more waits until another ends.
+- IPv4 only; TCP, UDP and `ping`, no `traceroute`.
+
 ## Your Linux is one file
 
 `~/.local/share/linux/disk`. The pack brings a small one, which is copied
@@ -67,6 +80,7 @@ Linux itself cannot open or delete that file.
 | `virtio.c` | the PCI bus and what all virtio devices share |
 | `disk.c` | the disk and its file (`disk.h` describes that) |
 | `files.c` | LeptOS's files for Linux: a server for 9P2000.L |
+| `net.c`, `netsys.c` | the network: the router, its TCP and UDP |
 | `link.c` | the way to the agent; random numbers |
 | `session.c` | your terminal's side of a command |
 | `guest/init.c` | the agent: Linux's first program, starts what you ask for |
@@ -80,8 +94,10 @@ sources of all that is in the pack are.
 
 `./build.sh tests`, then `test/run_host_tests.sh`. The disk file is tried
 against a copy in memory, with power cuts (`test/disktest.c`), and the file
-server with millions of senseless messages (`test/filestest.c`, in an empty
-folder that is its root). The rest runs
+server and the network with millions of senseless messages
+(`test/filestest.c`, in an empty folder that is its root; `test/netfuzz.c`,
+in a network of its own). `test/run_host_tests.sh internet` installs git from
+Alpine's server, over the real network. The rest runs
 the program with real guests, on Linux's KVM (`test/hvm_kvm.c` stands in for
 `<hvm.h>`) in a QEMU that plays an AMD processor: `test/outer.sh`,
 `test/parts.sh`. **On LeptOS itself it has not run yet.**
