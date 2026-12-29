@@ -1,7 +1,7 @@
 #pragma once
 
 /*
- * RatFS on-disk format, version 9. Shared by the filesystem driver (fs)
+ * RatFS on-disk format, version 11. Shared by the filesystem driver (fs)
  * and the image builder (tools/mkratfs).
  *
  *   block 0                       superblock (in its first 512 bytes)
@@ -52,6 +52,9 @@
  *      reads as version 10, and the server writes 10 into it when it
  *      mounts it to write (an older server then refuses it, rather than
  *      mistake a FIFO for something else).
+ *  11  modification times: the inode's mtime, in a word every older version
+ *      left zero, which reads as "not known". A version 10 image reads as
+ *      version 11; the server writes 11 when it mounts it to write.
  *
  * Optional metadata journal (version-neutral): a filesystem may reserve a
  * journal region between the inode table and the data area, named by the
@@ -65,7 +68,7 @@
 #include <stdint.h>
 
 #define RATFS_MAGIC          "RATFS01"     /* 8 bytes with the 0 */
-#define RATFS_VERSION        10
+#define RATFS_VERSION        11
 #define RATFS_OLDEST_VERSION 8             /* v8 widened directory entries: reformat */
 #define RATFS_SECTOR_SIZE    512           /* the superblock fits in one sector */
 #define RATFS_MAX_BLOCK_SIZE 4096
@@ -181,7 +184,10 @@ struct ratfs_inode {
     uint32_t size_hi;                   /* v9: the size's high 32 bits */
     uint32_t triple_indirect;           /* v9: block holding numbers of
                                            double-indirect blocks */
-    uint32_t reserved[2];               /* 0; room for times, ... */
+    uint32_t mtime;                     /* v11: when the contents last changed,
+                                           seconds since 1970, UTC (to 2106);
+                                           0: not known */
+    uint32_t reserved;                  /* 0 */
 };
 
 static inline uint64_t ratfs_size(const struct ratfs_inode *ino)

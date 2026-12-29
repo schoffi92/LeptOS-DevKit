@@ -4,9 +4,15 @@
 
 /*
  * Protocol of the input service, inputd (registered as "input"): keyboard
- * and mouse, from every input driver (ps2, and later USB). Clients send
- * INPUT_SUBSCRIBE and then receive an INPUT_KEY or INPUT_MOUSE message for
- * every key and every mouse movement or button change.
+ * and mouse, from every input driver (ps2, and later USB).
+ *
+ * It has one listener, the display server, which gets an INPUT_KEY or
+ * INPUT_MOUSE message for every key and every mouse movement or button
+ * change: passwords too, so nobody else may listen. Programs get their
+ * keys from the display server, when their window has the focus. The
+ * display server asks with a call (INPUT_LISTEN), because a call, unlike a
+ * message, says who makes it: RAT_EPERM if that is not root, RAT_EBUSY
+ * while there is a listener.
  *
  * Drivers feed inputd with calls (sys_call "input", struct input_feed;
  * the reply is one int64_t: 0, or RAT_EPERM if the caller is not root).
@@ -17,7 +23,7 @@
  */
 
 enum input_message_type {
-    INPUT_SUBSCRIBE = 1,    /* client -> input: send me events from now on */
+                            /* 1 was INPUT_SUBSCRIBE, open to anyone */
     INPUT_KEY       = 2,    /* input -> client: data holds a struct input_key */
     INPUT_MOUSE     = 3,    /* input -> client: data holds a struct input_mouse */
 };
@@ -65,10 +71,11 @@ struct input_mouse {
                            was a padding byte, so older senders give 0 */
 };
 
-/* A driver -> inputd call. */
+/* A driver -> inputd call (INPUT_LISTEN: the display server's). */
 enum input_feed_kind {
     INPUT_FEED_KEY   = 1,
     INPUT_FEED_MOUSE = 2,
+    INPUT_LISTEN     = 3,   /* send me the events from now on (kind only) */
 };
 
 struct input_feed {

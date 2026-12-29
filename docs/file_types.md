@@ -105,7 +105,7 @@ mode from the manifest's `files` list and drops the write bits: a program
 declared `0755` is served as `0555`, and a document declared `0644` as
 `0444`. The `packtest` boot check verifies this on Doom's pack.
 
-These lines in `src/drive/kernel/launch.list` run at boot with `open -n`.
+The boot tests (`src/packs/tests/tests.list`) have these lines, with `open -n`.
 They check that a `.jpg` resolves to NetSurf (as a `file://` URL), that
 `.html` would ask between Links and NetSurf, that a file with no
 extension finds no app, and that a `.lpatch` goes to `/bin/sysupdate`.

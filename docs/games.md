@@ -54,7 +54,9 @@ hidden.
   achievements unlocked (of how many), and the list of them with when each
   unlocked. Click one to see its badge and description;
 - **Play** starts it (greyed out while it runs). **Full screen** opens the
-  couch view.
+  couch view;
+- **Settings...** chooses the graphics effects for every game, and
+  **Graphics...** for the game chosen (below).
 
 The record updates while the window is open: quit a game and its new time
 shows within a couple of seconds.
@@ -96,6 +98,33 @@ How it works: the display server passes Super+G to the desktop
 finds the running game, the one with a `running` file (below), and shows
 the panel, or else the couch view.
 
+## Graphics effects
+
+A game that draws with OpenGL can show its picture through post-processing
+effects ([opengl.md](opengl.md), "Post-processing"): CRT scanlines, a soft
+glow, depth of field, fog, a film look, edge smoothing... **Settings...**
+sets them for every game; **Graphics...** gives the chosen game its own
+instead, or sets it back to the same as all games. The dialog starts from a
+preset (off, retro CRT, soft glow, depth of field, fog, film, 8-bit), then
+each effect can be ticked and its value set, with a preview of a small
+scene and the chain as text below it.
+
+When applaunch starts a game it gives it the chain as `LEPTOS_GL_POST`
+(unless that is set already, which wins), and libGL applies it to every
+GL context the game makes. A game that does not draw with GL (Doom,
+LeptOS GP) is not changed. In C: `lgame_post(name, buf, size)` reads the
+chain a game gets, `lgame_set_post(name, chain)` sets it (`NULL` name: the
+default; `NULL` chain: back to the default).
+
+## The machine
+
+`lgame_machine_id()` is this installation's ID as a UUID
+(`1b4e28ba-2fa1-41d2-883f-0016d3cca427`), from `/etc/machine-id`
+([install.md](install.md)): the same across boots, different on every
+machine. A game can use it for what belongs to the machine rather than the
+player, such as a save that should not follow a copied home folder.
+libgame never sends it anywhere.
+
 ## The record
 
 Everything is kept in the player's home, one folder per game:
@@ -107,6 +136,8 @@ Everything is kept in the player's home, one folder per game:
 | `~/.local/share/games/<name>/achievements` | `id unlocked progress` lines: when it unlocked (0: not yet), and how far towards it |
 | `~/.local/share/games/<name>/stats` | the game's own counters: `name value` lines |
 | `~/.local/share/games/<name>/save/` | the game's saves |
+| `~/.local/share/games/<name>/post` | the game's own graphics effects, one line (empty: none); without it, the default |
+| `~/.config/games/post` | the graphics effects for every game, one line |
 
 To start a game's record again, delete its folder. Each user has their own
 record. Copying the folder to another LeptOS machine moves it.
@@ -116,7 +147,7 @@ record. Copying the folder to another LeptOS machine moves it.
 | File | |
 |---|---|
 | `/bin/games` | the Games app, the couch view (`--couch`) and the Super+G panel (`--overlay`): `src/user/apps/games/` |
-| `/bin/applaunch` | starts games and writes `sessions` and `running` |
+| `/bin/applaunch` | starts games, gives them `LEPTOS_GL_POST`, and writes `sessions` and `running` |
 | `/lib/libgame.so.1` | achievements, stats and saves for games (`<lgame.h>`), and Lua's `require "game"` |
 | `/bin/notifyd`, `/bin/notify` | the notification service and its command |
 | `/usr/share/locale/*/LC_MESSAGES/games.mo` | the app's translations (hu, de, fr) |

@@ -71,6 +71,11 @@ const char *tz_abbrev(const struct tz_rule *r, int dst);
 /* Seconds since 1970 of a calendar time in UTC (the real-time clock's). */
 int64_t tz_unix(int year, int month, int day, int hour, int minute, int second);
 
+/* The moment `utc` as local time, in the system's zone (read again every
+   30 seconds): seconds since 1970 as intl_time_from_unix wants them, to
+   show a file's time. */
+int64_t tz_local(int64_t utc);
+
 /* ---- lib/tzclock.c: for clocks on the screen (native programs) ---- */
 
 struct intl_time;

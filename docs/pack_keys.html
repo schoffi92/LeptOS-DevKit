@@ -40,7 +40,7 @@ chmod 600 ~/.config/leptos/pack.key</code></pre>
 <h2 id="trusting-more-keys">Trusting more keys</h2>
 <p>On a running LeptOS, root copies a minisign public key into <code>/etc/pkg/keys/</code>. Any name ending in <code>.pub</code> works:</p>
 <pre><code>cp friend.pub /etc/pkg/keys/friend.pub</code></pre>
-<p>Deleting the file takes the trust away again.</p>
+<p>Deleting the file takes the trust away again. The <code>devkit</code> command (<code>devkit-ports.md</code>) makes a key for the packs you build on LeptOS and installs it there as <code>local-&lt;user&gt;.pub</code>.</p>
 <h2 id="checking">Checking</h2>
 <pre><code>pkg keys                  # the trusted keys and their ids
 pkg verify app.lapp       # whether a pack is signed, and by which key</code></pre>

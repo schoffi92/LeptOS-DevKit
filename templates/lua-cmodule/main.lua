@@ -3,7 +3,7 @@
 --
 --   main.lua             this: the window
 --   csrc/fast.c          require "fast", in C: make builds lib/lua/fast.so
---   tests/fast_test.lua  its tests; on LeptOS: lua --test /apps/myapp
+--   tests/fast_test.lua  its tests: make test, or on LeptOS lua --test /apps/myapp
 
 local app = require "app"
 local gfx = require "gfx"

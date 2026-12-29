@@ -129,16 +129,70 @@ struct win_set_mode_reply {
 /* WIN_POINTER: put the pointer at an absolute place, as a fraction of the
    screen (0..WIN_POINTER_RANGE on each axis): VirtualBox's mouse
    integration (vmmdevd), where the host says where its mouse is over the
-   VM's window. Buttons still come from the mouse. Root only. */
+   VM's window. Buttons still come from the mouse. Root only.
+   While a window has captured the pointer (WIN_CAPTURE) the place is not
+   taken, and the reply says so: vmmdevd then turns absolute positions off,
+   so VirtualBox sends plain mouse movements, until a query (x and y both
+   WIN_POINTER_QUERY: nothing moves) says the capture is over. */
 #define WIN_POINTER 11
 #define WIN_POINTER_RANGE 0xFFFF
+#define WIN_POINTER_QUERY 0xFFFFFFFFu
 
 struct win_pointer_request {
     uint32_t op;                    /* WIN_POINTER */
-    uint32_t x, y;                  /* 0..WIN_POINTER_RANGE */
+    uint32_t x, y;                  /* 0..WIN_POINTER_RANGE, or both WIN_POINTER_QUERY */
 };
 struct win_pointer_reply {
     int64_t status;                 /* 0, or RAT_EPERM */
+    uint32_t captured;              /* 1: a window holds the pointer (relative) */
+    uint32_t reserved;
+};
+
+/*
+ * WIN_CAPTURE: what the pointer does over one of your windows (a game).
+ *
+ * WIN_CAPTURE_HIDE: the pointer is not drawn while it is over the window's
+ * content. WIN_CAPTURE_RELATIVE: the window holds the pointer: it stays
+ * where it is, hidden, and every movement of the mouse comes to the window
+ * as a WIN_MOUSE_MOVE with dx, dy (x, y stay put); the buttons and the
+ * wheel come to it wherever the pointer is. Mouse look in a game. Only a
+ * focused window may hold it (RAT_EBUSY otherwise, and while the screen is
+ * locked or the password prompt is up). The server lets go when the
+ * window loses the focus (a click elsewhere is impossible, but Alt-Tab is
+ * not), is minimised or goes, the screen locks, the prompt comes up, or a
+ * Super key is pressed: the user's way out. It then sends
+ * WIN_EVENT_CAPTURE with captured 0; asking again takes it back. mode 0:
+ * neither.
+ */
+#define WIN_CAPTURE 15
+#define WIN_CAPTURE_HIDE     1
+#define WIN_CAPTURE_RELATIVE 2
+
+struct win_capture_request {
+    uint32_t op;                    /* WIN_CAPTURE */
+    uint32_t window;                /* which of the caller's windows */
+    uint32_t mode;                  /* WIN_CAPTURE_* bits */
+};
+struct win_capture_reply {
+    int64_t status;                 /* 0; RAT_EINVAL: not your window;
+                                       RAT_EBUSY: RELATIVE refused */
+};
+
+/*
+ * WIN_WARP: put the pointer at (x, y) in one of your windows, the focused
+ * one (window coordinates, kept inside it). The window gets a
+ * WIN_MOUSE_MOVE for the new place. Ignored while the pointer is captured
+ * (it does not move then). RAT_EBUSY: the window is not focused.
+ */
+#define WIN_WARP 16
+
+struct win_warp_request {
+    uint32_t op;                    /* WIN_WARP */
+    uint32_t window;
+    int32_t x, y;
+};
+struct win_warp_reply {
+    int64_t status;                 /* 0, RAT_EINVAL, or RAT_EBUSY */
 };
 
 /*
@@ -382,6 +436,14 @@ struct win_resize_event {
                                        desktop window only: a window was minimised
                                        (show an icon for it) or is back or gone
                                        (take the icon away) */
+#define WIN_EVENT_CAPTURE 0x20B     /* data: struct win_capture_event -- the
+                                       server let go of the pointer the window
+                                       held (WIN_CAPTURE_RELATIVE) */
+struct win_capture_event {
+    uint32_t window;
+    uint32_t captured;              /* 0: let go */
+};
+
 #define WIN_EVENT_SCREEN 0x20A      /* data: struct win_screen_event -- the
                                        screen mode changed (WIN_SET_MODE): sent
                                        to every window */
@@ -432,7 +494,10 @@ struct win_mouse_event {
     int8_t wheel;                   /* WIN_MOUSE_WHEEL: notches, positive
                                        towards the user (scroll down); sent
                                        to the window under the pointer */
-    uint8_t reserved;
+    uint8_t captured;               /* 1: the window holds the pointer */
+    int16_t dx, dy;                 /* WIN_MOUSE_MOVE: how far the mouse moved
+                                       (the pointer, or while captured the
+                                       mouse alone) */
 };
 
 struct win_focus_event {
@@ -448,6 +513,8 @@ struct win_focus_event {
 #define WIN_HOTKEY_LOCK        5    /* Super+L: lock the screen */
 #define WIN_HOTKEY_SETTINGS    6    /* Super+I: open Settings */
 #define WIN_HOTKEY_GAMES       7    /* Super+G: the game being played, or the couch view */
+#define WIN_HOTKEY_COPY_SCREEN 8    /* Ctrl+PrtSc: the screen, onto the clipboard */
+#define WIN_HOTKEY_COPY_WINDOW 9    /* Ctrl+Alt+PrtSc: the active window, likewise */
 
 struct win_hotkey_event {
     uint32_t window;

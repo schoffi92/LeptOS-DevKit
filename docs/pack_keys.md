@@ -53,7 +53,9 @@ On a running LeptOS, root copies a minisign public key into
 cp friend.pub /etc/pkg/keys/friend.pub
 ```
 
-Deleting the file takes the trust away again.
+Deleting the file takes the trust away again. The `devkit` command
+(`devkit-ports.md`) makes a key for the packs you build on LeptOS and
+installs it there as `local-<user>.pub`.
 
 ## Checking
 

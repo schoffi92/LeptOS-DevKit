@@ -107,6 +107,33 @@ int lgame_times_played(LGame *g);
 long long lgame_last_played(LGame *g);
 int lgame_running(LGame *g, long long *since);
 
+/* ---- Post-processing ----------------------------------------------------- */
+
+/* The chain of effects (docs/opengl.md, "Post-processing") a game's GL
+   picture goes through: applaunch gives it to each game it starts as
+   LEPTOS_GL_POST, unless that is already set. The default for every game
+   is ~/.config/games/post; a game may have its own instead,
+   ~/.local/share/games/<name>/post (an empty one: no effects). Each file
+   is the chain on one line. libgame does not check a chain: libGL does,
+   and refuses one it does not take (the game then runs without).
+
+   lgame_post: the chain for game `name` into out; 1 if it is the game's
+   own, 0 if it is the default (or NULL name: the default itself; "" if
+   none). lgame_set_post: the game's own chain, or with NULL, back to the
+   default; a NULL name sets the default. 0, or -1. */
+int lgame_post(const char *name, char *out, size_t size);
+int lgame_set_post(const char *name, const char *chain);
+
+/* ---- The machine --------------------------------------------------------- */
+
+/* This installation's ID as a UUID, "1b4e28ba-2fa1-41d2-883f-0016d3cca427":
+   from /etc/machine-id, written once (init at the first boot, or the
+   installer), so it stays the same across boots and is different on every
+   machine. For a game that keeps something per machine (a save that should
+   not follow a copied home, say). Local only: libgame sends it nowhere.
+   "" if there is none. */
+const char *lgame_machine_id(void);
+
 #ifdef __cplusplus
 }
 #endif

@@ -1,3 +1,10 @@
+libpng
+Licence: PNG Reference Library License 2
+From: http://www.libpng.org
+
+----------------------------------------------------------------------
+third_party/libpng/LICENSE
+
 COPYRIGHT NOTICE, DISCLAIMER, and LICENSE
 =========================================
 

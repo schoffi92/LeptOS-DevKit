@@ -1,7 +1,7 @@
 /* syslog.h - for Dropbear only (build.sh puts compat/ on the include path).
  *
  * LeptOS has no syslog. Dropbear is configured without it (its messages go
- * to stderr, which svcd keeps: "service log dropbear"), but it still
+ * to stderr, which svcd keeps: "daemon log dropbear"), but it still
  * passes LOG_* levels around and names the calls: the levels are the usual
  * numbers, and the calls do nothing. */
 #ifndef LEPTOS_COMPAT_SYSLOG_H

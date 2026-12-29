@@ -56,6 +56,18 @@
 #define RAT_SA_NODEFER   0x0008     /* the signal is not blocked in its own handler */
 #define RAT_SA_RESETHAND 0x0010     /* back to SIG_DFL once caught */
 #define RAT_SA_NOCLDWAIT 0x0020     /* SIGCHLD: children need no wait (reaped alone) */
+#define RAT_SA_ONSTACK   0x0040     /* the handler runs on the thread's alternate stack */
+
+/* SYS_SIGALTSTACK. The kernel enters an RAT_SA_ONSTACK handler at the top
+   of it, unless the thread is on it already. */
+struct rat_sigstack {
+    uint64_t sp;                /* its lowest address */
+    uint64_t size;              /* at least RAT_SIGSTACK_MIN */
+    uint64_t flags;             /* RAT_SS_* */
+};
+#define RAT_SS_ONSTACK 1        /* old: a handler is running on it */
+#define RAT_SS_DISABLE 2        /* there is none */
+#define RAT_SIGSTACK_MIN 2048
 
 struct rat_sigaction {
     uint64_t handler;           /* RAT_SIG_DFL, RAT_SIG_IGN or a function */

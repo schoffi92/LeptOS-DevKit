@@ -71,6 +71,17 @@ typedef struct {
 #define CLD_STOPPED   5
 #define CLD_CONTINUED 6
 
+/* SIGFPE's si_code. Only a division by zero (or its overflow, which the
+   processor does not tell apart) is told; the others arrive as SI_KERNEL. */
+#define FPE_INTDIV 1
+#define FPE_INTOVF 2
+#define FPE_FLTDIV 3
+#define FPE_FLTOVF 4
+#define FPE_FLTUND 5
+#define FPE_FLTRES 6
+#define FPE_FLTINV 7
+#define FPE_FLTSUB 8
+
 struct sigaction {
     union {
         void (*__sa_handler)(int);
@@ -92,7 +103,7 @@ struct sigaction {
 #define SA_NODEFER   0x0008
 #define SA_RESETHAND 0x0010
 #define SA_NOCLDWAIT 0x0020
-#define SA_ONSTACK   0x0040     /* accepted; there is no alternate stack */
+#define SA_ONSTACK   0x0040     /* the handler runs on sigaltstack's stack */
 
 struct timespec;
 int sigaction(int sig, const struct sigaction *act, struct sigaction *old);
@@ -103,6 +114,9 @@ int sigfillset(sigset_t *set);
 int sigismember(const sigset_t *set, int sig);
 int siginterrupt(int sig, int flag);
 void psiginfo(const siginfo_t *info, const char *message);
+/* The calling thread's stack for SA_ONSTACK handlers: with one, a handler
+   for SIGSEGV can run after the thread's own stack overflowed. */
+int sigaltstack(const stack_t *__restrict ss, stack_t *__restrict old);
 /* A signal of set (blocked, as a rule) taken without a handler: the
    calling thread's own first, then its process's. */
 int sigwaitinfo(const sigset_t *set, siginfo_t *info);

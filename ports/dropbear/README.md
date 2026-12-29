@@ -23,13 +23,13 @@ On LeptOS itself, `devkit install dropbear` builds and installs it
 
 ## The server
 
-Installing writes `/etc/services.d/dropbear.conf` with the service off:
+Installing writes `/etc/daemons/dropbear.conf` with the daemon off:
 an SSH server listens on the network, so starting it is your choice.
 
 ```sh
-sudo service start dropbear          # now
-sudo service enable dropbear         # ... and at every boot (or Settings > Services)
-service log dropbear                 # what it says (sudo)
+sudo daemon start dropbear          # now
+sudo daemon enable dropbear         # ... and at every boot (or Settings > Daemons)
+daemon log dropbear                 # what it says (sudo)
 ```
 
 LeptOS's firewall refuses connections from outside unless a rule lets them
@@ -79,7 +79,7 @@ back.
 | unix-domain sockets for agent forwarding and streamlocal forwarding | none on LeptOS: off, on both sides |
 | an `sftp-server` | none: OpenSSH's `scp` uses SFTP since 9.0, so give it `-O` for the old scp protocol, which works |
 | a pty's name (`ttyname`), to own it, and to open it again as the controlling terminal | LeptOS's ptys have no names: the patch makes the session's pty its controlling terminal with `setsid` and `TIOCSCTTY`, and owns nothing |
-| `syslog` | none: messages go to stderr, which svcd keeps (`service log dropbear`). `compat/syslog.h` gives the names, which do nothing |
+| `syslog` | none: messages go to stderr, which svcd keeps (`daemon log dropbear`). `compat/syslog.h` gives the names, which do nothing |
 | `initgroups` | `leptos.c`: nothing to do, as LeptOS has no supplementary groups |
 | `gethostname` | `leptos.c`: `uname`'s node name |
 | `getrlimit` (no core files) | none, and no core files: the patch skips it |

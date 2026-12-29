@@ -9,7 +9,9 @@ struct iovec {
     size_t iov_len;
 };
 
-#define IOV_MAX 64
+#ifndef IOV_MAX
+#define IOV_MAX 1024    /* as <limits.h> says; readv and writev take any number */
+#endif
 
 #ifdef __cplusplus
 extern "C" {

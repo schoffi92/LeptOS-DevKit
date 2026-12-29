@@ -15,8 +15,9 @@ Status: **complete**, in four steps:
 | C3 | newlib for threads: per-thread state, locks, a thread-safe POSIX layer | dc3333a |
 | C4 | pthreads and semaphores in `libc.so` | this document's commit |
 
-There is one processor. Threads take turns; they never run at the same
-moment. Locks are still needed, though: a thread can be switched out at any
+When this was written there was one processor, and threads took turns.
+Now threads run at the same moment, each on its own core (`docs/smp.md`).
+Locks were needed even before: a thread can be switched out at any
 instruction (the timer), in the middle of an update another thread is
 about to read.
 
@@ -231,7 +232,7 @@ their state in the object, so the static initialisers need no setup.
 | Mutexes | `pthread_mutex_*` incl. `timedlock`, `pthread_mutexattr_*` | normal, recursive, error-checking |
 | Condition variables | `pthread_cond_*` incl. `timedwait`, `pthread_condattr_setclock` | `CLOCK_REALTIME` (default) or `CLOCK_MONOTONIC` |
 | Read-write locks | `pthread_rwlock_*` incl. try and timed forms | writers go first |
-| Spin locks | `pthread_spin_*` | yield while taken (one processor) |
+| Spin locks | `pthread_spin_*` | yield while taken (the holder may be waiting for its turn) |
 | Barriers | `pthread_barrier_*` | |
 | Thread-specific data | `pthread_key_create`/`delete`, `get`/`setspecific` | 64 keys, destructors at thread end (4 rounds) |
 | Cleanup | `pthread_cleanup_push`/`pop` | run by `pop(1)` and `pthread_exit` |

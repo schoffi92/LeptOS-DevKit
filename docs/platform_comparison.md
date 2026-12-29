@@ -57,7 +57,7 @@ and a CMake toolchain file (`libraries.md`).
 | DLLs, `LoadLibrary`, COM | `.so`, `dlopen` | `dlopen` / `dlsym` and libffi. No COM-style component model |
 | Win32 threads | pthreads | pthreads and semaphores (at most 64 threads, one CPU; `docs/threads.md`) |
 | `CreateProcess` | `fork` / `exec` | `posix_spawn`, or `fork` / `exec` (copy-on-write) |
-| Clipboard | X11 / Wayland selections | `clipd`: text only, up to 255 bytes |
+| Clipboard | X11 / Wayland selections | `clipd` (`<lept/clip.h>`): text up to 4 KB, lists of files, pictures and sounds up to 32 MB; one item, no choice of formats |
 | Translations (MUI) | gettext | gettext (`libintl`, Lua `sys.gettext`) |
 | Screenshots | GDI / Desktop Duplication | `gfx_screenshot` (the logged-in user only; `docs/screenshots.md`) |
 | JSON / zip | WinRT JSON | cJSON, zlib, Lua `zip` |

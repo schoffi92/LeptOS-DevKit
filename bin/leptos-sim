@@ -16,6 +16,8 @@
 #   --lang CODE       the language, e.g. hu (default: jack's choice)
 #   --screen WxH      the screen (default 1024x768); --scale N  its size
 #   --mount F         also mount another pack or folder at /apps/<name>
+#   --cmodules DIR    the app's Lua modules in C, built for this PC with
+#                     leptos-cc --sim (docs/simulator.md, "Modules in C")
 #   --driver PROGRAM  run PROGRAM beside the app (simdriver: a script)
 # and leptos-sim's:
 #   --test SCRIPT     drive the app from SCRIPT, a file on this PC
@@ -71,6 +73,9 @@ while [ $# -gt 0 ]; do
         --mount)
             [ $# -ge 2 ] && [ -e "$2" ] || { echo "leptos-sim: --mount needs a pack or folder" >&2; exit 2; }
             add --mount; add "$(winpath "$(abs "$2")")"; shift ;;
+        --cmodules)
+            [ $# -ge 2 ] && [ -d "$2" ] || { echo "leptos-sim: --cmodules needs a folder" >&2; exit 2; }
+            add --cmodules; add "$(winpath "$(cd "$2" && pwd)")"; shift ;;
         --)
             shift
             [ $# -ge 1 ] || { echo "leptos-sim: -- needs a program" >&2; exit 2; }

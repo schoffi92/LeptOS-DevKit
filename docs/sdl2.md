@@ -27,14 +27,14 @@ buttons held. Two more programs on SDL ship with LeptOS:
 | Rendering | the software renderer (`SDL_CreateRenderer` gives it): textures, scaling, blending, colour and alpha mods, lines, rectangles, geometry |
 | OpenGL | `SDL_WINDOW_OPENGL` and `SDL_GL_*`: OpenGL 1.1 compatibility contexts from `libGL.so.1`, which SDL loads when first asked; depth and stencil buffers; `SDL_GL_SetSwapInterval` paces to 60/n a second (`docs/opengl.md`) |
 | Keyboard | key events with SDL scancodes (PC keys, the E0 keys); text input (`SDL_TEXTINPUT`) in the user's keyboard layout, accented letters included |
-| Mouse | motion, left, right and middle buttons, the wheel (`SDL_MOUSEWHEEL`) |
+| Mouse | motion, left, right and middle buttons, the wheel (`SDL_MOUSEWHEEL`); relative mode (`SDL_SetRelativeMouseMode`: the display holds the pointer, hidden, and sends every movement as `xrel`, `yrel`, for mouse look; a Super key or Alt-Tab lets go, a click in the window takes it back); `SDL_ShowCursor`; `SDL_WarpMouseInWindow` |
 | Game controllers | `inputd`'s pads (`docs/gamepads.md`) as joysticks; the standard ones (Xbox, PlayStation, mapped) are game controllers with no mapping to add; pads coming and going (`SDL_CONTROLLERDEVICEADDED`/`REMOVED`); `SDL_GameControllerRumble` / `SDL_JoystickRumble` |
 | Window events | close, focus, moved, resized (maximise and restore by the user, Super+Up) |
 | Fullscreen | `SDL_WINDOW_FULLSCREEN` / `_DESKTOP`: a borderless window over the desktop area (the screen below the top strip) |
 | Audio | output: one audiod stream per device, any rate, mono or stereo, any sample format (SDL converts); listed in the volume mixer by the program's name |
 | Threads | `SDL_CreateThread`, mutexes, semaphores, condition variables, TLS, atomics: on LeptOS's pthreads (`docs/threads.md`) |
 | Timers | `SDL_GetTicks`, `SDL_Delay`, `SDL_AddTimer` (a timer thread), the performance counter |
-| Clipboard | text, through clipd (up to 255 bytes) |
+| Clipboard | text, through clipd (up to 4096 bytes; `clipboard.md`) |
 | Message boxes | `SDL_ShowSimpleMessageBox` and `SDL_ShowMessageBox` with one button, or two (OK/Cancel), through msgbox |
 | Files | `SDL_RWops`; `SDL_GetBasePath` (the program's folder); `SDL_GetPrefPath` (`$LOCALAPPDATA/<org>/<app>/`, else `~/.config/<org>/<app>/`, made if missing) |
 | Locale | `SDL_GetPreferredLocales` from `LANG`, which login sets |
@@ -44,8 +44,8 @@ Not there:
 - OpenGL 3.0 and later, core and ES profiles (`SDL_GL_CreateContext` fails with "OpenGL 1.1 only"), and Vulkan: LeptOS has no 3D driver, and its GL is 1.1 in software.
 - Haptics (the `SDL_Haptic` force-feedback API; rumble itself works), sensors, a pad's lights, and battery information.
 - Audio capture.
-- Relative mouse mode (pointer capture).
-- Custom cursors.
+- Custom cursors: a cursor can be made and set, but the pointer keeps its
+  own shape (shown or hidden, `SDL_ShowCursor`).
 - `SDL_OpenURL`.
 
 The window protocol also lacks a few requests. A window's title is the one
@@ -167,7 +167,7 @@ instead of `/lib`'s.
 
 ## Tests
 
-`sdltest` runs at boot (`/kernel/launch.list`). Its 36 checks cover:
+`sdltest` is one of the boot tests (`tests.list`). Its 36 checks cover:
 - the drivers chosen, and a display mode;
 - a window's fills read back from its pixels;
 - the software renderer with a scaled streaming texture, read back;

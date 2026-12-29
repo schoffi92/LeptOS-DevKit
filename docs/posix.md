@@ -36,7 +36,7 @@ edition.
 | `SA_SIGINFO`, `siginfo_t` | Yes | Yes | Yes | Yes (sender, child status, fault address) |
 | Realtime signals, `sigqueue` | No | Yes | Yes | No (signals 1-31; no `sigqueue`) |
 | `sigwaitinfo`, `sigtimedwait` | No | Yes | Yes | Yes |
-| `sigaltstack` | Yes | Yes | Yes | No (`SA_ONSTACK` accepted, ignored) |
+| `sigaltstack` | Yes | Yes | Yes | Yes |
 | Sessions and job control | Yes | Yes | Yes | Yes: `setsid`, `setpgid`, `tcsetpgrp`, `SIGTSTP`/`SIGTTOU` from the terminal |
 | Real, effective, saved IDs; set-user-ID programs | Yes | Yes | Yes | Yes (`seteuid`, `setegid`; set-ID files on the root volume only); no supplementary groups |
 | Threads (pthreads) | Yes | Yes | Yes | Yes, at most 63 per process, one CPU |
@@ -56,7 +56,7 @@ edition.
 | `mkfifo` | Yes | Yes | Yes | Yes (RatFS and ext2) |
 | File locks | Yes | Yes | Yes | `fcntl` record locks (`F_SETLK`, `F_SETLKW` with deadlock detection); no `flock`, `lockf` |
 | Unix-domain sockets, `socketpair` | Yes | Yes | Yes | No (`socketpair` fails) |
-| IPv4 / IPv6 | Both | Both | Both | IPv4 only: TCP and UDP |
+| IPv4 / IPv6 | Both | Both | Both | IPv4 only: TCP and UDP, broadcast; `getifaddrs`, `if_nametoindex`; no multicast |
 | Waiting for many descriptors | `poll`, `select`, kqueue | `poll`, `select`, kqueue | `poll`, `select`, epoll | `poll` (64 at most) and `select`; nothing like kqueue or epoll |
 | Pseudo-terminals | `posix_openpt` | `posix_openpt` | `posix_openpt` | `openpty` only (the ends have no names) |
 | Resource limits (`getrlimit`) | Yes | Yes | Yes | No |
@@ -110,10 +110,11 @@ newlib's (1 to 31); see `include/rat/signal.h`.
   `sigtimedwait`, `siginterrupt`, `alarm`, `pause`, `setitimer`,
   `getitimer`, `psignal`, `psiginfo`, `strsignal`, `abort`, and the
   `sigemptyset` family.
-- **Missing:** `sigqueue`, realtime signals, `sigaltstack`, the System V
+- **Missing:** `sigqueue`, realtime signals, the System V
   calls (`sighold`, `sigrelse`, `sigignore`, `sigset`).
-- **A handler's third argument** is LeptOS's `struct rat_sigcontext`
-  (the registers and the mask), not a `ucontext_t`.
+- **A handler's third argument** is a `ucontext_t` (`<ucontext.h>`): the
+  registers, by Linux's `REG_*` names, which the handler may change. No
+  `getcontext` or `makecontext`.
 - `sigsetjmp` and `siglongjmp` are newlib's macros. `sigsetjmp` with a
   saved mask uses `sigprocmask`, which is there.
 
@@ -180,12 +181,17 @@ missing (block the signals around the call instead).
 - **Works:** `mmap` of anonymous memory, and of a file as a copy of it
   (`MAP_PRIVATE`, or `MAP_SHARED` read-only), `munmap`, `mprotect`,
   `aligned_alloc`, `sbrk`.
-- **W^X:** `mmap` refuses `PROT_EXEC`, and `mprotect` makes pages
-  readable and executable but never writable as well. A JIT must write
-  the code, then switch the pages to `PROT_READ | PROT_EXEC`.
+- **W^X:** `mmap` and `mprotect` never give memory that is writable and
+  executable at once (`EACCES`). A JIT must write the code, then switch
+  the pages to `PROT_READ | PROT_EXEC`, or map them twice with
+  `jit_map_np` (LeptOS's, `<sys/mman.h>`).
+- **Reserved addresses:** `mmap` with `PROT_NONE`, `MAP_NORESERVE` or
+  `MAP_FIXED`, or of more than 256 MiB, takes no memory until a page is
+  used. `mprotect` opens and closes parts; `madvise(MADV_DONTNEED)` gives
+  their memory back. Not in the simulator.
 - **Missing:** a writable `MAP_SHARED` of a file (`ENODEV`), `msync`,
   `mlock` and the rest of that
-  family, `madvise`, `posix_madvise`, `shm_open`, `shm_unlink`,
+  family, `mremap`, `shm_open`, `shm_unlink`,
   `posix_memalign` (use `aligned_alloc`), `brk`.
 - **Stacks:** a program starts on a 16 KiB stack unless it defines
   `const size_t posix_stack_size = ...;` (`docs/c-apps.md`).
@@ -221,9 +227,14 @@ missing (block the signals around the call instead).
   locks, spin locks, barriers, `pthread_kill`, `pthread_sigmask`,
   `pthread_attr_setstacksize`, `pthread_setname_np`, `sched_yield`.
   `docs/threads.md` has the details.
-- **Limits:** at most 63 threads besides the main one; one CPU, so
-  threads take turns. A new thread's stack is 256 KiB, with a guard
-  page, unless its attributes say otherwise (16 KiB at least).
+- **Several processors:** threads run at once on every core. With
+  `_GNU_SOURCE`: `sched_setaffinity`, `sched_getaffinity`,
+  `pthread_setaffinity_np`, `pthread_getaffinity_np`, `sched_getcpu` and
+  the `CPU_*` macros, as on Linux (32 cores at most). `docs/smp.md` in
+  the LeptOS sources has the details.
+- **Limits:** at most 63 threads besides the main one. A new thread's
+  stack is 256 KiB, with a guard page, unless its attributes say otherwise
+  (16 KiB at least).
 - **`pthread_atfork`:** its handlers run around `fork`, in POSIX's order.
 - **Do nothing:** `pthread_setschedparam`, `pthread_testcancel`. There is one
   scheduling policy (`SCHED_OTHER`) and one priority: `sched_setscheduler`

@@ -3,6 +3,8 @@
 
 # Built programs
 examples/meshview/meshview
+examples/linuxguest/linuxguest
+examples/linuxguest/initrd.gz
 examples/alleydemo/alleydemo
 examples/alleydemo/test/host_alleydemo
 examples/alleydemo/test/shots/

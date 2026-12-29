@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The clipboard</title>
+<style>
+body { font: 16px/1.5 system-ui, sans-serif; max-width: 52em; margin: 2em auto; padding: 0 1em;
+       color: #1d2330; background: #fbfbf8; }
+h1, h2, h3 { line-height: 1.2; margin-top: 1.6em; }
+h1 { border-bottom: 2px solid #d8a43a; padding-bottom: .2em; }
+code { font: 14px/1.4 ui-monospace, monospace; background: #eef0f3; padding: 0 .25em; border-radius: 3px; }
+pre { background: #1e2430; color: #e8eaee; padding: .8em 1em; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; color: inherit; padding: 0; }
+table { border-collapse: collapse; margin: 1em 0; }
+th, td { border: 1px solid #cfd4dc; padding: .3em .6em; text-align: left; vertical-align: top; }
+th { background: #eef0f3; }
+blockquote { border-left: 4px solid #cfd4dc; margin-left: 0; padding-left: 1em; color: #4a5160; }
+a { color: #2a5d9b; }
+nav { font-size: 14px; color: #6a7180; }
+</style>
+</head>
+<body>
+<nav><a href="../README.html">LeptOS devkit</a></nav>
+<h1 id="the-clipboard">The clipboard</h1>
+<p>What Ctrl+C puts away and Ctrl+V brings back, in every window: text, files, a picture or a sound. It holds one thing at a time, and keeps it when the program it came from has ended. Logging out empties it.</p>
+<table><thead><tr><th>It holds</th><th>At most</th></tr></thead><tbody><tr><td>text</td><td>4096 bytes of UTF-8 (4096 English letters)</td></tr><tr><td>files and folders, to copy or to move</td><td>256 of them, 32 KB of names</td></tr><tr><td>a picture</td><td>32 MB of pixels: 8 megapixels, 16384 on a side</td></tr><tr><td>a sound</td><td>32 MB: three minutes at CD quality</td></tr></tbody></table>
+<p>What is too long is refused, never cut short: the program says so, and the clipboard keeps what it had.</p>
+<h2 id="using-it">Using it</h2>
+<table><thead><tr><th>Where</th><th>Copy and cut</th><th>Paste</th></tr></thead><tbody><tr><td>Text fields and text boxes</td><td>Ctrl+C, Ctrl+X</td><td>Ctrl+V</td></tr><tr><td>Terminal</td><td>select with the mouse (a double click takes a word, a triple click a line), Ctrl+Shift+C</td><td>Ctrl+Shift+V</td></tr><tr><td>Text Editor</td><td>Ctrl+C, Ctrl+X; its own copy has no limit</td><td>Ctrl+V</td></tr><tr><td>Files</td><td>one entry or several: Ctrl+C, Ctrl+X</td><td>Ctrl+V: files are copied or moved here; text, a picture or a sound becomes a new file</td></tr><tr><td>Image Viewer</td><td>Ctrl+C: the picture, as it is turned now</td><td></td></tr><tr><td>Paint</td><td>Ctrl+C: the whole picture</td><td>Ctrl+V: at the corner in view</td></tr><tr><td>The screen</td><td>Ctrl+PrtSc; the active window: Ctrl+Alt+PrtSc</td><td></td></tr><tr><td>The shell</td><td><code>clip</code> (below)</td><td><code>clip -o</code></td></tr><tr><td>SDL programs, NetSurf</td><td>text, with their own keys</td><td>text</td></tr></tbody></table>
+<ul><li><strong>Terminal.</strong> Ctrl+C there still stops the program. Several lines paste as if typed, so the shell runs each one as it comes; a program that asks (<code>ESC [ ? 2004 h</code>, bracketed paste) is told where a paste begins and ends. Control characters are left out of what is pasted.</li><li><strong>Files.</strong> Select several entries with Ctrl+click, Shift+click or Ctrl+A. A name that is taken gets <code>-copy</code> before its ending (<code>photo-copy.jpg</code>). What could not be moved stays cut, and one message lists what went wrong. A copied item can be pasted again; a moved one is gone from the clipboard.</li><li><strong>Paint</strong> has a canvas of 512 x 512 at most: a larger picture is made smaller to fit, and the status line says so.</li></ul>
+<h2 id="the-command">The command</h2>
+<pre><code>clip TEXT...               copy the text
+clip                       copy the standard input:  ls | clip
+clip --files FILE...       copy files, for Files to paste
+clip --files --cut FILE... ... to move
+clip --image PICTURE       copy a picture (PNG, JPEG, GIF, BMP, TGA, PNM, WebP)
+clip --sound FILE.wav      copy a sound
+clip -o [FILE]             what is there, to the output or FILE: text, a name
+                           a line, a PNG, a WAV
+clip -i                    what is there, in words; 1 if it is empty
+clip --clear               empty it</code></pre>
+<h2 id="from-programs">From programs</h2>
+<table><thead><tr><th>Where</th><th></th></tr></thead><tbody><tr><td>C, libgfx 2.7</td><td><code>clip.h</code> (<code>&lt;lept/clip.h&gt;</code> in the DevKit): <code>clip_set_text</code>, <code>_files</code>, <code>_image</code>, <code>_sound</code>; <code>clip_get_text</code>, or <code>clip_open</code>, <code>clip_close</code> for any kind; <code>clip_get_info</code></td></tr><tr><td>Lua</td><td><code>sys.clipboard</code>, <code>sys.setclipboard</code> (text); <code>gfx.clipimage</code>, <code>img:copy</code> (pictures); <code>audio.clipboard</code>, <code>audio.setclipboard</code> (sounds): <a href="../lua/lua_api.html"><code>lua_api.md</code></a></td></tr><tr><td>MGF, form dialogs</td><td>the fields do it themselves</td></tr><tr><td>SDL 2</td><td><code>SDL_GetClipboardText</code>, <code>SDL_SetClipboardText</code></td></tr></tbody></table>
+<pre><code>struct clip_data d;
+if (clip_open(&amp;d, CLIP_KIND_IMAGE) == CLIP_KIND_IMAGE) {
+    /* d.info.width, d.info.height, d.pixels: RGBA */
+    clip_close(&amp;d);
+}</code></pre>
+<p><code>clip_get_info</code> gives a serial number that changes with every change: keep it to tell whether the clipboard still holds what you put there.</p>
+<h2 id="how-it-works">How it works</h2>
+<p><code>clipd</code> holds the item. A list of files is only their names; whoever pastes does the copying.</p>
+<ul><li><strong>Whose it is.</strong> The session's user and root may use it; anyone else gets <code>RAT_EPERM</code>. The service name <code>clip</code> is a system one, which only root may take: otherwise another user's program could take it first and be handed everything copied. So the greeter starts <code>clipd</code> as root with the user's numbers (<code>clipd 1000 100</code>); it takes the name and becomes that user for good.</li><li><strong>The data</strong> goes through shared memory that the caller makes and grants. <code>clipd</code> first copies an item into memory of its own and checks it there, where the caller can no longer change it: text without NULs, absolute paths, a picture whose size fits its pixels, a WAV header. For a paste the caller gives the room, and <code>clipd</code> maps it with <code>RAT_SHM_WRITABLE</code>, so memory it may not write to is refused instead of ending it.</li><li><strong>A change during a paste</strong> is noticed by the serial number (<code>RAT_EAGAIN</code>), and <code>clip_open</code> asks again.</li><li><strong>Older programs</strong>, built when the clipboard held 255 bytes, still work. They see a short text or a single file; for anything else the clipboard looks empty to them, rather than cut.</li></ul>
+<h2 id="tests">Tests</h2>
+<ul><li><code>cliptest</code>, at boot: every kind there and back, the limits, what must be refused, another user, old programs, the <code>clip</code> command, and that a user cannot take the name. It also runs <code>cliptest.lua</code> (the Lua calls) and <code>filer --test</code> (several files copied, moved and thrown away, name clashes, pasting text and a picture).</li><li><code>make sim-check</code>: <code>cliptest.lua</code>, a paste into the Terminal and a line copied from it with the mouse, text to and from the PC's clipboard.</li></ul>
+<p>Source: <code>src/user/programs/clipd</code>, <code>src/user/lib/clip.{h,c}</code>, <code>src/user/apps/clip</code>, <code>src/user/apps/filer/fileops.c</code>.</p>
+</body>
+</html>

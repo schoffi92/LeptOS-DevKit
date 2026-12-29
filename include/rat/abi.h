@@ -184,6 +184,21 @@ enum rat_syscall {
                                object `shm` (which the caller made), takes
                                these effective (and saved) IDs: the
                                set-user-ID helper's answer (sudod) -> 0 */
+    SYS_CPUINFO     = 59,   /* cpuinfo(index, &rat_cpu): processor index
+                               (rat/cpuinfo.h) -> 0; RAT_ENOENT past the
+                               last */
+    SYS_IRQINFO     = 60,   /* irqinfo(index, &rat_irq): the index-th
+                               interrupt in use (rat/cpuinfo.h) -> 0;
+                               RAT_ENOENT past the last */
+    SYS_VM          = 61,   /* vm(op, address, length, arg): reserved
+                               address space (RAT_VM_* below) -> an address
+                               or 0 */
+    SYS_SIGALTSTACK = 62,   /* sigaltstack(&new or 0, &old or 0): this
+                               thread's stack for handlers that ask for it
+                               (rat/signal.h) -> 0; RAT_EPERM while a
+                               handler runs on it */
+    SYS_HVM         = 63,   /* hvm(op, ...): virtual machines
+                               (rat/hvm.h) */
 };
 
 /* SYS_GETIDS: who a process is. The effective IDs are what every
@@ -242,6 +257,21 @@ struct rat_setid_grant {
 #define RAT_PROC_TKILL     7    /* (pid: a thread id of our own process,
                                    arg: a signal, 0 only checks): to that
                                    thread (pthread_kill) */
+#define RAT_PROC_GETAFFINITY 8  /* (pid: a thread id, 0 the caller) -> the
+                                   processors it may run on, a bit each
+                                   (docs/smp.md) */
+#define RAT_PROC_SETAFFINITY 9  /* (pid: a thread id, 0 the caller; arg:
+                                   the processors, a bit each) -> 0;
+                                   RAT_EINVAL if none of them runs tasks.
+                                   Another process's thread: same user, or
+                                   root */
+#define RAT_PROC_GETCPU    10   /* -> the processor the caller runs on */
+#define RAT_PROC_GETPATH   11   /* (pid, arg: a buffer of RAT_PROC_PATH_MAX
+                                   bytes) -> the length of the program file
+                                   spawn or exec named, written 0-terminated
+                                   (0: none given); same user, or root.
+                                   fork keeps it, exec replaces it */
+#define RAT_PROC_PATH_MAX  128
 
 /* SYS_CRASH operations (the kernel's crash.c; crashsave). */
 #define RAT_CRASH_READ   0
@@ -271,6 +301,25 @@ struct rat_setid_grant {
 #define RAT_PROT_READ  1
 #define RAT_PROT_WRITE 2
 #define RAT_PROT_EXEC  4
+
+/*
+ * SYS_VM: address space without memory behind it. A reserved page gets its
+ * (zeroed) memory at the first access its rights allow; a program that
+ * touches one when there is no memory left gets a SIGSEGV. munmap ends a
+ * reservation, whole or in part; mprotect works on it too.
+ *   RESERVE  a new one, rights `arg` (RAT_PROT_*, 0: no access at all), at
+ *            address 0 where the kernel likes. At a given address that is
+ *            taken: RAT_EEXIST, or with RAT_VM_REPLACE it takes the place
+ *            of what is there -> its address
+ *   PROTECT  mprotect, that also takes 0 (no access; the contents stay)
+ *   DISCARD  the contents go and their memory is free; the pages stay, as
+ *            zeros
+ */
+#define RAT_VM_RESERVE 1
+#define RAT_VM_PROTECT 2
+#define RAT_VM_DISCARD 3
+#define RAT_VM_REPLACE 0x100                /* in RESERVE's arg */
+#define RAT_VM_MAX ((uint64_t)4 << 40)      /* per call: 4 TiB */
 
 #define RAT_GETRANDOM_MAX 65536
 
@@ -307,6 +356,8 @@ struct rat_procinfo {
     uint32_t flags;             /* RAT_PROC_SUSPENDED: spawned, not started yet */
     char     name[16];
     uint64_t cpu_ticks;         /* timer ticks that found it running (see below) */
+    uint32_t cpu;               /* the processor its first thread runs or ran on */
+    uint32_t threads;           /* how many threads it has */
 };
 
 #define RAT_PROC_SUSPENDED 1
@@ -351,6 +402,12 @@ struct rat_shm_grant {
    into a buffer a client gave it maps it this way: a read-only mapping would
    only show up as a page fault in the server. */
 #define RAT_SHM_WRITABLE ((uint64_t)1 << 63)
+
+/* shm_map(id | RAT_SHM_EXEC, ...): a mapping to run code from, not to write
+   to. Only for the process that made the object: a JIT compiler writes
+   through its first mapping and runs from this one, so threads can run
+   code while another writes more. Each mapping by itself keeps to W^X. */
+#define RAT_SHM_EXEC ((uint64_t)1 << 62)
 
 #define RAT_SHM_MAX ((uint64_t)64 << 20)    /* 64 MiB per object */
 
@@ -492,6 +549,9 @@ struct rat_reply {          /* server side */
     uint64_t len;
 };
 
+/* Shared memory mappings that exec keeps, or spawn passes on, at most. */
+#define RAT_EXEC_KEEP 4
+
 /* Starting a program: the caller has the ELF file in its own memory (the
    kernel reads no files). The child gets no special rights. */
 struct rat_spawn {
@@ -516,6 +576,19 @@ struct rat_spawn {
 
     uint64_t flags;         /* RAT_SPAWN_* */
     uint64_t uid, gid;      /* RAT_SPAWN_AS: the child's identity */
+
+    /* The program's file, 0-terminated, at most RAT_PROC_PATH_MAX - 1
+       bytes (0: not given). For a script, the script, not its
+       interpreter. The kernel only keeps it, it cannot check it: the
+       C library passes the file it read the image from. What uses it
+       (the firewall's per-program rules) says so: see RAT_PROC_GETPATH. */
+    uint64_t path;
+
+    /* RAT_SPAWN_KEEP: shared memory mappings of the parent's that the
+       child gets too, at the same addresses (0: none), as exec keeps them
+       (struct rat_exec). Only read with that flag: programs built before
+       it pass a struct that ends above. */
+    uint64_t keep[RAT_EXEC_KEEP];
 };
 
 /* Create the child but do not run it yet: the parent gets its pid, can
@@ -527,6 +600,9 @@ struct rat_spawn {
    may ask (it could become anyone anyway); the child never runs, not even
    for a moment, as root. This is how init starts a user's programs. */
 #define RAT_SPAWN_AS 2
+
+/* The struct has keep[]. */
+#define RAT_SPAWN_KEEP 4
 
 /*
  * exec: the calling process runs another program. The kernel builds the
@@ -540,8 +616,6 @@ struct rat_spawn {
  * identity, the timers, the open handles in the services (they are the
  * process's, not the program's).
  */
-#define RAT_EXEC_KEEP 4
-
 struct rat_exec {
     uint64_t image;         /* the ELF file's bytes, as for spawn */
     uint64_t image_size;
@@ -554,6 +628,7 @@ struct rat_exec {
        library keeps the open file descriptions it shares with other
        processes this way. */
     uint64_t keep[RAT_EXEC_KEEP];
+    uint64_t path;          /* the program's file, as for spawn (0: none) */
 };
 
 #define RAT_ARGS_MAX  4096  /* bytes of argument and environment strings */

@@ -103,8 +103,8 @@ int64_t fs_lstat(const char *path, struct fs_stat *st);
 int64_t fs_link(const char *existing, const char *newpath);
 
 /* Set a file's access and modification times (seconds since 1970), or
-   FS_TIME_NOW / FS_TIME_OMIT for either. RatFS keeps no times: it answers
-   0 and stores nothing. */
+   FS_TIME_NOW / FS_TIME_OMIT for either. RatFS and FAT keep only the
+   modification time. */
 int64_t fs_utimes(const char *path, uint64_t atime, uint64_t mtime);
 int64_t fs_futimes(uint32_t handle, uint64_t atime, uint64_t mtime);
 

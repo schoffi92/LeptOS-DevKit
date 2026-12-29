@@ -12,15 +12,15 @@ for a command that failed. Quote file names you put in a command line:
 | Module | Version | For |
 |---|---|---|
 | `term` | 1.1 | full-screen terminal programs: raw keys (with their modifiers), the terminal's size |
-| `gfx` | 1.9 | windows, drawing, mouse and keyboard, game pads, fonts, images, screenshots, system dialogs, notifications |
+| `gfx` | 1.91 | windows, drawing, mouse and keyboard, game pads, fonts, images, screenshots, system dialogs, notifications |
 | `zip` | 1.0 | reading zip archives (and `.epub` files) |
-| `sys` | 1.5 | directories, the home directory, the user's language and translations, the clipboard, the modules there are |
-| `audio` | 1.3 | playing sound; decoding sound files; a level meter and spectrum; internet radio; an equalizer |
+| `sys` | 1.6 | directories, the home directory, the user's language and translations, the clipboard, the modules there are |
+| `audio` | 1.4 | playing sound; decoding sound files; a level meter and spectrum; internet radio; an equalizer |
 | `mgf` | 1.0 | widgets (MGF, LeptOS's toolkit): buttons, fields, lists, trees, menus, dialogs, Qt Designer forms |
 | `game` | 1.0 | for games: achievements, stats, saves, time played (libgame) |
 | `app` | 1.0 | what every app needs: its name and files, data and settings folders, saved settings, translations, timers, an optional window loop |
 | `test` | 1.0 | unit tests for a pack's modules, run by `lua --test` |
-| `daemon` | 1.0 | a daemon run by the service manager: on_start/stop/pause/resume, timers, its log (not in the simulator) |
+| `daemon` | 1.0 | a daemon run by the daemon manager: on_start/stop/pause/resume, timers, its log (not in the simulator) |
 
 A module is loaded with `require`; none is a global:
 
@@ -31,7 +31,7 @@ local ok, audio = pcall(require, "audio")      -- optional: carry on without it
 
 `require` also finds Lua files: in `/lib/lua`, then in the working
 directory (`?.lua`, `?/init.lua`). A pack's script, run with
-`lua --pack` (as `applaunch` and the service manager do), finds the
+`lua --pack` (as `applaunch` and the daemon manager do), finds the
 pack's own modules first: in its `src/` folder and at its top, or in the
 folders its manifest lists as `"lua": { "path": ["src", "vendor"] }`
 (`manifest.md`, "Lua apps"):
@@ -92,11 +92,15 @@ What each version added:
   `size`, `pixel`, `rotate`, `flip`, `scale`; `gfx.loadimage`'s pixel limit.
   gfx 1.7: `gfx.screenshot` and `img:savepng`. gfx 1.8: game pads
   (`gfx.pads`, `gfx.pad`, `gfx.rumble`). gfx 1.9: `gfx.notify`.
+  gfx 1.91: `gfx.clipimage` and `img:copy` (not 1.10, which is less than
+  1.9 to a script that compares it as a number).
 - audio 1.1: `audio.load` (sound files) and `audio.levels`. audio 1.2:
   `audio.radio` and `audio.resolve` (internet radio). audio 1.3:
-  `audio.eq` (a 10-band equalizer).
+  `audio.eq` (a 10-band equalizer). audio 1.4: `audio.clipboard` and
+  `audio.setclipboard`.
 - sys 1.1: `sys.lang`. sys 1.2: `sys.gettext`. sys 1.3: `sys.dir`. sys 1.4:
-  `sys.clipboard`, `sys.setclipboard`.
+  `sys.clipboard`, `sys.setclipboard`. sys 1.6: 4096 bytes of text on the
+  clipboard (255 before). sys 1.7: `time` in `sys.dir`'s entries.
 - term 1.1: `term.keys`: keys with Shift, Ctrl and Alt, the F-keys.
 
 Errors that can happen in normal use (a file that is not there, a
@@ -278,6 +282,8 @@ Methods of an image (1.6):
 | `img:flip("h" or "v")` | mirror it left-right or top-bottom, in place; returns the image |
 | `img:scale(width, height)` | a new image of that size, smoothly scaled: each pixel the average of what it covers when smaller, bilinear when larger, weighted by alpha so transparent pixels do not bleed. The original stays |
 | `img:savepng(path)` | write it as a PNG file: `true`, or `nil, message` (1.7) |
+| `img:copy()` | put it on the clipboard: `true`, or `nil, message` (over 32 MB, no clipboard) (1.91) |
+| `gfx.clipimage()` | `image, width, height`: the picture on the clipboard, or `nil` when it holds none (1.91) |
 
 The system fonts are in `/usr/share/font`.
 
@@ -334,9 +340,9 @@ What the standard `io` and `os` libraries cannot do on LeptOS.
 
 | Function | Returns |
 |---|---|
-| `sys.dir(path)` | the directory's entries sorted by name, `{ {name =, dir = true/false, size =}, ... }`, or `nil, err`; `.` and `..` are not among them (1.3) |
-| `sys.clipboard()` | the text on the system clipboard, or `nil` when it holds none (it is empty, or holds a file copied in Files) (1.4) |
-| `sys.setclipboard(text)` | `true`, or `nil, err`: puts text on the clipboard, for Ctrl+V in any program. At most 255 bytes (what the clipboard service holds); longer is refused, not cut, so keep your own copy too (1.4) |
+| `sys.dir(path)` | the directory's entries sorted by name, `{ {name =, dir = true/false, size =, time =}, ... }`, or `nil, err`; `.` and `..` are not among them (1.3); `time` is the last change, in seconds since 1970 as `os.date` takes it, or `nil` if not known (1.7) |
+| `sys.clipboard()` | the text on the system clipboard, or `nil` when it holds none (it is empty, or holds files, a picture or a sound: `clipboard.md`) (1.4) |
+| `sys.setclipboard(text)` | `true`, or `nil, err`: puts text on the clipboard, for Ctrl+V in any program. At most 4096 bytes (255 before 1.6), without zero bytes; longer is refused, not cut, so keep your own copy too (1.4) |
 | `sys.mkdir(path)` | `true`, or `nil, err`. A directory that already exists counts as success. Parents are not made: make each level in turn. |
 | `sys.home()` | the user's home directory, from `/etc/passwd`, or `nil`. Use it instead of `os.getenv("HOME")`: an app started from the desktop gets no environment. |
 | `sys.lang()` | the user's language, such as `"hu_HU"` or `"en_US"` (1.1). See `language.md`. |
@@ -389,6 +395,8 @@ first bytes, not by the name.
 | `d:tell()` | where it is, in seconds |
 | `d:length()` | the length in seconds. An MP3 is decoded to its end once to learn it (a moment for a long one), then the decoder goes back |
 | `d:close()` | closes it (also on garbage collection) |
+| `audio.clipboard()` | a decoder for the sound on the clipboard, or `nil` when it holds none (1.4) |
+| `audio.setclipboard(samples, rate, channels)` | put a sound on the clipboard, from a string of 16-bit samples like `d:read`'s: `true`, or `nil, message` (over 32 MB, no clipboard) (1.4) |
 | `audio.levels(samples, channels [, bands])` | `peaks, bars`, for a meter and a spectrum, from such a string. `peaks[c]` is channel c's loudest sample; `bars` are `bands` (default 16, at most 64) spectrum bars of the last 1024 frames, low to high, spaced evenly in pitch, -60..0 dB. All 0..1. Done in C (an FFT), so it costs a display loop little |
 
 A player keeps the stream topped up without ever waiting in `write`:
@@ -666,8 +674,8 @@ Built with the devkit, on the PC:
     leptos-cc -O2 -Wall -shared -o lib/lua/fast.so csrc/fast.c
 
 The devkit's `lua-cmodule` template is such an app: `make` builds the
-module, `make lapp` packs it, and `lua --test /apps/<name>` runs its tests
-on LeptOS.
+module, `make lapp` packs it, `make test` runs its tests in the simulator,
+and `lua --test /apps/<name>` runs them on LeptOS.
 
 - The module uses `/bin/lua`'s own Lua (`liblua.so.5.5`): the same
   `lua_State`, the same garbage collector. Build it against LeptOS's Lua
@@ -683,8 +691,10 @@ on LeptOS.
   loader takes `DT_NEEDED` libraries from `/lib` alone.
 - Thread-locals (`_Thread_local`) in a module have 2 KiB to share among
   all `dlopen`ed objects (`threads.md`).
-- The simulator does not load C modules: `require` of one fails there.
-  Run them on LeptOS.
+- The simulator loads a module from a second build of its source, for the
+  PC (`leptos-cc --sim`, `leptos-sim --cmodules`; the devkit's
+  `docs/simulator.md`, "Modules in C"). Such a module can use Lua and the
+  C library. Test it on LeptOS as well.
 
 ## app
 
@@ -787,7 +797,7 @@ test, and runs it on the PC with `make test` (in the simulator).
 
 ## daemon
 
-The events and timers of a `lua-daemon` pack, which the service manager
+The events and timers of a `lua-daemon` pack, which the daemon manager
 runs (libdaemon). The whole module, the pack and the `service` command
 are in `daemons.md`.
 

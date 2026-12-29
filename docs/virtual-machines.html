@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Virtual machines</title>
+<style>
+body { font: 16px/1.5 system-ui, sans-serif; max-width: 52em; margin: 2em auto; padding: 0 1em;
+       color: #1d2330; background: #fbfbf8; }
+h1, h2, h3 { line-height: 1.2; margin-top: 1.6em; }
+h1 { border-bottom: 2px solid #d8a43a; padding-bottom: .2em; }
+code { font: 14px/1.4 ui-monospace, monospace; background: #eef0f3; padding: 0 .25em; border-radius: 3px; }
+pre { background: #1e2430; color: #e8eaee; padding: .8em 1em; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; color: inherit; padding: 0; }
+table { border-collapse: collapse; margin: 1em 0; }
+th, td { border: 1px solid #cfd4dc; padding: .3em .6em; text-align: left; vertical-align: top; }
+th { background: #eef0f3; }
+blockquote { border-left: 4px solid #cfd4dc; margin-left: 0; padding-left: 1em; color: #4a5160; }
+a { color: #2a5d9b; }
+nav { font-size: 14px; color: #6a7180; }
+</style>
+</head>
+<body>
+<nav><a href="../README.html">LeptOS devkit</a></nav>
+<h1 id="virtual-machines">Virtual machines</h1>
+<p>LeptOS has the building blocks for programs that run another operating system as a guest. The processor runs the guest itself, with AMD's SVM and nested paging. Programs that use this, and the systems they run, are not part of LeptOS.</p>
+<p>The kernel gives a program three things: memory for a guest, processors for it, and the reason each time the guest does something the program must see to. Everything else a computer has (a serial port, a disk, a timer, an interrupt controller) is the program's to play.</p>
+<h2 id="can-this-computer-do-it">Can this computer do it?</h2>
+<p>The kernel says so as it starts, and <code>/proc/cpuinfo</code> has a <code>virtualization</code> line for each processor. The Hardware Report has more.</p>
+<table><thead><tr><th>What it says</th><th>What to do</th></tr></thead><tbody><tr><td><code>AMD SVM revision 1 with nested paging, ...</code></td><td>nothing: it works</td></tr><tr><td><code>SVM is turned off in the firmware&#x27;s setup</code></td><td>turn it on there; it is often called "SVM Mode" or "AMD-V"</td></tr><tr><td><code>the processor has no AMD SVM</code></td><td>not possible on this computer</td></tr><tr><td><code>Intel VT-x is not supported yet</code></td><td>not possible with this LeptOS</td></tr><tr><td><code>turned off (nosvm)</code></td><td>start without the kernel option <code>nosvm</code></td></tr></tbody></table>
+<p>Safe mode leaves it as it is; <code>nosvm</code> is there for a computer that does not start with SVM on.</p>
+<h2 id="who-may-have-one-and-how-large">Who may have one, and how large</h2>
+<p>Only members of the group <code>virt</code>. Nobody is in it at first, not even the administrator:</p>
+<pre><code>sudo usermod -v jack        jack may have virtual machines
+sudo usermod -V jack        not any more</code></pre>
+<p><code>/etc/virt.conf</code> says how much memory guests may have, as a fraction or a percentage of the computer's:</p>
+<pre><code>guest_memory=1/3            the most one guest may have
+all_guests=1/2              the most all guests together may have</code></pre>
+<p>Both count from the next guest on; nothing has to be restarted. Without the file, or with a value that makes no sense (<code>virtd</code> notes it in the log), the values above are used. A tenth of the memory is never given to guests. A limit counts the memory a guest was given, whether it uses it or not.</p>
+<p><code>virtd</code>, a root service, reads both files whenever a program asks for a guest. The kernel does not know the groups in <code>/etc/group</code>; it refuses a guest to any process <code>virtd</code> did not grant one. A grant is for one process and one guest. Root is refused too, unless it is in the group; but root can grant itself a guest, as the boot test does.</p>
+<h2 id="for-programs">For programs</h2>
+<p><code>SYS_HVM</code> (<code>&lt;rat/hvm.h&gt;</code>) with <code>RAT_HVM_INFO</code> fills in a <code>struct rat_hvm_info</code>: <code>state</code> is <code>RAT_HVM_READY</code> or the reason guests cannot run. Anyone may ask. A program built for a newer LeptOS gets <code>RAT_EINVAL</code> for an operation this one does not know.</p>
+<p>A program asks <code>virtd</code> (<code>&lt;rat/virt.h&gt;</code>; <code>sys_hvm_ask</code> in <code>rat.h</code>), then makes its guest with <code>RAT_HVM_CREATE</code>. A process has one guest at most; a program that wants two starts a second process. The guest ends with its process or with exec, and a forked child does not have it.</p>
+<p><code>RAT_HVM_MEMORY</code> gives the guest zeroed memory at a guest-physical address, in up to 16 pieces. The program finds the same memory at the address it gets back. A page costs memory from its first use, by either side. A piece can be read-only for the guest. <code>munmap</code>, <code>mprotect</code> and <code>mmap</code> over it are refused: it goes with the guest.</p>
+<h3 id="processors">Processors</h3>
+<p><code>RAT_HVM_CPU_ADD</code> gives the guest a processor, up to 16, in the state after a reset: real mode, at <code>FFFF:FFF0</code>. A thread becomes that processor with <code>RAT_HVM_RUN</code>; for several, use a thread for each. The guest runs at full speed until it does something that is not its own:</p>
+<table><thead><tr><th><code>run.exit</code></th><th>The guest ...</th><th>The program</th></tr></thead><tbody><tr><td><code>IO</code></td><td>used a port</td><td>plays the device; for <code>in</code>, puts the value in <code>rax</code></td></tr><tr><td><code>MEMORY</code></td><td>touched an address without memory, or wrote to a read-only piece</td><td>plays the device, or gives up</td></tr><tr><td><code>MSR</code></td><td>read or wrote a model-specific register</td><td>answers in <code>edx:eax</code>, or enters a #GP</td></tr><tr><td><code>CPUID</code></td><td>asked what the processor can do</td><td>answers</td></tr><tr><td><code>HALT</code></td><td>waits for an interrupt</td><td>sleeps until it has one</td></tr><tr><td><code>HYPERCALL</code></td><td>ran <code>vmmcall</code></td><td>whatever the two agreed on</td></tr><tr><td><code>INSTRUCTION</code></td><td>ran another one it may not</td><td>does it, or enters a #UD</td></tr><tr><td><code>SHUTDOWN</code></td><td>had a triple fault</td><td>resets or ends the guest</td></tr><tr><td><code>INTERRUPTED</code></td><td>did nothing: a signal, or <code>RAT_HVM_KICK</code></td><td>looks why, runs on</td></tr><tr><td><code>INVALID</code></td><td>has registers the processor refuses</td><td>mends them</td></tr><tr><td><code>NO_MEMORY</code></td><td>touched a page, and there is none left</td><td>ends the guest, or waits</td></tr></tbody></table>
+<p><code>struct rat_hvm_run</code> keeps the general registers, <code>rip</code> and the flags from one <code>RUN</code> to the next. To go on after the instruction the guest stopped at, set <code>rip = next_rip</code>. For <code>MEMORY</code> the length is not known; the instruction's bytes are given where the processor has them. The system registers are in <code>struct rat_hvm_state</code> (<code>GET_STATE</code>, <code>SET_STATE</code>).</p>
+<p><strong>Interrupts.</strong> Set <code>run.irq = RAT_HVM_IRQ | vector</code>. The guest takes it as soon as its interrupt flag and <code>cr8</code> allow, without another stop; <code>run.irq</code> is 0 once it has. NMIs and exceptions go into <code>run.event</code>. To interrupt a guest that is running, another thread kicks it, and the processor's own thread sets <code>run.irq</code>. A kick is never lost: it counts for the next <code>RUN</code> if none is running.</p>
+<p><strong>Time.</strong> The guest's time stamp counter is the computer's plus <code>tsc_offset</code>. There is no timer: the program keeps one.</p>
+<p><strong>What the guest does without the program:</strong> its page tables, its control and debug registers, FPU, SSE and AVX (with the parts LeptOS switched on), and the MSRs for system calls, the FS and GS bases and the PAT. EFER stops it: do the write in <code>rat_hvm_state.efer</code>.</p>
+<h2 id="the-library">The library</h2>
+<p><code>&lt;hvm.h&gt;</code>, in the C library, is the way to use all this from C. It asks <code>virtd</code>, sets errno, and helps with the usual: 64-bit mode at once, <code>cpuid</code>, exceptions.</p>
+<pre><code>uint64_t max;
+if (hvm_create(&amp;max) != 0 || hvm_cpu_add() != 0)
+    ...                                     /* errno; hvm_info says why */
+char *ram = hvm_memory(0, 64 &lt;&lt; 20, 0);     /* put page tables and code in it */
+
+struct rat_hvm_state s;
+hvm_get_state(0, &amp;s);
+hvm_long_mode(&amp;s, 0x1000);                  /* page tables at 0x1000 */
+hvm_set_state(0, &amp;s);
+
+struct rat_hvm_run r = { .rip = 0x8000, .rflags = 2 };
+while (hvm_run(0, &amp;r) == 0) {
+    switch (r.exit) {
+    case RAT_HVM_EXIT_CPUID:       hvm_cpuid(&amp;r, 0, 1); break;
+    case RAT_HVM_EXIT_IO:          port(&amp;r); r.rip = r.next_rip; break;
+    case RAT_HVM_EXIT_INTERRUPTED: break;
+    default:                       return r.exit;
+    }
+}</code></pre>
+<p>The DevKit's <code>examples/linuxguest</code> is a complete one: it plays a serial port, an interrupt controller, a timer and a clock, and Linux boots on it to a shell.</p>
+<p>In the simulator <code>hvm_info</code> says that there is no SVM.</p>
+<h2 id="how-it-is-kept-apart">How it is kept apart</h2>
+<ul><li>The guest sees only the memory it was given. Its addresses go through page tables of the kernel's that it cannot reach.</li><li>Every port and every MSR but those above stops it, and so do the SVM instructions. It cannot turn interrupts off for LeptOS: a tick or a device always stops it, and the scheduler gives others their turn.</li><li>The registers a program sets are not checked: the processor refuses what makes no sense, or the guest crashes, alone.</li><li>#DB and #AC stop it too. A guest can make a processor raise them without end, with no interrupt getting in between.</li><li>There is no protection against guests that measure what the processor guesses ahead (Spectre and its relatives), as there is none between programs. Do not run a guest you do not trust beside secrets.</li></ul>
+<h2 id="testing">Testing</h2>
+<p><code>vmtest</code> runs at boot. It runs small guests in real and in 64-bit mode and checks each reason to stop, interrupts, NMIs and exceptions, the clock, that the program's own registers stay its own, four processors counting together, guests that spin, step through themselves, have registers that make no sense, or are killed. It checks the memory from the program's side, that all of it comes back, and, with an account it makes and removes, who may have a guest and the limits of the file (yours is put aside meanwhile).</p>
+<p>QEMU offers SVM in its software mode with <code>-cpu max</code>, so no AMD processor is needed for it. That is all it was tested on so far: no real AMD processor yet. QEMU 4.2 differs from one in places (it runs one more instruction before an interrupt, takes any register values, and does not stop a guest at <code>xsetbv</code>).</p>
+<h2 id="files">Files</h2>
+<table><thead><tr><th>File</th><th>What</th></tr></thead><tbody><tr><td><code>src/kernel/hardware/svm.c</code>, <code>svm.h</code></td><td>finding SVM, switching it on for each processor, running a guest until it stops</td></tr><tr><td><code>src/kernel/asm/svm.asm</code></td><td>into the guest and back</td></tr><tr><td><code>src/kernel/process/hvm.c</code>, <code>hvm.h</code></td><td>the system call: guests, their memory and processors, grants</td></tr><tr><td><code>src/include/rat/hvm.h</code></td><td>its records and numbers</td></tr><tr><td><code>src/user/posix/hvm.c</code>, <code>include/hvm.h</code></td><td>the library</td></tr><tr><td><code>src/user/apps/virtd/</code>, <code>src/include/rat/virt.h</code></td><td>the service that says who may have one</td></tr><tr><td><code>src/drive/etc/virt.conf</code></td><td>the limits</td></tr><tr><td><code>src/user/apps/vmtest/</code></td><td>the test</td></tr></tbody></table>
+</body>
+</html>

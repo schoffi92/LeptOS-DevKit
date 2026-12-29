@@ -11,7 +11,7 @@ programs' own build files work unchanged.
 
 | Library | Headers | pkg-config | About it |
 |---|---|---|---|
-| `libc.so` | the C library (newlib), POSIX (`leptos/`, searched first), `rat/` (the system's messages and services), and `<lept/fs.h>`, `pty_client.h`, `userdir.h`, `tz.h`, `netconf.h`, `rootrun.h` | none: always linked | `c-apps.md`, `threads.md` |
+| `libc.so` | the C library (newlib), POSIX (`leptos/`, searched first), `rat/` (the system's messages and services), and `<lept/fs.h>`, `pty_client.h`, `userdir.h`, `tz.h`, `netconf.h`, `rootrun.h` | none: always linked | `c-apps.md`, `threads.md`, `virtual-machines.md` (`<hvm.h>`) |
 | `libgfx.so` | `gfx.h`, `image.h`, `audio.h`, `audiodec.h`; `<lept/utf8.h>`, `uitheme.h`, `uifont.h`, `theme.h`, `textfield.h`, `ttf.h`, `xml.h`, `uiform.h`, `termline.h`, `inputcfg.h`, `padcfg.h`, `displaycfg.h` | `leptos-gfx` | `gfx_api.md` |
 | `libmgf.so` | `mgf.h` | `leptos-mgf` | `mgf.md`: widgets, layouts, menus, dialogs, Qt Designer forms |
 | `libgame.so` | `lgame.h` | `leptos-game` | `porting-games.md`: achievements, stats, saves, time played |

@@ -1,0 +1,162 @@
+LeptOS has other people's work in it. Each is listed here with its
+licence and the file in this folder with the full text.
+
+LeptOS itself
+    LeptOS.txt
+
+GNU GRUB 2, which starts LeptOS
+    GPL-3.0-or-later
+    grub.txt
+
+libgcc, small parts of it in libc.so and programs
+    GPL-3.0-or-later with the GCC Runtime Library Exception
+    gcc-runtime.txt
+
+The Doom engine (doomgeneric)
+    GPL-2.0-or-later
+    doom.txt
+
+The TimGM6mb SoundFont (Doom's music)
+    GPL-2.0
+    timgm6mb.txt
+
+TinySoundFont (in Doom)
+    MIT
+    tinysoundfont.txt
+
+The Links web browser
+    GPL-2.0, may be linked with OpenSSL
+    links.txt
+
+The NetSurf web browser
+    GPL-2.0, may be linked with OpenSSL
+    netsurf.txt
+
+NetSurf's libraries
+    MIT; the public suffix list MPL-2.0; libutf8proc also the Unicode licence
+    netsurf-libs.txt
+
+libgit2 (git), with xdiff, PCRE2 and llhttp
+    GPL-2.0 with a linking exception; xdiff LGPL-2.1-or-later; PCRE2 BSD-3-Clause; llhttp MIT
+    libgit2.txt
+
+FFmpeg (libav*, libsw*, ffmpeg, ffprobe, ffplay)
+    LGPL-2.1-or-later
+    ffmpeg.txt
+
+TinyCC (tcc, libtcc.so)
+    LGPL-2.1
+    tinycc.txt
+
+newlib, the C library (libc.so)
+    BSD- and MIT-style, several
+    newlib.txt
+
+Lua
+    MIT
+    lua.txt
+
+cJSON
+    MIT
+    cjson.txt
+
+miniz
+    MIT
+    miniz.txt
+
+zlib
+    zlib
+    zlib.txt
+
+libbz2 (bzip2, tar)
+    bzip2 (BSD-style)
+    bzip2.txt
+
+XZ Embedded (xz, tar)
+    0BSD
+    xz-embedded.txt
+
+Mbed TLS (libtls.so)
+    Apache-2.0 or GPL-2.0-or-later
+    mbedtls.txt
+
+Monocypher
+    BSD-2-Clause or CC0-1.0
+    monocypher.txt
+
+libcurl
+    curl (MIT-style)
+    curl.txt
+
+libpng
+    PNG Reference Library License 2
+    libpng.txt
+
+libjpeg
+    IJG
+    libjpeg.txt
+
+libwebp
+    BSD-3-Clause, with a patent grant
+    libwebp.txt
+
+stb_image and stb_truetype
+    MIT or public domain
+    stb.txt
+
+FreeType
+    the FreeType License, or GPL-2.0
+    freetype.txt
+
+SDL 2
+    zlib
+    sdl2.txt
+
+libogg and libvorbis
+    BSD-3-Clause
+    xiph.txt
+
+dr_mp3 and dr_flac (libaudiodec.so)
+    public domain or MIT-0
+    dr_libs.txt
+
+dav1d
+    BSD-2-Clause
+    dav1d.txt
+
+libffi
+    MIT
+    libffi.txt
+
+FatFs (fatfs, mkfs.fat)
+    FatFs (BSD-style)
+    fatfs.txt
+
+The One True AWK (awk)
+    Lucent (MIT-style)
+    awk.txt
+
+The OpenGL and GLU headers, from Mesa and Khronos
+    MIT; glu.h SGI Free Software License B 2.0
+    gl-headers.txt
+
+The DejaVu fonts
+    Bitstream Vera; the changes public domain
+    dejavu.txt
+
+Racing Sans One, LeptOS GP's font
+    SIL Open Font License 1.1
+    racing-sans-one.txt
+
+Mozilla's root certificates
+    MPL-2.0
+    ca-certificates.txt
+
+Hyphenation patterns (the EPUB reader)
+    English: free, notice kept; Hungarian: MPL-1.1; German: MIT
+    hyphenation.txt
+
+MinGW-w64's runtime, in the devkit's Windows simulator only
+    ZPL-2.1, MIT, BSD and public domain, by file
+    mingw-w64.txt
+
