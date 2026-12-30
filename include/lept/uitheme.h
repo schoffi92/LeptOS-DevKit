@@ -3,10 +3,6 @@
 #include "gfx.h"
 #include "theme.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 /*
  * The look of the small system dialogs -- message box, input box, file
  * dialog, properties, run-as -- and Files, from the user's theme file
@@ -81,7 +77,3 @@ void ui_strip(struct gfx_window *w, const struct ui_theme *t, int x, int y, int 
    when the theme is. */
 void ui_badge(struct gfx_window *w, const struct ui_theme *t, int x, int y, int wd, int h,
               uint32_t fill);
-
-#ifdef __cplusplus
-}
-#endif

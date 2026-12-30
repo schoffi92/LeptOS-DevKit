@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "name": "myapp",
+  "version": "1.0",
+  "type": "native-app",
+  "entry": { "exec": "bin/myapp", "args": ["--listen"] },
+  "terminal": true,
+  "title": "My App",
+  "description": "A sound card in software with an echo, made from the devkit's c-soundcard template.",
+  "company": "",
+  "files": [
+    { "path": "bin/myapp", "mode": "0755", "uid": 0, "gid": 0 }
+  ],
+  "permissions": [],
+  "needs": []
+}

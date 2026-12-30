@@ -20,10 +20,6 @@
 #include <stdint.h>
 #include <rat/pad.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 #define PADCFG_MAX PADS_MAX
 
 struct padcfg_set {
@@ -56,7 +52,3 @@ int64_t padcfg_push(const struct padcfg_set *s);
 
 /* Hand one model's settings to inputd (the panel, as they change). */
 int64_t padcfg_push_one(const struct pad_config *c);
-
-#ifdef __cplusplus
-}
-#endif

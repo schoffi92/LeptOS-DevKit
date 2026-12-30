@@ -28,10 +28,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 #define CLIP_KIND_NONE  0
 #define CLIP_KIND_COPY  1               /* files, to copy */
 #define CLIP_KIND_CUT   2               /* files, to move */
@@ -129,7 +125,3 @@ struct clip_image {
 };
 
 #endif /* CLIP_H */
-
-#ifdef __cplusplus
-}
-#endif

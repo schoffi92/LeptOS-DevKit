@@ -32,10 +32,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 #define AUDIODEC_MAX_CHANNELS 8
 
 /* Errors (negative), for audiodec_strerror(). */
@@ -83,8 +79,4 @@ void audiodec_close(struct audiodec *d);
 const char *audiodec_strerror(int err);
 const char *audiodec_version(void);     /* "audiodec 1.1 (dr_mp3 ..., dr_flac ..., libVorbis ...)" */
 
-
-#ifdef __cplusplus
-}
-#endif
 #endif

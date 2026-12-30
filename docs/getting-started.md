@@ -33,6 +33,7 @@ The Lua modules are in `lua/lua_api.md`; the C libraries in
 | `c-console` | a C program in a Terminal window |
 | `c-libapp` | a C program with a shared library of its own, in the pack's `lib/` (`libraries.md`) |
 | `c-daemon` | a daemon in C, run by the daemon manager (`docs/daemons.md`) |
+| `c-soundcard` | a sound card in software: raw and with an echo, for other programs or to listen to (`docs/sound.md`) |
 | `c-opengl` | a C program drawing with OpenGL 1.1 in an SDL 2 window |
 | `lua-game` | a game in Lua: catch the falling stars, with keys or a pad, achievements and a best score (`docs/porting-games.md`) |
 | `c-game` | the same game in C, on SDL 2 and libgame |

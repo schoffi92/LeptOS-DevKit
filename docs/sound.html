@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sound and the volume mixer</title>
+<style>
+body { font: 16px/1.5 system-ui, sans-serif; max-width: 52em; margin: 2em auto; padding: 0 1em;
+       color: #1d2330; background: #fbfbf8; }
+h1, h2, h3 { line-height: 1.2; margin-top: 1.6em; }
+h1 { border-bottom: 2px solid #d8a43a; padding-bottom: .2em; }
+code { font: 14px/1.4 ui-monospace, monospace; background: #eef0f3; padding: 0 .25em; border-radius: 3px; }
+pre { background: #1e2430; color: #e8eaee; padding: .8em 1em; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; color: inherit; padding: 0; }
+table { border-collapse: collapse; margin: 1em 0; }
+th, td { border: 1px solid #cfd4dc; padding: .3em .6em; text-align: left; vertical-align: top; }
+th { background: #eef0f3; }
+blockquote { border-left: 4px solid #cfd4dc; margin-left: 0; padding-left: 1em; color: #4a5160; }
+a { color: #2a5d9b; }
+nav { font-size: 14px; color: #6a7180; }
+</style>
+</head>
+<body>
+<nav><a href="../README.html">LeptOS devkit</a></nav>
+<h1 id="sound-and-the-volume-mixer">Sound and the volume mixer</h1>
+<p>LeptOS plays sound through one service, <strong>audiod</strong>. Every program that makes sound opens a <em>stream</em> to it; audiod mixes the streams and hands the mix to the driver of the sound card (AC'97, Intel HD Audio or Sound Blaster 16; with no card, a null driver plays it to nowhere at the right pace). How loud each thing is heard is set in three places, and this page is mostly about the two that belong to the user: the <strong>master volume</strong> and the <strong>app volumes</strong>, set in the tray's volume popup and in the <strong>volume mixer</strong>, <code>volumemixerdlg</code>.</p>
+<h2 id="how-loud-three-volumes">How loud: three volumes</h2>
+<pre><code>what is heard = sample  x  stream volume  x  app volume  x  master volume</code></pre>
+<p>All three run from 0 to 256, where 256 (<code>AUDIO_VOLUME_UNITY</code>) leaves the sound unchanged; a volume of 128 is half the amplitude.</p>
+<table><thead><tr><th>Volume</th><th>Whose</th><th>Set by</th></tr></thead><tbody><tr><td>stream</td><td>the program's own, for one stream</td><td>the program (<code>audio_set_volume</code>, Lua <code>s:volume(v)</code>, <code>play -v</code>)</td></tr><tr><td>app</td><td>the user's, for every stream of one name</td><td>the volume mixer</td></tr><tr><td>master</td><td>the user's, for everything</td><td>the tray's popup, or the mixer's top row</td></tr></tbody></table>
+<p><strong>Apps are stream names.</strong> A program names its stream when it opens it (<code>audio_open(&amp;s, rate, channels, &quot;doom&quot;)</code>), and the volume mixer tells apps apart by that name. An app volume scales every stream of its name: the ones open now and the ones opened later, so a volume can be set before the program starts. Names in use:</p>
+<table><thead><tr><th>Name</th><th>Who</th></tr></thead><tbody><tr><td><code>doom</code>, <code>doom-music</code></td><td>Doom's sound effects and its music: two rows, so the music can be turned down on its own</td></tr><tr><td><code>leptgp</code></td><td>LeptOS GP: menu music, engine and effects</td></tr><tr><td><code>jukebox</code></td><td>the Jukebox music player (<code>docs/jukebox.md</code>)</td></tr><tr><td><code>play</code></td><td>the <code>play</code> command (WAV, MP3, FLAC, Ogg Vorbis), and so the login and logout sound</td></tr><tr><td><code>lua</code></td><td>a Lua script's <code>audio.open</code> without a name of its own</td></tr><tr><td><code>tone</code></td><td>Lua's <code>audio.tone</code> beeps</td></tr></tbody></table>
+<p>A name is up to 15 characters (<code>AUDIO_NAME_MAX</code> 16 with its 0). audiod keeps app volumes for up to 32 names (<code>AUDIO_APPS_MAX</code>); setting one back to 256 forgets it, which frees its place.</p>
+<p>Volumes are applied while mixing, in float samples (-1.0 to 1.0): each stream sample is multiplied by its stream and app volume, the streams are added up, the sum is multiplied by the master, and the result is rounded and clamped to 16 bits, once, at the card. Nothing is done to the samples a program writes into its ring.</p>
+<h2 id="the-audio-graph">The audio graph</h2>
+<p>Inside audiod the sound goes through a graph (<code>src/user/lib/audiograph.c</code>): <em>nodes</em> with input and output ports, and <em>links</em> from an output to an input. A port carries one channel. An output may feed many inputs, and the outputs linked to one input are added up. audiod runs all nodes once per block (256 frames, 5 ms at 48 kHz), each after the nodes it hears; a link that would close a loop is refused.</p>
+<p>Two nodes are audiod's own, linked left to left and right to right; a third, <code>Microphone</code>, is there if the card can record (below):</p>
+<table><thead><tr><th>Node</th><th>What it does</th></tr></thead><tbody><tr><td><code>Programs</code></td><td>resamples all streams to the card's rate, applies their volumes, adds them up</td></tr><tr><td>the card, named after its driver</td><td>applies the master volume and the speaker protection, and writes 16-bit samples for the driver</td></tr></tbody></table>
+<p>The card's node is there while its driver is attached; its links are kept for the next one. It has two outputs as well: what comes to it, before the volume, for whoever wants to listen.</p>
+<p><strong>Nodes of programs.</strong> A program may add nodes of its own (4 at most, 16 in the system): a software sound card, an effect, a recorder. Each has up to 32 inputs and 32 outputs, float samples at the card's rate, in memory shared between audiod and that program only. For every block audiod fills in the inputs, sends a message, and takes the outputs when the next block is due. So each such node adds one block of delay. The sound of a node before it can be heard raw and through an effect at once: link the one output to two inputs.</p>
+<p>A node that is not done in time is silent for that block and counted late; the others play on. audiod waits for it only while the card has enough to play ("In time", below). A node goes when its program ends. If it was all that one of the card's inputs heard, <code>Programs</code> is linked to that input again, so an effect that crashes does not take the sound with it.</p>
+<p>A card used both before and after another program must be two nodes, one per direction, or the links would form a loop.</p>
+<p><strong>Block times.</strong> Each block carries its number, the number of its first frame since audiod started, and the time (<code>sys_clock</code>) at which that frame is heard. The frame numbers are exact. The time does not count what the driver itself holds, some tens of milliseconds.</p>
+<p><strong>The transport</strong> is shared by programs that play together: playing or stopped, the position in frames, the tempo. Every block carries it as it is at its first frame, and a change counts from the next block on.</p>
+<p><strong>Who may.</strong> Members of the group <code>audio</code> may add nodes, change links and move the transport; everybody may look. A member may link their own nodes and audiod's own, not those of another user's; root may link all of them (<code>src/user/lib/audiorule.c</code>). <code>jack</code> is a member, and so is the first account made on a system without any. A change counts within ten seconds.</p>
+<pre><code>sudo usermod -s NAME          NAME may (-S: may not)
+soundctl nodes                nodes, links, delays, late blocks
+soundctl top                  how long each node works, and what was late
+soundctl link Programs MyFx   by name or number; NAME:PORT for one port
+soundctl unlink Programs ac97
+soundctl transport play       stop, rewind, tempo 120</code></pre>
+<p><strong>In time.</strong> The sound's threads are <em>urgent</em> (docs/smp.md, "Urgent threads"): the driver first, then audiod, then the thread of each node that waits for blocks in a call, as libsound's do. They run at once when a block is due, however busy the computer is. A node gets this from audiod, and loses it when it goes; the kernel's limits keep an effect that never stops from taking the computer with it.</p>
+<p>audiod keeps a little sound ready for the driver, and no more, because all of it is delay. How much depends on the driver: audiod watches how many frames it takes at once and keeps twice that ready, and a block. It starts with half the ring (43 ms at 48 kHz), and comes down after a second. If the card runs dry all the same, one block more is kept from then on, until the driver starts again. Emulated cards take their sound in lumps, so there it stays near 40 ms.</p>
+<p>The drivers do not rely on interrupts alone: when none came for 10 ms, they look at the card themselves. If that happens often and the card falls behind the clock, they say so in the log and use longer buffers from then on (32 ms instead of 5 ms). VirtualBox may hold a card's interrupts back while the guest's processor is busy.</p>
+<p><code>soundctl top</code> shows it, anew every second (<code>soundctl top once</code>: one time):</p>
+<pre><code>blocks of 5.3 ms, 37.3 ms kept ready, 0 dropouts
+
+NODE               TIME   MOST    LATE         LAST
+audiod               5%    11%
+My Effect           19%    24%       1      12 s ago
+
+      12 s ago  My Effect was late</code></pre>
+<p><code>TIME</code> is how long the node worked on a block, on average over the last second, and <code>MOST</code> the longest, both in per cent of the time a block lasts. The time counts from the block's arrival to its end, so waiting for a processor is in it. Below are the last 16 events: a node that was late (only the first block of several in a row), or the card having nothing to play, a <em>dropout</em>, which can be heard. Programs get the same from <code>lsound_top()</code>.</p>
+<p><strong>The patch window</strong> (<code>patchbay</code>, "Sound Links" in Settings) shows the graph: a box for each node, inputs on its left and outputs on its right, a cable for each link.</p>
+<table><thead><tr><th>To</th><th>Do</th></tr></thead><tbody><tr><td>link</td><td>drag from an output to an input, or the other way round; or Ctrl+L, which can link all ports at once</td></tr><tr><td>take a link away</td><td>click the cable and press Delete, or right-click it</td></tr><tr><td>choose a cable with the keys</td><td>the arrow keys</td></tr><tr><td>see a node's ports, delay and late blocks</td><td>hold the mouse over it</td></tr><tr><td>move a box</td><td>drag it (View, Arrange puts all back)</td></tr></tbody></table>
+<p>Links made in this window are remembered by name, in <code>$LOCALAPPDATA/soundlinks</code> (<code>~/.config/soundlinks</code>). When a program comes back, the tray makes its links again, a second or two after its node appears:</p>
+<pre><code>link=Programs:0:My Effect:0
+link=My Effect:0:@card:0</code></pre>
+<p><code>@card</code> is the card, whatever its driver. What is remembered is always what an input hears. So if <code>My Effect</code> then plays to an input that also hears <code>Programs</code>, and that was not so when it was remembered, the direct link goes. While the effect is not running, <code>Programs</code> stays linked to the card.</p>
+<p>Not remembered: links made with <code>soundctl</code> or by programs themselves, inputs that hear nothing, and inputs of a node without outputs, such as <code>record</code>, which says itself what it hears. "Forget Remembered Links..." deletes the file.</p>
+<p>**Recording: <code>record</code>** writes sound to a WAV file, until Ctrl+C or for a time:</p>
+<pre><code>record song.wav                      what is heard, whatever the volume
+record -d 60 -b 24 song.wav          one minute, 24 bits a sample
+record --from Programs song.wav      any node with outputs, all of them
+record --from MyCard:2 left.wav      or one</code></pre>
+<p><code>-b</code> takes 16, 24 or 32 (float); <code>-f</code> replaces a file that is there. A block the computer was too slow for is silence in the file, so the rest stays in its place, and <code>record</code> says how much that was. The file can be played even if <code>record</code> was killed: its header is brought up to date every two seconds.</p>
+<p><strong>The microphone</strong> is the node <code>Microphone</code>, two outputs, with the AC'97 and HD Audio drivers (Sound Blaster 16 has none). Nothing is linked to it by itself. Record it, hear it, or send it through an effect first:</p>
+<pre><code>record --from Microphone voice.wav
+soundctl link Microphone MyFx</code></pre>
+<p>The card records only while a link leads from the node: when nobody listens, the hardware is off. audiod's log says when it goes on and off. The HD Audio driver takes a built-in microphone first, then a microphone socket, then line in, with all amplifiers at 0 dB; AC'97 adds 12 dB. The sound waits a little in audiod, because driver and graph do not work at the same moment; audiod learns how much is needed in the first tenth of a second (<code>soundctl nodes</code> shows the delay, and <code>late</code>: blocks the driver had nothing for). In a virtual machine the host must let the guest record (VirtualBox: Settings, Audio, Enable Audio Input).</p>
+<p>Linked to the card straight, a microphone near the speakers howls.</p>
+<p><strong>Nobody listens unseen.</strong> While a program's node hears anything, the tray shows its name, <code>hears: record</code>, or how many there are. The microphone comes first: <code>mic: record</code>, or <code>mic: on</code> if it goes to the speakers only. Effects count too: what hears a sound could also keep it.</p>
+<p><strong>In a program: libsound</strong> (<code>/lib/libsound.so</code>, <code>&lt;lsound.h&gt;</code>). A program gives a function, and the library calls it for every block, in a thread of its own:</p>
+<pre><code>#include &lt;lsound.h&gt;
+
+static void quieter(const struct lsound_block *b, void *ud)
+{
+    for (unsigned c = 0; c &lt; 2; c++)
+        for (uint32_t i = 0; i &lt; b-&gt;frames; i++)
+            b-&gt;out[c][i] = b-&gt;in[c][i] / 2;
+}
+
+lsound *l = lsound_open(&quot;Quieter&quot;, 2, 2, 0, quieter, NULL);   /* 2 in, 2 out */</code></pre>
+<table><thead><tr><th>Function</th><th>What it does</th></tr></thead><tbody><tr><td><code>lsound_open(name, ins, outs, delay, fn, ud)</code></td><td>a node; NULL with <code>errno</code> (<code>EPERM</code>: not in the group <code>audio</code>)</td></tr><tr><td><code>lsound_close(l)</code></td><td>it goes, with its links; then <code>fn</code> runs no more</td></tr><tr><td><code>lsound_id(l)</code></td><td>its number, for links</td></tr><tr><td><code>lsound_lost(l)</code></td><td>1: audiod has ended, and the node with it; close it, open another</td></tr><tr><td><code>lsound_graph(&amp;g)</code>, <code>lsound_find(&amp;g, name)</code>, <code>lsound_card(&amp;g)</code></td><td>all nodes and links; a node's number by name; the card's</td></tr><tr><td><code>lsound_link(from, out, to, in)</code>, <code>lsound_unlink(...)</code></td><td>links</td></tr><tr><td><code>lsound_transport(command, value, &amp;now)</code></td><td>the transport</td></tr><tr><td><code>lsound_top(&amp;t)</code></td><td>how long every node works, and what was late</td></tr></tbody></table>
+<p><code>struct lsound_block</code> has the samples (<code>in[port][frame]</code>, <code>out[port][frame]</code>), <code>frames</code>, <code>rate</code>, <code>frame</code>, <code>time</code> and <code>transport</code>. The function must be quick and must not wait: no files, no printing. The program's windows, messages and signals are not touched: the library waits in a call to audiod, not for messages.</p>
+<p>The devkit's template <code>c-soundcard</code> is a whole sound card: it takes in what programs play and gives it out raw and with an echo.</p>
+<pre><code>lapp-new c-soundcard mycard &quot;My Card&quot;</code></pre>
+<p>Native programs in the system use <code>src/user/lib/audionode.h</code>, with messages (<code>nodetest</code>) or calls.</p>
+<p><code>make audiograph-check</code>, <code>make audiorule-check</code> and <code>make echo-check</code> test the graph, the rule and the template's echo on the build machine, <code>make audiopatch-check</code> the remembered links and <code>make cables-check</code> which cable is under the mouse. At boot <code>lsoundtest</code> tests the library and <code>canvastest</code> the patch window's picture.</p>
+<h2 id="speaker-protection">Speaker protection</h2>
+<p>The last thing the sound goes through before the card keeps a program, a broken effect or a bad file from feeding a speaker what may damage it. It is on unless root switches it off.</p>
+<table><thead><tr><th>Stage</th><th>What it does</th></tr></thead><tbody><tr><td>Faults</td><td>samples that are no numbers, or absurdly large, become silence (with the protection off too)</td></tr><tr><td>Filter</td><td>takes out what is below 20 Hz, a constant level above all: nobody hears it, but it heats the coil</td></tr><tr><td>Peak limiter</td><td>turns a moment that is too loud down as a whole, so that no sample leaves above -1 dB</td></tr><tr><td>Loudness</td><td>sound louder than -6 dB (RMS) for seconds, such as a test tone at full volume, is turned down to that; music is not as loud for long</td></tr><tr><td>Fade-in</td><td>a tenth of a second when the card comes, against a thump</td></tr></tbody></table>
+<p><code>soundctl</code> shows whether it is on; root switches it:</p>
+<pre><code>soundctl                      the card, the volume, the protection
+sudo soundctl protect off     for measuring, say
+sudo soundctl protect on</code></pre>
+<p>The choice is kept in <code>/etc/audio.conf</code> (<code>protect off</code>), which audiod reads when it starts. Without the file, or with one that makes no sense, the protection is on. audiod's log says when it is switched. While it is off, the volume popup's title is an orange <code>Volume !</code>, and the volume mixer says so at the bottom.</p>
+<p>It sees the samples only. How far the amplifier is turned up and what the speaker can take it does not know, so it cannot promise that every speaker survives. The peak that <code>audio_get_info</code> tells is measured before it.</p>
+<p><code>make speaker-check</code> tests it on the build machine.</p>
+<h2 id="the-tray-s-volume-popup">The tray's volume popup</h2>
+<p>The tray at the right of the top strip shows <code>vol 75%</code>. Clicking it opens a small popup:</p>
+<ul><li>a slider for the master volume (drag it, or Up/Down for 5% steps);</li><li><strong>Mute</strong> (or <code>M</code>), which remembers the volume and gives it back;</li><li><strong>Mixer...</strong>, which starts the volume mixer (one at a time: a second click while it is open does nothing);</li><li>Esc, a second click on the tray, or clicking elsewhere closes it.</li></ul>
+<p>The master volume is saved for the user when the popup closes, if it changed.</p>
+<h2 id="the-volume-mixer">The volume mixer</h2>
+<p><code>/bin/volumemixerdlg</code> opens from the popup's <strong>Mixer...</strong> button, or from a Terminal:</p>
+<pre><code>volumemixerdlg</code></pre>
+<p>The top row is the master volume; below a rule come the apps, in alphabetical order. Each row has a slider, the volume in per cent, a level meter and a <strong>Mute</strong> button. The list holds every name that is playing now or has a volume of its own; one that is not playing stays in the list, dimmed, so it can be set before it starts. Eight app rows show at a time; more scroll. The list and meters refresh ten times a second.</p>
+<table><thead><tr><th>Key</th><th>What</th></tr></thead><tbody><tr><td>Up, Down</td><td>choose a row (the chosen row has an outline)</td></tr><tr><td>Left, Right</td><td>5% down or up, landing on a whole 5%</td></tr><tr><td>Home, End</td><td>0% and 100%</td></tr><tr><td><code>M</code></td><td>mute the row, or unmute it to the volume it had</td></tr><tr><td>Esc</td><td>close</td></tr></tbody></table>
+<p>With the mouse: drag a slider, or click the Mute buttons.</p>
+<p>There is no OK button: a change is heard at once and saved at once (a keypress, or the release of a dragged slider), so closing never loses anything.</p>
+<p><strong>The meters</strong> show each app's loudest sample since the last refresh, as it is in the final mix: after its stream volume, its app volume and the master. The scale is in decibels, so quiet sounds still move it, and the bar falls back slowly.</p>
+<h2 id="the-saved-volumes">The saved volumes</h2>
+<p>Each user's volumes are kept in <code>$LOCALAPPDATA/volumemixer</code>, or <code>~/.config/volumemixer</code> when the session did not set <code>LOCALAPPDATA</code>. It is a text file of <code>key=value</code> lines:</p>
+<pre><code># Volumes (written by the tray and the volume mixer).
+master=192
+app.doom-music=128
+app.play=205</code></pre>
+<p><code>master=</code> is the master volume and <code>app.NAME=</code> an app volume, each 0..256. An app at 256 is not written: the file holds only what the user changed. Lines it does not know are ignored, and dropped the next time the file is written.</p>
+<p><strong>At login</strong> the tray applies the file once audiod answers (and again if audiod is restarted): it first resets every app volume and the master to 256 (so nothing is left over from the last user's session), then sets the master and each app from the file. A missing file means everything at 256. The tray saves the master; the mixer saves the master and the apps. Both change only the value they set: they read the file, change it and write it back (<code>volumes_save_master</code>, <code>volumes_save_app</code>).</p>
+<h2 id="for-programs">For programs</h2>
+<p><strong>Playing sound.</strong> Open a stream with a good name: it is the name the user sees in the mixer. A program with two kinds of sound the user may want to balance (effects and music) should open two streams with two names, as Doom does. Use the stream volume for the program's own fades and settings, never to undo what the user set.</p>
+<p>In C (<code>src/user/lib/audio.h</code>):</p>
+<pre><code>struct audio_stream s;
+if (audio_open(&amp;s, 22050, 1, &quot;mygame&quot;) == 0) {   /* rate, channels, name */
+    audio_write(&amp;s, frames, count);              /* waits while the ring is full */
+    audio_set_volume(&amp;s, 192);                   /* the stream volume */
+    audio_close(&amp;s);
+}</code></pre>
+<p>In Lua (the <code>audio</code> module):</p>
+<pre><code>local audio = require &quot;audio&quot;
+local s = audio.open(22050, 1, &quot;mygame&quot;)
+s:write(samples)            -- a table of -32768..32767, or a string of s16le
+s:volume(192)</code></pre>
+<p><strong>The user's volumes</strong> (any program may set them, as any program may set the master volume: they belong to whoever is at the machine):</p>
+<table><thead><tr><th>C</th><th>What</th></tr></thead><tbody><tr><td><code>audio_set_master(v)</code></td><td>the master volume</td></tr><tr><td><code>audio_set_app_volume(name, v)</code></td><td>a name's app volume (256 forgets it)</td></tr><tr><td><code>audio_reset_volumes()</code></td><td>every app volume and the master back to 256</td></tr><tr><td><code>audio_list_apps(&amp;list)</code></td><td>every name playing or with a volume: its volume, open streams and peak; and the master</td></tr><tr><td><code>audio_get_info(&amp;info)</code></td><td>the device, rate, streams, frames played, peak (and starts a new peak) and master</td></tr><tr><td><code>audio_peek_info(&amp;info)</code></td><td>the same, without starting a new peak (the tray uses it)</td></tr></tbody></table>
+<p>From Lua, <code>audio.master(v)</code> sets the master volume and <code>audio.info()</code> returns the device information.</p>
+<p><strong>Sound files.</strong> <code>/lib/libaudiodec.so</code> (<code>src/user/lib/audiodec.h</code>) decodes WAV (8, 16, 24 or 32-bit PCM, 32-bit float), MP3, FLAC (plain or in Ogg) and Ogg Vorbis, told apart by their first bytes, from a file or from memory, to interleaved 16-bit or float samples. <code>play</code> is built on it:</p>
+<pre><code>int err;
+struct audiodec *d = audiodec_open(&quot;/usr/share/sounds/x.ogg&quot;, &amp;err);
+if (!d) { printf(&quot;%s\n&quot;, audiodec_strerror(err)); return 1; }
+struct audiodec_info in;
+audiodec_info(d, &amp;in);                     /* format, rate, channels, bits, frames */
+audio_open(&amp;s, in.rate, in.channels &lt;= 2 ? in.channels : 2, &quot;mygame&quot;);
+int16_t buf[4096 * AUDIODEC_MAX_CHANNELS];
+uint64_t n;
+while ((n = audiodec_read_s16(d, buf, 4096)) &gt; 0)
+    audio_write(&amp;s, buf, (uint32_t)n);     /* (more than 2 channels: pick 2 first) */
+audiodec_close(d);</code></pre>
+<p><code>audiodec_open_memory(data, len, &amp;err)</code> decodes bytes the program holds (they must stay until <code>audiodec_close</code>); <code>audiodec_read_f32</code> gives floats; <code>audiodec_seek</code> and <code>audiodec_tell</code> move by frames. <code>frames</code> in the info is the length, or 0 for MP3 (known only after decoding it all). A program links it with <code>APP_LIBS_&lt;app&gt; := $(AUDIODEC_LIBS)</code> in its <code>app.mk</code>.</p>
+<p>A stream that arrives as it comes, such as internet radio, is decoded with <code>audiodec_open_callbacks(read, ctx, &amp;err)</code> (libaudiodec 1.1). The callback <code>size_t read(void *ctx, void *buf, size_t len)</code> hands out as many bytes as it has, and may wait for them; 0 means the end. The format is told from the first bytes as for a file: MP3, Ogg Vorbis, FLAC or WAV (FLAC in Ogg only from a file or memory). A stream has no length (<code>frames</code> 0) and goes only forward: <code>audiodec_seek</code> refuses. The decoder reads through the callback, so it belongs in the thread that waits for the network, not in a program's event loop. <code>audiodectest</code> checks that each format decodes the same from a callback giving 1, 7, 113 or 2000 bytes at a time as from memory.</p>
+<p>Lua's <code>audio.radio</code> (audio 1.2, <a href="../lua/lua_api.html"><code>docs/lua_api.md</code></a>) is built on it: a thread downloads the station with libcurl and takes out the ICY song titles, a second decodes through the callback, and the Lua loop takes what is ready without waiting. The Jukebox's Radio tab plays stations with it (<code>docs/jukebox.md</code>).</p>
+<p>To keep a volume for the next session as well, native programs use <code>src/user/lib/volumes.h</code>: <code>volumes_load</code>, <code>volumes_save</code>, <code>volumes_apply</code>, and the read-change-write helpers <code>volumes_save_master</code> and <code>volumes_save_app</code>.</p>
+<p><strong>The protocol.</strong> These map onto audiod requests (<code>src/include/rat/audio.h</code>): <code>AUDIO_VOLUME</code> (a stream, or <code>AUDIO_MASTER</code> for the master), <code>AUDIO_APP_VOLUME</code> (a name and a volume), <code>AUDIO_RESET</code>, <code>AUDIO_INFO</code>, <code>AUDIO_PEEK</code>, <code>AUDIO_PROTECT</code> (root only) and <code>AUDIO_LIST</code>. <code>AUDIO_LIST</code>'s reply, <code>struct audio_list</code>, is bigger than the ordinary reply: up to <code>AUDIO_LIST_MAX</code> (48) entries of <code>struct audio_app</code> (name, volume, open streams, peak). Each entry's peak counts from the previous <code>AUDIO_LIST</code>, so only one program should poll it for meters; the mixer is that program.</p>
+<h2 id="files">Files</h2>
+<table><thead><tr><th>Path</th><th>What</th></tr></thead><tbody><tr><td><code>src/user/programs/audiod/audiod.c</code></td><td>the mixer service: streams, app volumes, master</td></tr><tr><td><code>src/user/programs/audiod/nodes.c</code></td><td>the graph with the nodes of programs, the transport</td></tr><tr><td><code>src/user/lib/audiograph.c</code>, <code>audiograph.h</code></td><td>the graph itself: order, links, blocks</td></tr><tr><td><code>src/user/lib/audiorule.c</code></td><td>who may link what</td></tr><tr><td><code>src/user/lib/audionode.c</code>, <code>audionode.h</code></td><td>a program's side of a node</td></tr><tr><td><code>src/user/lib/sound/lsound.c</code>, <code>lsound.h</code></td><td>libsound</td></tr><tr><td><code>src/user/lib/speaker.c</code>, <code>speaker.h</code></td><td>the speaker protection</td></tr><tr><td><code>src/user/programs/soundctl/soundctl.c</code></td><td>the <code>soundctl</code> command</td></tr><tr><td><code>src/user/apps/record/</code></td><td>the <code>record</code> command; <code>wav.c</code>: WAV files (<code>make wav-check</code>)</td></tr><tr><td><code>/etc/audio.conf</code></td><td>the speaker protection's switch</td></tr><tr><td><code>src/include/rat/audio.h</code></td><td>the protocol</td></tr><tr><td><code>src/user/lib/audio.c</code>, <code>audio.h</code></td><td>the client library</td></tr><tr><td><code>src/user/lib/volumes.c</code>, <code>volumes.h</code></td><td>the saved volumes file</td></tr><tr><td><code>src/user/programs/tray/tray.c</code></td><td>the tray and its volume popup</td></tr><tr><td><code>src/user/programs/volumemixerdlg/volumemixerdlg.c</code></td><td>the volume mixer</td></tr><tr><td><code>src/user/apps/lua/luaaudio.c</code></td><td>the Lua <code>audio</code> module</td></tr><tr><td><code>src/user/lib/audiodec.c</code>, <code>audiodec.h</code></td><td>sound-file decoding (<code>libaudiodec.so</code>)</td></tr><tr><td><code>src/user/apps/play/play.c</code></td><td>the <code>play</code> command</td></tr><tr><td><code>$LOCALAPPDATA/volumemixer</code></td><td>each user's volumes</td></tr></tbody></table>
+</body>
+</html>

@@ -15,6 +15,7 @@ programs' own build files work unchanged.
 | `libgfx.so` | `gfx.h`, `image.h`, `audio.h`, `audiodec.h`; `<lept/utf8.h>`, `uitheme.h`, `uifont.h`, `theme.h`, `textfield.h`, `ttf.h`, `xml.h`, `uiform.h`, `termline.h`, `inputcfg.h`, `padcfg.h`, `displaycfg.h` | `leptos-gfx` | `gfx_api.md` |
 | `libmgf.so` | `mgf.h` | `leptos-mgf` | `mgf.md`: widgets, layouts, menus, dialogs, Qt Designer forms |
 | `libgame.so` | `lgame.h` | `leptos-game` | `porting-games.md`: achievements, stats, saves, time played |
+| `libsound.so` | `lsound.h` | `leptos-sound` | `sound.md`: sound cards, effects and recorders in software |
 | `libimage.so` | `image.h` | `leptos-image` | `gfx_api.md` |
 | `libaudiodec.so` | `audiodec.h` | `leptos-audiodec` | `gfx_api.md` |
 | `libintl.so` | `libintl.h` | `leptos-intl` | gettext's API |

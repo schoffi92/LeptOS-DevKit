@@ -24,10 +24,6 @@
 
 #include <stddef.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 #define LGAME_VERSION "1.0"
 
 /* ---- The game that is running ------------------------------------------- */
@@ -133,7 +129,3 @@ int lgame_set_post(const char *name, const char *chain);
    not follow a copied home, say). Local only: libgame sends it nowhere.
    "" if there is none. */
 const char *lgame_machine_id(void);
-
-#ifdef __cplusplus
-}
-#endif

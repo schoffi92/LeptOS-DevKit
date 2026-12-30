@@ -16,13 +16,14 @@ This document has two parts:
    delete the body, write it again, run the test.
 
 Status: **complete** (5 steps, then more libraries). The kernel half and
-the loader work; thirty-five libraries are shared (`libc.so`, `libgfx.so`,
+the loader work; thirty-nine libraries are shared (`libc.so`, `libgfx.so`,
 `libtls.so`, `libcurl.so`, `libz.so`, `libpng.so`, `libjpeg.so`,
 `libcjson.so`, `liblua.so`, `libfreetype.so`, `libogg.so`,
 `libvorbis.so`, `libvorbisfile.so`, `libvorbisenc.so`, `libaudiodec.so`,
 `libsharpyuv.so`, `libwebp.so`, `libwebpdemux.so`, `libwebpmux.so`,
 `libimage.so`, `libtcc.so`, `libffi.so`, `libmonocypher.so`, `libSDL2.so`,
-`libintl.so`, `libGL.so`, `libGLU.so`, FFmpeg's seven and `libdav1d.so`);
+`libintl.so`, `libmgf.so`, `libgame.so`, `libdaemon.so`, `libsound.so`,
+`libGL.so`, `libGLU.so`, FFmpeg's seven and `libdav1d.so`);
 programs can load more while they run (`dlopen`); and every POSIX app is dynamically linked against them. Native programs (the
 services and drivers in `src/user/programs/`) stay static. What was left
 out on purpose is under "Not done" at the end of Part 1.

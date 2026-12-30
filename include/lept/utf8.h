@@ -17,10 +17,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 #define UTF8_MAX 4                      /* bytes in one character, at most */
 #define UTF8_REPLACEMENT 0xFFFD         /* what a broken sequence decodes to */
 
@@ -198,7 +194,3 @@ static inline void utf8_pop(char *buf, int *len)
     utf8_backspace(buf, &l, &c);
     *len = (int)l;
 }
-
-#ifdef __cplusplus
-}
-#endif

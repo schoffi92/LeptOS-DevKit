@@ -272,6 +272,14 @@ struct rat_setid_grant {
                                    (0: none given); same user, or root.
                                    fork keeps it, exec replaces it */
 #define RAT_PROC_PATH_MAX  128
+#define RAT_PROC_SETRT     12   /* (pid: a thread id, 0 the caller; arg: 0 to
+                                   RAT_RT_MAX) -> 0. Above 0 the thread is
+                                   urgent: it runs before all with less, and
+                                   at once when it wakes, but only for part of
+                                   the time (docs/smp.md). Root only. Children,
+                                   new threads and exec start with 0 */
+#define RAT_PROC_GETRT     13   /* (pid: a thread id, 0 the caller) -> its level */
+#define RAT_RT_MAX         3
 
 /* SYS_CRASH operations (the kernel's crash.c; crashsave). */
 #define RAT_CRASH_READ   0

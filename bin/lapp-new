@@ -9,8 +9,8 @@
 #   lapp-new lua-cmodule vec                 ./vec/, a Lua app with a C module of its own
 #   lapp-new c-libapp greeter                ./greeter/, a C program with a library of its own
 #
-# Templates: c-console, c-libapp, c-window, c-mgf, c-opengl, c-game, c-daemon, lua-app, lua-cmodule,
-# lua-window, lua-mgf, lua-terminal, lua-game. <name> is the
+# Templates: c-console, c-libapp, c-window, c-mgf, c-opengl, c-game, c-daemon, c-soundcard, lua-app,
+# lua-cmodule, lua-window, lua-mgf, lua-terminal, lua-game. <name> is the
 # pack's name: 1-10 lowercase letters, digits, '-' or '_'. The new folder
 # builds with `make` (C) and becomes an app pack with `make lapp`.
 set -e
