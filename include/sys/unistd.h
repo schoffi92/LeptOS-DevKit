@@ -185,7 +185,7 @@ int     pipe2 (int __fildes[2], int flags);
 ssize_t pread (int __fd, void *__buf, size_t __nbytes, off_t __offset);
 ssize_t pwrite (int __fd, const void *__buf, size_t __nbytes, off_t __offset);
 #endif
-_READ_WRITE_RETURN_TYPE read (int __fd, void *__buf, size_t __nbyte);
+_ssize_t read (int __fd, void *__buf, size_t __nbyte);
 #if __BSD_VISIBLE
 int	rresvport (int *__alport);
 int	revoke (char *__path);
@@ -245,7 +245,7 @@ int 	usleep (useconds_t __useconds);
 #if __BSD_VISIBLE
 int     vhangup (void);
 #endif
-_READ_WRITE_RETURN_TYPE write (int __fd, const void *__buf, size_t __nbyte);
+_ssize_t write (int __fd, const void *__buf, size_t __nbyte);
 
 #ifdef __CYGWIN__
 # define __UNISTD_GETOPT__
@@ -274,10 +274,10 @@ _off_t   _lseek (int __fildes, _off_t __offset, int __whence);
 #ifdef __LARGE64_FILES
 _off64_t _lseek64 (int __filedes, _off64_t __offset, int __whence);
 #endif
-_READ_WRITE_RETURN_TYPE _read (int __fd, void *__buf, size_t __nbyte);
+_ssize_t _read (int __fd, void *__buf, size_t __nbyte);
 void *  _sbrk (ptrdiff_t __incr);
 int     _unlink (const char *__path);
-_READ_WRITE_RETURN_TYPE _write (int __fd, const void *__buf, size_t __nbyte);
+_ssize_t _write (int __fd, const void *__buf, size_t __nbyte);
 int     _execve (const char *__path, char * const __argv[], char * const __envp[]);
 int     _getentropy (void *, size_t);
 #endif

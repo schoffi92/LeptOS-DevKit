@@ -314,6 +314,11 @@ void gfx_wait(struct gfx_window *w, struct gfx_event *ev);
 /* The same, but for at most timeout_ms (then GFX_EVENT_TIMEOUT). */
 void gfx_wait_timeout(struct gfx_window *w, struct gfx_event *ev, uint64_t timeout_ms);
 
+/* When the last mouse event was made, in milliseconds of sys_clock: not
+   when the program came to handle it. For double clicks: those of a program
+   that was busy come late, both at once or far apart. */
+uint64_t gfx_event_ms(void);
+
 /* For a program that receives messages itself (several windows, a poll
    that must not wait: sys_receive_poll): what one message from `from`
    means for window w. GFX_MSG_EVENT: *ev says (a GFX_EVENT_MESSAGE if it

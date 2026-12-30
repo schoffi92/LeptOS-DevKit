@@ -280,6 +280,10 @@ struct rat_setid_grant {
                                    new threads and exec start with 0 */
 #define RAT_PROC_GETRT     13   /* (pid: a thread id, 0 the caller) -> its level */
 #define RAT_RT_MAX         3
+#define RAT_PROC_JOIN      14   /* (pid: a child not started yet; arg: a
+                                   process): the child joins that process's
+                                   session and group. Root only (sudod: the
+                                   program belongs to the caller's terminal) */
 
 /* SYS_CRASH operations (the kernel's crash.c; crashsave). */
 #define RAT_CRASH_READ   0
@@ -539,7 +543,8 @@ struct rat_accept {         /* server side */
 /* accept also returns (with RAT_EMSG) when a mailbox message is waiting:
    for servers that must react both to calls and to messages, such as a
    driver that serves clients and gets IRQ notices. A process can only
-   block in one place, so the one place watches both. */
+   block in one place, so the one place watches both. Calls come first, but
+   not before a RAT_MSG_EXITED that is in the mailbox already. */
 #define RAT_ACCEPT_MESSAGES 1
 
 /* accept also fills client_tid: the thread that made the call. A server

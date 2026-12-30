@@ -211,7 +211,7 @@ Colours are integers `0xRRGGBB`.
 | Event | Fields |
 |---|---|
 | `key` | `scancode` (PC set 1: Esc `0x01`, Backspace `0x0e`, Enter `0x1c`; arrows come with `extended`), `char` (the UTF-8 character typed, in the user's keyboard layout, or `nil`), `pressed` (false on release), `shift`, `ctrl`, `alt`, `extended` |
-| `mouse` | `x`, `y` (in the window), `kind` = `"move"`, `"press"`, `"release"` or `"wheel"`, `left`, `right`, `middle` (buttons held). A `wheel` event has `wheel`: the notches turned, positive towards the user (scroll down, zoom out), negative away; it goes to the window under the pointer, focused or not (1.6) |
+| `mouse` | `x`, `y` (in the window), `kind` = `"move"`, `"press"`, `"release"` or `"wheel"`, `left`, `right`, `middle` (buttons held), `time` (when it was made, as `gfx.clock()`; for double clicks). A `wheel` event has `wheel`: the notches turned, positive towards the user (scroll down, zoom out), negative away; it goes to the window under the pointer, focused or not (1.6) |
 | `close` | the close box was clicked |
 | `focus` | `focused`: the window got or lost the keyboard focus |
 | `resize` | `width`, `height`: a resizable window was maximised or restored. The clip box is reset; draw everything again at the new size (1.3) |

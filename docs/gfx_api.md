@@ -124,6 +124,7 @@ pixels per line) for the program to use.
 | Function | |
 |---|---|
 | `void gfx_wait(w, &ev)` | wait for the next event |
+| `uint64_t gfx_event_ms()` | when the last mouse event was made, in milliseconds of `sys_clock`: time double clicks with it, not with the clock, which says when a busy program came to handle them |
 | `void gfx_wait_timeout(w, &ev, ms)` | the same, for at most `ms` milliseconds (then `GFX_EVENT_TIMEOUT`) |
 | `int gfx_key_utf8(&ev.key, out)` | the character a key typed, as UTF-8 in `out[5]`; returns its length, 0 for none |
 

@@ -403,7 +403,7 @@ their release in the rest:
 
 | Library | Soname | File | Upstream |
 |---|---|---|---|
-| libc | `libc.so.2` | `libc.so.2.4.0` | newlib + the POSIX layer (ours) |
+| libc | `libc.so.2` | `libc.so.2.5.0` | newlib + the POSIX layer (ours) |
 | libgfx | `libgfx.so.2` | `libgfx.so.2.4.0` | ours (2: a bigger glyph pool in `struct gfx_font`; 2.3: `gfx_screenshot`; 2.4: `gfx_idle_ms`) |
 | libtls | `libtls.so.1` | `libtls.so.1.0.0` | ours, Mbed TLS 4.1.2 inside |
 | libcurl | `libcurl.so.4` | `libcurl.so.4.8.24` | curl 8.24.0 (libcurl's ABI has been 4 since 2006) |

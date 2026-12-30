@@ -6,7 +6,8 @@ everywhere. Each app's own keys are in its page (below).
 ## The screen
 
 - **The strip** along the top belongs to the display server; no window
-  covers it. Its left end says "LeptOS". It turns red only while the
+  covers it. Its left end says the system's name and version (`PRETTY_NAME`
+  of `/etc/os-release`). It turns red only while the
   system password prompt is up, so a program cannot fake that prompt. Its
   right end is the tray: the clock and the volume, where a click opens a
   slider (Up/Down 5%, M mutes, Esc closes). A screenshot's note shows
@@ -67,6 +68,7 @@ password prompt is up, none of them works.
 
 The right-click menu:
 - **New desktop file** — make a launcher (`deskedit`).
+- **Terminal** — a shell in a window.
 - **Settings** — every settings panel in one window: Appearance,
   Display, Keyboard and Mouse, Game Controllers, Sound, Apps (the App Manager), System
   Update, and Network, Date and Time, Users and Disks as they come

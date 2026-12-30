@@ -252,6 +252,9 @@ programs play and gives it out raw and with an echo.
 
     lapp-new c-soundcard mycard "My Card"
 
+Its example `netsound` sends sound to another computer, or plays what one
+sends (RTP), and keeps the two computers' clocks together.
+
 Native programs in the system use `src/user/lib/audionode.h`, with messages
 (`nodetest`) or calls.
 
@@ -481,7 +484,7 @@ for meters; the mixer is that program.
 | `src/user/lib/audionode.c`, `audionode.h` | a program's side of a node |
 | `src/user/lib/sound/lsound.c`, `lsound.h` | libsound |
 | `src/user/lib/speaker.c`, `speaker.h` | the speaker protection |
-| `src/user/programs/soundctl/soundctl.c` | the `soundctl` command |
+| `src/user/apps/soundctl/soundctl.c` | the `soundctl` command |
 | `src/user/apps/record/` | the `record` command; `wav.c`: WAV files (`make wav-check`) |
 | `/etc/audio.conf` | the speaker protection's switch |
 | `src/include/rat/audio.h` | the protocol |

@@ -26,7 +26,10 @@
  * stdin/stdout set to pty handle `pty` and replies with the pid; the
  * caller grants that pty handle to the pid (pty_grant) and then asks the
  * service to SUDO_RESUME it. Only the parent (the service) may resume, so
- * the resume cannot be done by the caller directly.
+ * the resume cannot be done by the caller directly. The program joins the
+ * caller's session and process group (RAT_PROC_JOIN), so it is part of the
+ * caller's job: Ctrl+C and Ctrl+Z reach both, and a shell may take the
+ * terminal's foreground.
  *
  * SUDO_PASSWD changes the caller's OWN password, for anyone with an
  * account (wheel or not): args holds the new one (argc 1). The service

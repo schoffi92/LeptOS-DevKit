@@ -22,7 +22,7 @@
 #define WINDOW_TITLE_MAX 32
 #define WINDOW_MIN_SIZE  16
 #define WINDOW_ANYWHERE  (-1)
-#define WIN_STRIP_HEIGHT 16     /* the strip across the top: no window covers it */
+#define WIN_STRIP_HEIGHT 22     /* the strip across the top: no window covers it */
 
 /* --- call: program -> display ------------------------------------------- */
 
@@ -498,6 +498,8 @@ struct win_mouse_event {
     int16_t dx, dy;                 /* WIN_MOUSE_MOVE: how far the mouse moved
                                        (the pointer, or while captured the
                                        mouse alone) */
+    uint32_t ms;                    /* when: sys_clock in milliseconds, its low
+                                       32 bits (gfx_event_ms; 0: not said) */
 };
 
 struct win_focus_event {
