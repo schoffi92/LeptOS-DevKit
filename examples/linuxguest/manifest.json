@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "name": "linuxguest",
+  "version": "1.0",
+  "type": "native-app",
+  "entry": { "exec": "bin/linuxguest", "args": [] },
+  "terminal": true,
+  "title": "linuxguest",
+  "description": "Boots Linux in a virtual machine, with the terminal as its serial console: an example of <hvm.h>. It needs a Linux kernel and the group virt (its README.md).",
+  "company": "LeptOS DevKit",
+  "files": [
+    { "path": "bin/linuxguest", "mode": "0755", "uid": 0, "gid": 0 },
+    { "path": "share/doc/linuxguest/README.md", "mode": "0644", "uid": 0, "gid": 0 }
+  ],
+  "permissions": [],
+  "needs": []
+}

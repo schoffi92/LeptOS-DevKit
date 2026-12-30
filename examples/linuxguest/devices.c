@@ -138,7 +138,7 @@ static uint8_t gate2, port61;
 
 static uint64_t ticks(const struct counter *c)
 {
-    return (uint64_t)((unsigned __int128)(now_ns() - c->start) * PIT_HZ / 1000000000u);
+    return muldiv(now_ns() - c->start, PIT_HZ, 1000000000u);
 }
 
 static int periodic(const struct counter *c) { return c->mode == 2 || c->mode == 3; }
@@ -273,7 +273,7 @@ static uint64_t pit_tick(int idle)
     }
     if (!periodic(c) && c->fired)
         return UINT64_MAX;
-    return c->start + (uint64_t)((unsigned __int128)(c->fired + 1) * c->reload * 1000000000u / PIT_HZ) + 1;
+    return c->start + muldiv((c->fired + 1) * c->reload, 1000000000u, PIT_HZ) + 1;
 }
 
 /* ---- 16550: the console ------------------------------------------------------ */

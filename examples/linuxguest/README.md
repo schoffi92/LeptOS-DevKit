@@ -7,9 +7,9 @@ no disk, no network.
 
 ## What it needs
 
-- A processor with AMD SVM and nested paging, switched on in the firmware's
-  setup (`cat /proc/cpuinfo` on LeptOS says so). Intel's VT-x is not
-  supported yet.
+- A processor with AMD SVM or Intel VT-x and nested paging, switched on in
+  the firmware's setup (`cat /proc/cpuinfo` on LeptOS says so). VT-x needs
+  a LeptOS from 2026-12-31 or later.
 - A user in the group `virt`: `sudo usermod -v NAME`, then log in again.
 - A 64-bit Linux kernel: a distribution's `vmlinuz` (bzImage) or an ELF
   `vmlinux`, with the serial console built in, as most have it.
@@ -21,6 +21,9 @@ On the PC:
     make                    # linuxguest
     make initrd             # initrd.gz, from this machine's static busybox
                             # (Debian, Ubuntu: apt install busybox-static)
+
+On LeptOS: `devkit install linuxguest`, or `make DEVKIT= lapp` in this folder.
+The program is then `/apps/linuxguest/bin/linuxguest`.
 
 Copy `linuxguest`, `initrd.gz` and the kernel to LeptOS, then:
 
@@ -43,4 +46,5 @@ the 8259 hears that it was taken only once `run.irq` is 0. So the guest can
 still mask it while it waits, as on a PC.
 
 Tried with Linux 5.4 (Ubuntu's) and 5.10, on LeptOS in QEMU 4.2's software
-emulation of SVM. Not yet on a real AMD processor.
+emulation of SVM, and with 6.12 (Debian's) in Bochs' of VT-x and SVM. Not
+yet on a real processor.

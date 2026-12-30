@@ -113,7 +113,7 @@ static uint32_t tsc_khz(void)
     usleep(200000);
     c = rdtsc() - c;
     t = now_ns() - t;
-    return (uint32_t)((unsigned __int128)c * 1000000u / t);
+    return (uint32_t)muldiv(c, 1000000u, t);
 }
 
 /* 0, or -1: no such register. */
@@ -140,8 +140,9 @@ static int msr(uint32_t number, int write, uint64_t *v)
         return hvm_set_state(0, &state);
     }
     /* What Linux looks at without asking first: the APIC's base, the
-       microcode's number, debugging, and AMD's own. */
+       microcode's number, debugging, Intel's MISC_ENABLE and AMD's own. */
     if (number == 0x1B || number == 0x8B || number == 0x1D9 || number == 0x17 ||
+        number == 0x1A0 ||
         number >> 16 == 0xC001) {
         if (!write)
             *v = 0;

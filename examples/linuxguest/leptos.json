@@ -2,7 +2,15 @@
   "format": 1,
   "title": "linuxguest",
   "description": "Boots Linux in a virtual machine: an example of <hvm.h>.",
-  "gives": "tools",
-  "on_leptos": false,
-  "why": "Not tried on LeptOS yet; its RAM disk is made from a Linux busybox"
+  "gives": "pack",
+  "on_leptos": true,
+  "needs": [
+    "make"
+  ],
+  "build": [
+    "make",
+    "DEVKIT=",
+    "lapp"
+  ],
+  "pack": "linuxguest.lapp"
 }
