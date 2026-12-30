@@ -22,6 +22,7 @@ build() {
     log configure ../src/configure $X CC="$T/dk/bin/leptos-cc" CPPFLAGS="$ND" \
         ac_cv_header_endian_h=no --prefix=/apps/nasm LIBS="$T/b/leptos.o"
     sed -i 's/-fvisibility=hidden//g' Makefile
+    cp config/config.h "$HERE/build/"            # for ../mk-leptos.sh
     log make make -j "$JOBS" nasm ndisasm
     strip -o ../pack/bin/nasm nasm
     strip -o ../pack/bin/ndisasm ndisasm

@@ -1,8 +1,21 @@
 {
   "format": 1,
   "title": "libuv",
-  "description": "The event loop library CMake uses.",
+  "description": "The event loop library CMake and Node.js use.",
   "gives": "library",
-  "on_leptos": false,
-  "why": "Its build needs CMake, and its headers one that LeptOS lacks (sys/un.h)"
+  "on_leptos": true,
+  "prefix": true,
+  "needs": [],
+  "source": {
+    "url": "https://github.com/libuv/libuv/archive/refs/tags/v1.53.0.tar.gz",
+    "sha256": "279f3f67a24bb9921fe999ca6cd5e332fade8d515873ef9ba054b70e70a31d9e"
+  },
+  "patches": [
+    "leptos.patch"
+  ],
+  "build": [
+    "sh",
+    "build-leptos.sh"
+  ],
+  "pack": "libuv.lapp"
 }

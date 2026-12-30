@@ -3,6 +3,20 @@
   "title": "Vim",
   "description": "A text editor for the terminal.",
   "gives": "pack",
-  "on_leptos": false,
-  "why": "Its build runs configure and needs ncurses; not tried on LeptOS yet"
+  "on_leptos": true,
+  "needs": [
+    "ncurses"
+  ],
+  "source": {
+    "url": "https://github.com/vim/vim/archive/refs/tags/v9.2.1611.tar.gz",
+    "sha256": "a4478176d1fc0d3adcef3ccdb32c72c8fd6179773253508d359e293613376be4"
+  },
+  "patches": [
+    "leptos.patch"
+  ],
+  "build": [
+    "sh",
+    "build-leptos.sh"
+  ],
+  "pack": "vim.lapp"
 }

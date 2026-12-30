@@ -9,6 +9,9 @@ xz 5.8.5, built with the devkit as a pack, `xz.lapp`: packs and unpacks `.xz` an
 sudo pkg install xz.lapp
 ```
 
+On LeptOS itself, `devkit install xz` builds and installs it
+(`build-leptos.sh`).
+
 ## Use
 
 ```sh
@@ -30,6 +33,7 @@ There is no `unxz` or `xzcat`: they are `xz -d` and `xz -dc`.
 
 ## Tests
 
-Nothing has run on LeptOS itself yet. `test/run_leptos_tests.sh` runs the pack's own program with
+On LeptOS itself, the xz built there reads XZ Utils' own test files as it should, and what it
+packs comes out the same. `test/run_leptos_tests.sh` runs the pack's own program with
 LeptOS's own C library in the simulator: 22 checks, among them XZ Utils' own
 good, bad and unsupported files, and files exchanged with the PC's xz both ways.

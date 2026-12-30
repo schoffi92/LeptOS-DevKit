@@ -20,6 +20,7 @@ build() {
     "$T/dk/bin/leptos-cc" -O2 -Wall -c "$HERE/leptos.c" -o leptos.o
     log configure ../src/configure $X CC="$T/dk/bin/leptos-cc" CPPFLAGS="$ND" gl_cv_cc_visibility=no \
         --prefix=/apps/xz --disable-shared --disable-nls --disable-doc LIBS="$T/b/leptos.o"
+    cp config.h "$HERE/build/"                   # for ../mk-leptos.sh
     log make make -j "$JOBS"
     strip -o ../pack/bin/xz src/xz/xz
     cp "$HERE/LICENSE" ../pack/share/doc/xz/

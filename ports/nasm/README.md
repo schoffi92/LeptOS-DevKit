@@ -10,6 +10,9 @@ type `nasm`; the other one is `/apps/nasm/bin/ndisasm`.
 sudo pkg install nasm.lapp
 ```
 
+On LeptOS itself, `devkit install nasm` builds and installs it
+(`build-leptos.sh`).
+
 ## Use
 
 ```sh
@@ -29,7 +32,8 @@ nasm -f elf64 -l hello.lst hello.asm    # with a listing
 
 ## Tests
 
-Nothing has run on LeptOS itself yet. `test/run_leptos_tests.sh` runs the pack's own programs with LeptOS's
+On LeptOS itself, the NASM built there makes the same files as one built on the PC.
+`test/run_leptos_tests.sh` runs the pack's own programs with LeptOS's
 own C library in the simulator: some 360 of NASM's test sources, each in two
 formats, beside the same NASM built for the PC. Every file, listing, message and
 disassembly is the same.

@@ -17,6 +17,10 @@ sudo pkg install vncd.lapp
 sudo pkg install vncview.lapp
 ```
 
+On LeptOS itself, `devkit install vnc` builds and installs the server, and
+`devkit install vncview` the viewer (`build-leptos.sh`, and
+`../vncview/build-leptos.sh`).
+
 ## The server
 
 Installing leaves the service off. It does not start without a password:

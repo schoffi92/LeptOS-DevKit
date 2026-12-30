@@ -9,6 +9,9 @@
 sudo pkg install pdfview.lapp
 ```
 
+On LeptOS itself, `devkit install pdfview` builds and installs it
+(`build-leptos.sh`).
+
 Once it is installed, `.pdf` files open in it from Files. From a shell:
 
 ```sh
@@ -60,7 +63,8 @@ window needs.
 
 ## Tests
 
-Nothing has run on LeptOS itself yet. `./build.sh tests`, then `test/run_host_tests.sh` (a
+On LeptOS itself, the engine built there and the PC's give the same checksums of pictures and text
+for 38 documents; the window has not been tried there. `./build.sh tests`, then `test/run_host_tests.sh` (a
 minute or two) run LeptOS programs in the devkit's simulator:
 
 - the engine built for LeptOS and for the PC print the same checksums of pictures and text for

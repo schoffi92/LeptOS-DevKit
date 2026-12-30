@@ -11,6 +11,9 @@ other one is `/apps/vim/bin/xxd`.
 sudo pkg install vim.lapp
 ```
 
+On LeptOS itself, `devkit install vim` builds and installs it
+(`build-leptos.sh`), and `ncurses` before it.
+
 ## Use
 
 ```sh
@@ -34,7 +37,7 @@ vim -d old.c new.c          # two files side by side
 
 ## Tests
 
-Nothing has run on LeptOS itself yet. `test/run_leptos_tests.sh` runs the pack's own programs with
+On LeptOS itself, it has been built and started, and unpacks its files. `test/run_leptos_tests.sh` runs the pack's own programs with
 LeptOS's own C library in the simulator: 11 checks, of a script (files, syntax,
 help, spelling, undo), of editing and what the screen shows, of encryption and
 of `xxd`.

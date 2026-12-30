@@ -3,6 +3,15 @@
   "title": "PDF Reader",
   "description": "Reads PDF files, with MuPDF.",
   "gives": "pack",
-  "on_leptos": false,
-  "why": "Its build needs make, ld and objcopy; not tried on LeptOS yet"
+  "on_leptos": true,
+  "needs": [],
+  "source": {
+    "url": "https://mupdf.com/downloads/archive/mupdf-1.28.7-source.tar.gz",
+    "sha256": "4052527c5064dc15033f8c2d842665afd409be520c9f52945ef703e5dec9d3ea"
+  },
+  "build": [
+    "sh",
+    "build-leptos.sh"
+  ],
+  "pack": "pdfview.lapp"
 }

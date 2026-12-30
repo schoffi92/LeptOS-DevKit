@@ -1,3 +1,38 @@
+diff --git a/Include/cpython/pystate.h b/Include/cpython/pystate.h
+--- a/Include/cpython/pystate.h
++++ b/Include/cpython/pystate.h
+@@ -212,6 +212,10 @@
+ #  define Py_C_RECURSION_LIMIT 800
+ #elif defined(_WIN32) && defined(_M_ARM64)
+ #  define Py_C_RECURSION_LIMIT 1000
++#elif defined(__TINYC__)
++   // TinyCC's frames are large: up to 3.2 KB for each of these, in 8 MB
++   // (LeptOS's stacks). See PY_EVAL_C_STACK_UNITS in ceval.c, too.
++#  define Py_C_RECURSION_LIMIT 2000
+ #elif defined(_WIN32)
+ #  define Py_C_RECURSION_LIMIT 3000
+ #elif defined(__ANDROID__)
+diff --git a/Include/internal/pycore_runtime_init.h b/Include/internal/pycore_runtime_init.h
+--- a/Include/internal/pycore_runtime_init.h
++++ b/Include/internal/pycore_runtime_init.h
+@@ -305,7 +305,7 @@
+ #define _PyASCIIObject_INIT(LITERAL) \
+     { \
+         ._ascii = _PyUnicode_ASCII_BASE_INIT((LITERAL), 1), \
+-        ._data = (LITERAL) \
++        ._data = LITERAL \
+     }
+ #define INIT_STR(NAME, LITERAL) \
+     ._py_ ## NAME = _PyASCIIObject_INIT(LITERAL)
+@@ -318,7 +318,7 @@
+             .utf8 = (UTF8), \
+             .utf8_length = sizeof(UTF8) - 1, \
+         }, \
+-        ._data = (LITERAL), \
++        ._data = LITERAL, \
+     }
+ 
+ #include "pycore_runtime_init_generated.h"
 diff --git a/Include/pythread.h b/Include/pythread.h
 index 4aa221c..3d4ce78 100644
 --- a/Include/pythread.h
@@ -43,6 +78,46 @@ index 028c1f6..acb403f 100644
  
  
  class ReentrantCallError(RuntimeError):
+diff --git a/Lib/socket.py b/Lib/socket.py
+--- a/Lib/socket.py
++++ b/Lib/socket.py
+@@ -809,7 +809,7 @@
+         name = gethostname()
+     try:
+         hostname, aliases, ipaddrs = gethostbyaddr(name)
+-    except error:
++    except (error, NameError):      # LeptOS: libc has no gethostbyaddr
+         pass
+     else:
+         aliases.insert(0, hostname)
+diff --git a/Lib/tempfile.py b/Lib/tempfile.py
+--- a/Lib/tempfile.py
++++ b/Lib/tempfile.py
+@@ -651,7 +651,8 @@
+             _os.unlink(name)
+         raise
+ 
+-if _os.name != 'posix' or _sys.platform == 'cygwin':
++# LeptOS: a file unlinked while open is gone.
++if _os.name != 'posix' or _sys.platform == 'cygwin' or _os.uname().sysname == 'LeptOS':
+     # On non-POSIX and Cygwin systems, assume that we cannot unlink a file
+     # while it is open.
+     TemporaryFile = NamedTemporaryFile
+diff --git a/Modules/_ctypes/callproc.c b/Modules/_ctypes/callproc.c
+--- a/Modules/_ctypes/callproc.c
++++ b/Modules/_ctypes/callproc.c
+@@ -1272,8 +1272,9 @@
+         __msan_unpoison(resbuf, max(rtype->size, sizeof(ffi_arg)));
+     }
+ #endif
+-    avalues = (void **)alloca(sizeof(void *) * argcount);
+-    atypes = (ffi_type **)alloca(sizeof(ffi_type *) * argcount);
++    /* + 1: with TinyCC, alloca(0) is NULL */
++    avalues = (void **)alloca(sizeof(void *) * (argcount + 1));
++    atypes = (ffi_type **)alloca(sizeof(ffi_type *) * (argcount + 1));
+     if (!resbuf || !avalues || !atypes) {
+         PyErr_NoMemory();
+         goto cleanup;
 diff --git a/Modules/_hacl/include/krml/lowstar_endianness.h b/Modules/_hacl/include/krml/lowstar_endianness.h
 index 1aa2ccd..ef32db8 100644
 --- a/Modules/_hacl/include/krml/lowstar_endianness.h
@@ -74,6 +149,17 @@ index 42521e4..6b8916c 100644
      struct rlimit rl;
  
      /* Disable creation of core dump */
+diff --git a/Modules/mathmodule.c b/Modules/mathmodule.c
+--- a/Modules/mathmodule.c
++++ b/Modules/mathmodule.c
+@@ -66,6 +66,7 @@
+ #include "pycore_pymath.h"        // _PY_SHORT_FLOAT_REPR
+ /* For DBL_EPSILON in _math.h */
+ #include <float.h>
++#undef log2     // on an older LeptOS: a macro in math.h, less accurate than the function
+ /* For _Py_log1p with workarounds for buggy handling of zeros. */
+ #include "_math.h"
+ #include <stdbool.h>
 diff --git a/Modules/timemodule.c b/Modules/timemodule.c
 index 23eaa40..7930839 100644
 --- a/Modules/timemodule.c
@@ -108,6 +194,35 @@ index 23eaa40..7930839 100644
      struct tm tm;
      const time_t zero = 0;
      if (gmtime_r(&zero, &tm) != NULL)
+diff --git a/Python/ceval.c b/Python/ceval.c
+--- a/Python/ceval.c
++++ b/Python/ceval.c
+@@ -679,7 +679,11 @@
+ 
+ /* _PyEval_EvalFrameDefault() is a *big* function,
+  * so consume 3 units of C stack */
++#ifdef __TINYC__
++#define PY_EVAL_C_STACK_UNITS 8     /* its frame here has 17 KB */
++#else
+ #define PY_EVAL_C_STACK_UNITS 2
++#endif
+ 
+ PyObject* _Py_HOT_FUNCTION
+ _PyEval_EvalFrameDefault(PyThreadState *tstate, _PyInterpreterFrame *frame, int throwflag)
+diff --git a/Python/fileutils.c b/Python/fileutils.c
+--- a/Python/fileutils.c
++++ b/Python/fileutils.c
+@@ -739,7 +739,9 @@
+                     converted = wcstombs(bytes, buf, size);
+                 }
+                 else {
+-                    converted = wcstombs(NULL, buf, 0);
++                    /* an older LeptOS does not tell the length without a buffer */
++                    char bytes_of_one[16];
++                    converted = wcstombs(bytes_of_one, buf, sizeof(bytes_of_one));
+                 }
+                 if (converted == DECODE_ERROR) {
+                     goto encode_error;
 diff --git a/Python/thread_pthread.h b/Python/thread_pthread.h
 index 8e7b958..7783259 100644
 --- a/Python/thread_pthread.h

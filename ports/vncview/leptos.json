@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "title": "VNC viewer",
+  "description": "Another computer's screen in a window. Built from ports/vnc.",
+  "gives": "pack",
+  "on_leptos": true,
+  "needs": [],
+  "source": {
+    "url": "https://github.com/LibVNC/libvncserver/archive/96087d746f58a1e1f5bc2d000424ea77019357ae.tar.gz",
+    "sha256": "c632e3265815eb7313628281b698c9ffb1457846df64cfeaab4eac5d2f899d1f"
+  },
+  "build": [
+    "sh",
+    "build-leptos.sh"
+  ],
+  "pack": "vncview.lapp"
+}

@@ -3,6 +3,18 @@
   "title": "XZ Utils",
   "description": "Packs and unpacks .xz and .lzma files.",
   "gives": "pack",
-  "on_leptos": false,
-  "why": "Its build runs configure; not tried on LeptOS yet"
+  "on_leptos": true,
+  "needs": [],
+  "source": {
+    "url": "https://github.com/tukaani-project/xz/releases/download/v5.8.5/xz-5.8.5.tar.gz",
+    "sha256": "7393bd41ebac79c9817547f27b599a55db5574978f5902453f5a9e6665fec789"
+  },
+  "patches": [
+    "leptos.patch"
+  ],
+  "build": [
+    "sh",
+    "build-leptos.sh"
+  ],
+  "pack": "xz.lapp"
 }

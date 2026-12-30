@@ -84,6 +84,14 @@ index 4d5a958..0852268 100644
  # define UV_FS_O_DIRECT       0x10000
  #elif defined(__linux__) && defined(__m68k__)
  # define UV_FS_O_DIRECT       0x10000
+diff --git a/src/random.c b/src/random.c
+--- a/src/random.c
++++ b/src/random.c
+@@ -36,3 +36,3 @@
+ #elif defined(_AIX) || defined(__QNX__)
+   rc = uv__random_readpath("/dev/random", buf, buflen);
+-#elif defined(__APPLE__) || defined(__OpenBSD__) || \
++#elif defined(__APPLE__) || defined(__OpenBSD__) || defined(__LeptOS__) || \
 diff --git a/src/strscpy.c b/src/strscpy.c
 index 20df6fc..300e570 100644
 --- a/src/strscpy.c

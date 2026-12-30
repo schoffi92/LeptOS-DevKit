@@ -15,6 +15,9 @@ ports/libuv/build.sh             # a minute or two
 ports/libuv/build.sh install     # and into the devkit
 ```
 
+On LeptOS itself, `devkit install libuv` builds `libuv.a` with the headers and
+installs them as a pack (`build-leptos.sh`).
+
 A program that uses libuv wants more than LeptOS's 16 KiB starting stack:
 
 ```c
@@ -106,4 +109,5 @@ cd ~/uvtest && uv_run_tests spawn_stdout     # one
 Tests of what LeptOS does not have (IPv6, multicast, Unix-domain pipes,
 `ipc`, file system events, `fchmod`) fail or skip there. The `fork` tests
 (`uv_loop_fork`) were written off when LeptOS had no `fork`; now that it
-has, they have not been tried.
+has, they have not been tried. With the libuv built on LeptOS some 94 of 472
+fail; of 45 of these, run with gcc's as well, none fails with TinyCC's only.

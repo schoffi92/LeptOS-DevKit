@@ -1,0 +1,26 @@
+{
+  "format": 1,
+  "name": "libuv",
+  "version": "1.53.0",
+  "type": "native-app",
+  "entry": { "exec": "bin/uvinfo", "args": [] },
+  "terminal": true,
+  "title": "libuv",
+  "description": "libuv 1.53.0 for building programs on LeptOS: headers and the static library in /apps/libuv (include, lib), and uvinfo.",
+  "company": "The libuv project (MIT licence; LeptOS port)",
+  "files": [
+    { "path": "bin/uvinfo", "mode": "0755", "uid": 0, "gid": 0 },
+    { "path": "include/uv.h", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "include/uv/errno.h", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "include/uv/posix.h", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "include/uv/threadpool.h", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "include/uv/unix.h", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "include/uv/version.h", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "lib/libuv.a", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "lib/pkgconfig/libuv.pc", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "share/doc/libuv/LICENSE", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "share/doc/libuv/LICENSE-extra", "mode": "0644", "uid": 0, "gid": 0 }
+  ],
+  "permissions": [],
+  "needs": []
+}

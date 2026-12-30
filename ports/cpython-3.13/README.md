@@ -12,6 +12,10 @@ desktop, which opens the interactive interpreter in a Terminal.
 pkg install python.lapp
 ```
 
+On LeptOS itself, `devkit install cpython-3.13` builds and installs it
+(`build-leptos.sh`, some 5 minutes), and `ncurses` before it. TinyCC's Python
+does the same, slower.
+
 ```sh
 /apps/python/bin/python3                   # the interactive interpreter
 /apps/python/bin/python3 script.py
@@ -65,7 +69,7 @@ but can't show the line's text.
 |---|---|
 | `ssl` | LeptOS's `openssl/` is a client subset over Mbed TLS (no EVP, no server). So `urllib` and `http.client` speak `http:` but not `https:` |
 | `hashlib` from OpenSSL | the same. The built-in algorithms above remain; `hashlib.pbkdf2_hmac` and `hashlib.scrypt`, which only OpenSSL gives, are not there |
-| `mmap` | libc has no `msync`, and LeptOS maps a file only as a copy of it. Also gone: `multiprocessing.Value`, `Array`, `sharedctypes` and `shared_memory` (they use `mmap` or `shm_open`). Queues, pipes, locks, `Pool` and `Manager` work |
+| `mmap` | libc has no `msync`, and LeptOS maps a file only as a copy of it. Also gone: `multiprocessing.Value`, `Array`, `sharedctypes` and `shared_memory` (they use `mmap` or `shm_open`). `Process`, pipes and `Manager` work; `Lock`, `Queue` and `Pool` don't: LeptOS has no semaphores between processes |
 | `resource` | no `getrlimit`/`setrlimit` |
 | `grp` | no `getgrent` (walking the groups). `pwd` works. `shutil.chown(group=...)`, `Path.group()` and `tarfile`'s group names do without it |
 | `syslog`, `_gdbm`, `_posixshmem`, `readline`, `tkinter`, `turtle` | nothing on LeptOS to build them on. `readline`'s editing is the interpreter's own, above |
@@ -95,6 +99,10 @@ The build pretends to be Linux (3.13's `configure` knows no LeptOS):
 | `<endian.h>`'s `le32toh` and the like (the HACL* hashes) | newlib has them in `<sys/endian.h>` (leptos.patch) |
 | `getrlimit` (faulthandler turns off core dumps) | skipped (leptos.patch) |
 | `_posixshmem` for `multiprocessing`'s resource tracker | imported only if it's there (leptos.patch) |
+| `gethostbyaddr` (`socket.getfqdn`, so `http.server`) | libc lacks it: `getfqdn` gives the name it was given (leptos.patch) |
+| a file deleted while it is open is gone (`tempfile.TemporaryFile`) | it is deleted when closed, as on Windows (leptos.patch) |
+| `mbstowcs`, `wcstombs` asked only for the length | an older LeptOS answers 0: worked around (config.site, leptos.patch) |
+| TinyCC: strings in parentheses in an array, `alloca(0)`, large stack frames | worked around, with a lower limit for C recursion (leptos.patch): some 250 calls from C into Python inside each other, not 5000 |
 | `SSIZE_MAX`, `_POSIX_THREAD_ATTR_STACKSIZE` | LeptOS's headers lack them; config.site defines them |
 
 The four functions in `_leptos.c` have libc's names. If libc gains one,
@@ -106,6 +114,7 @@ breaks; then it can go.
 | File | What it is |
 |---|---|
 | `build.sh` | fetches CPython, applies `leptos.patch`, builds the build machine's Python, bzip2 and xz, then Python for LeptOS, the zip and the pack |
+| `build-leptos.sh`, `*-leptos.*` | the build on LeptOS, and what it takes from the one on the PC (`ports/mk-leptos.sh`); `sources-leptos.txt` is kept by hand |
 | `config.site` | configure's answers for LeptOS, each with its reason |
 | `Setup.local` | adds `_leptos`; lets you leave out modules you don't need, to make the binary smaller |
 | `_leptos.c` | the stack size and the four functions libc lacks, in a builtin module |
@@ -115,7 +124,14 @@ breaks; then it can go.
 
 ## Tests
 
-The simulator runs only Lua apps, so nothing here has run on LeptOS yet.
+On LeptOS itself (in VirtualBox), `test/checks.py` passes but for
+`multiprocessing.Pool`, on a LeptOS from 30 December 2026 on; before, network
+connections to the same computer could wait for ever. CPython's own tests of
+numbers, text, `struct`, `re`, `json`, `decimal`, `datetime`, `ctypes`, archives'
+compression and more pass there. Some of `threading`, `subprocess`, `io` and
+`tarfile` fail or wait for ever on what LeptOS lacks, with gcc's and TinyCC's
+Python alike.
+
 `test/run_host_tests.sh` checks two things.
 
 - **The pack's `bin/python3`**: it starts through `/lib/ld.so`, needs only
@@ -141,7 +157,7 @@ The simulator runs only Lua apps, so nothing here has run on LeptOS yet.
   Then it starts the interactive interpreter on a terminal, works out
   6 * 7, and checks that the history is saved.
 
-Of these 50 checks, all pass. `./run_host_tests.sh suite` adds CPython's
+Of these 50 checks, all pass on the PC. `./run_host_tests.sh suite` adds CPython's
 own tests of the parts LeptOS changes: `os`, `posix`, `time`, sockets,
 signals, `subprocess`, threads, asyncio, the archives, `sqlite3`,
 `ctypes` and the start-up paths. Of some 9,800 tests, all pass. It leaves

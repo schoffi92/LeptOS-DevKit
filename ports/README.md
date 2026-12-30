@@ -13,11 +13,13 @@ folder builds it on Linux or in WSL; some also build on LeptOS itself.
 | `dropbear` | an SSH server and client | yes |
 | `ncurses` | the terminal library, and `tput` | yes |
 | `nano` | an editor for the terminal | yes, needs `ncurses` |
-| `nasm`, `xz`, `vim` | an assembler, a file packer, an editor | not yet: their builds run `configure`, not tried there |
-| `cpython-3.13` | Python | not yet: the same, and it needs a Python to build with |
-| `vnc` | a VNC server and viewer | not yet: needs CMake |
-| `pdfview` | a PDF reader, on MuPDF | not yet: needs `make`, `ld` and `objcopy`, not tried there |
-| `libuv` | the event loop library | no: needs CMake and `sys/un.h` |
+| `nasm` | an assembler | yes |
+| `xz` | packs and unpacks `.xz` files | yes |
+| `vim` | an editor | yes, needs `ncurses` |
+| `cpython-3.13` | Python | yes, needs `ncurses`; some 5 minutes |
+| `vnc`, `vncview` | a VNC server and a viewer (on the PC, `vnc/build.sh` makes both) | yes |
+| `pdfview` | a PDF reader, on MuPDF | yes; some 4 minutes |
+| `libuv` | the event loop library | yes |
 | `clang`, `libcxx` | C and C++ compilers and the C++ library, for the PC | no: they make programs for LeptOS from there |
 | `cmake`, `v8`, `node`, `openal` | programs and libraries in C++ | not yet: they need a C++ compiler (`clang-native`), not tried there |
 | `clang-native` | clang and lld that run on LeptOS: a C and C++ compiler | no: needs the PC's `clang` and CMake |
@@ -101,11 +103,15 @@ compiler is too old (before 28 December 2026).
 **What `configure` writes** is kept in the repository, as
 `config-leptos.h` (and `ncurses/generated/`): `configure` itself is not
 run on LeptOS. After a new version of the port, a change of its patch or
-options, or a new devkit, run on Linux or WSL:
+options, or a new devkit, run on Linux or WSL (`mk-leptos.sh` says for which ports):
 
 ```sh
 ports/ncurses/build.sh && ports/mk-leptos.sh ncurses
 ```
+
+**The list of sources**, `sources-leptos.txt` or a list in
+`build-leptos.sh`, is kept by hand: a new version of the port may have other
+files. A missing one shows when linking.
 
 `check-leptos.py` checks every `leptos.json`; with `--fetch` it also
 downloads the sources and compares their SHA-256.

@@ -34,6 +34,7 @@ build() {
         vim_cv_uname_m_output=x86_64 vim_cv_uname_p_output=x86_64
     log make make -j "$JOBS" vim xxd/xxd
     strip -o "$T/pack/bin/vim" vim
+    cp auto/config.h "$T/config.h"      # for ports/mk-leptos.sh
     strip -o "$T/pack/bin/xxd" xxd/xxd
     cd "$T"
     # The runtime files, but not translations, nor what is for other systems,
