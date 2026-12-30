@@ -5,7 +5,7 @@ local lessons = require "lessons"
 local endgame = require "endgame"
 local ok, app = pcall(require, "app")
 endgame.load(ok and app.asset("assets/endings.bin") or "assets/endings.bin")
-if not endgame.loaded() then endgame.load("/apps/chess-teacher/assets/endings.bin") end
+if not endgame.loaded() then endgame.load("/apps/chess/assets/endings.bin") end
 lessons.load()
 
 test.case("five openings, five endings", function()

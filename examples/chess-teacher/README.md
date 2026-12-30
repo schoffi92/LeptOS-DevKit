@@ -6,9 +6,10 @@ example of a larger Lua app: with a module in C that it can do without, and
 with SQLite only if it is there.
 
 ```sh
-make lapp                                   # chess-teacher.lapp (on Linux or WSL)
+make lapp                                   # chess.lapp (on Linux or WSL)
 make run                                    # try it in the simulator
-sudo pkg install chess-teacher.lapp         # on LeptOS
+make DEVKIT= HOSTCC=cc lapp                 # the pack, made on LeptOS (needs make)
+sudo pkg install chess.lapp                 # on LeptOS
 sudo pkg install lsqlite.lapp               # if you like: ports/sqlite makes it
 ```
 
@@ -44,7 +45,7 @@ Enter to pick a piece up and put it down; Esc goes back.
 | | If it is there | If not |
 |---|---|---|
 | `chesscore` (in this pack, C) | a much stronger opponent, and a window that stays alive while it thinks | `src/engine_lua.lua`: the same evaluation, far slower and weaker. The simulator loads no C modules, so it uses this one |
-| `lsqlite` (a pack of its own) | `~/.local/share/chess-teacher/progress.db`: every answer with its time | `progress.lua` beside it: totals, reviews, games |
+| `lsqlite` (a pack of its own) | `~/.local/share/chess/progress.db`: every answer with its time | `progress.lua` beside it: totals, reviews, games |
 
 Both are loaded with `pcall(require, ...)`, and neither is named in the
 manifest's `"lua": { "modules" }`, which would ask for it at every start.
@@ -83,5 +84,5 @@ then check it: legal moves, checks and mates as claimed, no win given away.
   `lsqlite.so` for LeptOS, on LeptOS's C library and Lua, with a 16 KiB
   stack.
 
-Nothing of it has run on LeptOS itself yet: `require` loading the two
-modules there, and the speed.
+On LeptOS itself (in VirtualBox) it builds with TinyCC, installs, and passes
+its unit tests, with `chesscore` too. Not tried there yet: `lsqlite`.

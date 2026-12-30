@@ -3,6 +3,15 @@
   "title": "Chess Teacher",
   "description": "Teaches chess openings and endings, and plays against you.",
   "gives": "pack",
-  "on_leptos": false,
-  "why": "Its build makes the endings table with gcc and OpenMP; not tried on LeptOS yet"
+  "on_leptos": true,
+  "needs": [
+    "make"
+  ],
+  "build": [
+    "make",
+    "DEVKIT=",
+    "HOSTCC=cc",
+    "lapp"
+  ],
+  "pack": "chess.lapp"
 }

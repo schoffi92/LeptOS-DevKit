@@ -193,4 +193,4 @@ app.on_start = function(...)
     end)
     assert(coroutine.resume(co))
 end
-dofile("/apps/chess-teacher/main.lua")
+dofile("/apps/chess/main.lua")

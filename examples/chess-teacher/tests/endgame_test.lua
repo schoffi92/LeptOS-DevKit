@@ -2,7 +2,7 @@ local test = require "test"
 local chess = require "chess"
 local endgame = require "endgame"
 local path = package.loaded.app and require("app").asset("assets/endings.bin") or "assets/endings.bin"
-if not io.open(path) then path = "/apps/chess-teacher/assets/endings.bin" end
+if not io.open(path) then path = "/apps/chess/assets/endings.bin" end
 
 local function probe(fen) return endgame.probe(assert(chess.new(fen))) end
 

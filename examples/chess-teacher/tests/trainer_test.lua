@@ -7,7 +7,7 @@ local engine = require "engine"
 local store_file = require "store_file"
 local ok, app = pcall(require, "app")
 endgame.load(ok and app.asset("assets/endings.bin") or "assets/endings.bin")
-if not endgame.loaded() then endgame.load("/apps/chess-teacher/assets/endings.bin") end
+if not endgame.loaded() then endgame.load("/apps/chess/assets/endings.bin") end
 lessons.load()
 if engine.native then
     engine.BUDGET = { look = { nodes = 30000 }, think = { nodes = 100000 }, reply = { nodes = 200000 } }

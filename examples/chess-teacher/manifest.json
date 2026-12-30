@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "name": "chess-teacher",
+  "name": "chess",
   "version": "1.0",
   "type": "lua-app",
   "entry": { "script": "main.lua", "args": [] },

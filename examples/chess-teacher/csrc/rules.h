@@ -72,7 +72,7 @@ static int in_check(const struct pos *p) { return attacked(p, p->king[p->side >>
 /* NULL, or what is wrong */
 static inline const char *set_fen(struct pos *p, const char *f)
 {
-    static const char letters[] = " PNBRQK  pnbrqk";
+    static const char letters[] = " PNBRQK  pnbrqk", rights[] = "KQkq";
     int kings[2] = { 0, 0 };
     rules_init();
     memset(p, 0, sizeof *p);
@@ -95,8 +95,8 @@ static inline const char *set_fen(struct pos *p, const char *f)
     p->side = *f++ == 'w' ? 0 : 8;
     while (*f == ' ') f++;
     for (; *f && *f != ' '; f++) {
-        const char *l = strchr("KQkq", *f);
-        if (l) p->castle |= 1 << (l - "KQkq");
+        const char *l = strchr(rights, *f);
+        if (l) p->castle |= 1 << (l - rights);
     }
     if (p->b[4] != KING) p->castle &= 12;
     if (p->b[0x74] != KING + 8) p->castle &= 3;

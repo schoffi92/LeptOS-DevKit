@@ -68,7 +68,7 @@ PACK_KEY=~/.config/leptos/pack.key sh build-leptos.sh
 sudo pkg install make.lapp
 ```
 
-The examples (but `chess-teacher`, not tried yet) are built with make,
+The examples are built with make (`chess-teacher` with `HOSTCC=cc` too),
 which must be on `PATH` (`/apps/make/bin`): `make DEVKIT= lapp`. The empty
 `DEVKIT` makes them use LeptOS's own `/bin/leptos-cc` and `/bin/mkpack`.
 

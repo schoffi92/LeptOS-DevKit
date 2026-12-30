@@ -18,8 +18,8 @@ for part in ${*:-practise keys ending game}; do
         "$DK/bin/leptos-sim" --fresh -- true >/dev/null 2>&1
         tmp=$LEPTOS_SIM_STATE/root/tmp
         cp "$HERE/drive.lua" "$tmp/drive.lua"
-        timeout 100 "$DK/bin/leptos-sim" --as 0 --mount "$APP/chess-teacher.lapp" -- \
-            lua --pack /apps/chess-teacher /tmp/drive.lua "$part"
+        timeout 100 "$DK/bin/leptos-sim" --as 0 --mount "$APP/chess.lapp" -- \
+            lua --pack /apps/chess /tmp/drive.lua "$part"
     ) >"$WORK/$part.log" 2>&1 &
     pids="$pids $!:$part"
 done

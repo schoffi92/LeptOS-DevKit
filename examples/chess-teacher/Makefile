@@ -1,28 +1,29 @@
 # chess-teacher: a LeptOS app in Lua that teaches chess, with an optional
 # module in C and SQLite if it is installed (README.md).
 #
-#   make lapp   the app pack chess-teacher.lapp, for pkg install on LeptOS
+#   make lapp   the app pack chess.lapp, for pkg install on LeptOS
 #   make run    the pack in the LeptOS simulator (docs/simulator.md), where
 #               the opponent is the slower one in Lua; SIM_FLAGS for options
 #   make test   the tests: in the simulator (tests/*_test.lua, and the app
 #               used with mouse and keys, tests/ui/), and on this machine
 #               with the C modules (tests/run_host_tests.sh)
-#   make pot    locale/chess-teacher.pot from the marked strings, and every
+#   make pot    locale/chess.pot from the marked strings, and every
 #               locale/<lang>.po brought up to date with it (GNU gettext)
 #   make clean
 #
-# Needs gcc and binutils, on Linux or in WSL.
+# Needs gcc and binutils, on Linux or in WSL. On LeptOS, with the make pack:
+#   make DEVKIT= HOSTCC=cc lapp
 #
 # Translations (devkit lua/lua-apps.md): start one with
-#   msginit -l hu -i locale/chess-teacher.pot -o locale/hu.po
-# and list locale/hu/LC_MESSAGES/chess-teacher.mo in manifest.json's "files".
+#   msginit -l hu -i locale/chess.pot -o locale/hu.po
+# and list locale/hu/LC_MESSAGES/chess.mo in manifest.json's "files".
 DEVKIT ?= ../..
 MKPACK := $(DEVKIT)/bin/mkpack
 CC     := $(DEVKIT)/bin/leptos-cc
 HOSTCC ?= gcc
 CFLAGS ?= -O2 -Wall -Wextra
 SIM_FLAGS ?=
-NAME   := chess-teacher
+NAME   := chess
 
 # The pack is signed with this key if it exists (devkit docs/pack_keys.md):
 # a LeptOS built on this machine trusts it. Without one the pack is
