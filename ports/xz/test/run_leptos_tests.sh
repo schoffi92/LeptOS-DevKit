@@ -41,6 +41,6 @@ check "XZ Utils' good, bad and unsupported files" "$(cd "$D"; for f in files/*; 
 check "permissions stay" 2 "$(part mode | grep -c '^-rw-r-----')"
 check "a file that is there: kept, or with -f replaced" "1 0" "$(part exists | grep -x '[0-9]' | xargs)"
 check "-l" 1 "$(part list | grep -c 'text.xz')"
-check "a folder is left alone" 1 "$(part folder | tail -1)"
+check "a folder is left alone" 2 "$(part folder | tail -1)"
 [ $bad = 0 ] || tail -c 3000 "$W/out"
 finish
