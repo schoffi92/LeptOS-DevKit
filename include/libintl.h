@@ -2,6 +2,10 @@
 
 #include <stddef.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /*
  * libintl.h - message translation, gettext-compatible (lib/intl.c).
  *
@@ -130,3 +134,7 @@ int intl_first_weekday(void);
 int intl_weekday(int year, int month, int day);
 /* Seconds since 1970 (UTC) as a calendar time. */
 void intl_time_from_unix(unsigned long long seconds, struct intl_time *t);
+
+#ifdef __cplusplus
+}
+#endif

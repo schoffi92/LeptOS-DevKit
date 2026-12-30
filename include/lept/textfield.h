@@ -28,6 +28,10 @@
 #include <stdint.h>
 #include "gfx.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 struct textfield {
     char *buf;                  /* the caller's buffer, NUL-terminated */
     size_t cap;                 /* its size, the NUL included */
@@ -84,4 +88,8 @@ int tf_hit(const struct textfield *t, int x, int y);
 void tf_draw(struct gfx_window *w, struct textfield *t, int x, int y, int width, int h,
              const struct tf_style *s, int focused);
 
+
+#ifdef __cplusplus
+}
+#endif
 #endif

@@ -51,3 +51,8 @@ On LeptOS, as root: `pkg install counter.lapp`, then `applaunch counter`.
 
 This devkit is made by the LeptOS build (`make devkit`), so it matches the
 system it was built with. A new LeptOS release comes with a new devkit.
+
+## License
+
+MIT ([LICENSE](LICENSE)). The ports and the headers of other projects keep
+their own licenses: [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).

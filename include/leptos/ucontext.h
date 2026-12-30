@@ -41,10 +41,9 @@ typedef struct ucontext {
 } ucontext_t;
 
 #ifdef __cplusplus
-#define _Static_assert static_assert
-#endif
-_Static_assert(sizeof(ucontext_t) == sizeof(struct rat_sigcontext), "ucontext_t: the kernel's layout");
-#ifdef __cplusplus
-#undef _Static_assert
+/* C++ has the struct inside rat_sigframe. */
+static_assert(sizeof(ucontext_t) == sizeof(rat_sigframe::rat_sigcontext), "ucontext_t: the kernel's layout");
 }
+#else
+_Static_assert(sizeof(ucontext_t) == sizeof(struct rat_sigcontext), "ucontext_t: the kernel's layout");
 #endif

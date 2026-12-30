@@ -24,6 +24,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /* The most pixels an image may have: 64 MiB of RGBA. Bigger ones are
    refused (IMAGE_ETOOBIG) before their pixels are allocated. */
 #define IMAGE_MAX_PIXELS (16u * 1024 * 1024)
@@ -64,4 +68,8 @@ int image_save_png(const char *path, int width, int height, const uint8_t *rgba,
 const char *image_strerror(int err);
 const char *image_version(void);        /* "image 1.1 (stb_image 2.34, libwebp 1.6.0, zlib 1.4)" */
 
+
+#ifdef __cplusplus
+}
+#endif
 #endif
