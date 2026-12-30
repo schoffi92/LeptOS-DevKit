@@ -11,7 +11,7 @@
     ".saclboard"
   ],
   "title": "SACL",
-  "description": "Effect pedals in a row, for sound: a looper, a tuner, an equalizer, delay and more. Plays a sound file through them. Its source: examples/sacl in the LeptOS DevKit.",
+  "description": "Effect pedals in a row, for sound: a looper, a tuner, an equalizer, delay and more. What programs play, the microphone or a sound file goes through them. Its source, which compiles on LeptOS too: github.com/schoffi92/SoftwareAudioCardLayer",
   "company": "Istvan Schoffhauzer (GPL-2.0, LGPL-2.1)",
   "files": [
     { "path": "bin/sacl", "mode": "0755", "uid": 0, "gid": 0 },

@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include "output.h"
 #include "player.h"
 #include "wav.h"
 
@@ -78,6 +79,21 @@ int main(int argc, char **argv)
     check("stopped and played at once: as loud as before", player_peak() > 0.39f && player_state() == PLAYER_PLAYING);
     { int most = 0; const uint32_t m = n; for (uint32_t i = m - 4800; i < m; i++) most = abs(heard[2 * i]) > most ? abs(heard[2 * i]) : most;
       check("in what audiod gets, too", most > 0.39 * 32767); }
+    /* Too loud a board, held down; and the volume. */
+    { struct sacl_output o = SACL_OUTPUT_FIRST, back;
+      player_lock(); sacl_board_add(b, "cleanboost", 0, 0); sacl_board_set(b, "cleanboost", "boost.gain", "20"); player_unlock();
+      usleep(100000); player_peak(); player_held(); usleep(200000);
+      float loud = player_peak(), down = player_held(); printf("  20 dB louder: %.3f, held down %.1f dB\n", loud, down);
+      check("protected from the start", loud <= 0.8913f && loud > 0.6f && down > 8);
+      o.volume = -20; player_output(&o); usleep(900000); player_peak(); usleep(100000); loud = player_peak(); check("the volume", loud < 0.45f && loud > 0.3f);
+      o.volume = 0; o.protect = 0; player_output(&o); usleep(100000); player_peak(); player_held(); usleep(100000); check("not protected, if so wanted", player_peak() > 3 && player_held() == 0);
+      snprintf(path, sizeof path, "%s/output.json", argv[3]); o.highest = -6; o.average = 0; o.low_cut = 80.5f; o.volume = -7;
+      check("the settings are saved", !output_save(path, &o)); output_load(path, &back); check("and read", !memcmp(&o, &back, sizeof o));
+      FILE *t = fopen(path, "w"); fputs("{\"volume\": 40, \"highest\": \"x\", \"average\": -99, \"low_cut\": -3}", t); fclose(t); output_load(path, &back);
+      check("but only what is in range", back.volume == 0 && back.protect && back.highest == -1 && back.average == -30 && back.low_cut == 0);
+      snprintf(path, sizeof path, "%s/no/output.json", argv[3]); output_load(path, &back); check("no file: as at first, and it says when it cannot save", back.protect && back.highest == -1 && output_save(path, &o));
+      o = (struct sacl_output)SACL_OUTPUT_FIRST; player_output(&o); player_lock(); sacl_board_remove(b, "cleanboost"); player_unlock();
+      snprintf(path, sizeof path, "%s/tone.wav", argv[3]); }
     srand(1);
     static const char *const kind[] = { "delay", "equalizer", "looper4", "mixer", "forward", "tuner" };
     for (int i = 0; i < 300; i++) {

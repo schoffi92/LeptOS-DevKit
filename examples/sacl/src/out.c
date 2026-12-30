@@ -45,6 +45,7 @@ void sacl_out_put(struct sacl_out *o, const char *name, const float *frames, uin
         uint32_t k = count < PIECE ? count : PIECE, fits = wait ? k : audio_space(&o->stream);
         memcpy(x, frames, (size_t)k * o->channels * sizeof(float));
         sacl_guard(&o->fault, x, k * o->channels);
+        if (o->protect) sacl_protect_process(o->protect, x, k);
         for (uint32_t i = 0; i < k * o->channels; i++) {
             float v = x[i] * 32767;
             pcm[i] = (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v < 0 ? v - 0.5f : v + 0.5f);

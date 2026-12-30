@@ -1,33 +1,110 @@
 # LeptOS SACL
 
-SoftwareAudioCardLayer: a software sound card for LeptOS, in C. It is free
-software; its parts have different licences (see [Licences](#licences)).
+SoftwareAudioCardLayer: a software sound card for LeptOS, in C. It compiles on
+LeptOS itself, with the compiler that is there ([how](#on-leptos-itself)), and
+on Linux and FreeBSD. It is free software; its parts have different licences
+(see [Licences](#licences)).
 
-**It is not a sound card yet.** That needs a way to register one with
-LeptOS's `audiod`, which there is not so far. What is here: fourteen pedals,
-the board that runs them (`src/board.h`), a window to use them in, and how
-effects and pedals are made (`include/sacl_effect.h` and the file types
-below, still open to change).
+What other programs play, or the microphone, goes through effect pedals, and
+from there to the speakers, to a recorder or to any program that listens
+([A sound card](#a-sound-card)). What is here: that, fourteen pedals, the
+board that runs them (`src/board.h`), a window to use them in, and how effects
+and pedals are made (`include/sacl_effect.h` and the file types below, still
+open to change).
+
+## Building it
+
+SACL is made for LeptOS, Debian, Ubuntu and FreeBSD; Windows is to come. What
+there is on each so far:
+
+| | LeptOS | Linux, FreeBSD |
+|---|---|---|
+| compiles there, with the system's own compiler | yes: `build-leptos.sh` | yes: `build.sh` |
+| the engine, the pedals, `boardrun`, `fxrun` (on WAV files) | yes | yes |
+| a pedal that crashes or gets stuck is muted, the others play on | yes | yes |
+| live sound, a sound card | yes | not yet |
+| the window | yes | not yet |
+
+On Linux and FreeBSD (for LeptOS see [below](#on-leptos-itself)):
 
 ```sh
-examples/sacl/build.sh          # on Linux or WSL: sacl.lapp and the pedals
-examples/sacl/build.sh test     # and their tests, here and in the simulator
-examples/sacl/test/run_window_tests.sh      # the window's (needs ports/vnc built)
+./build.sh          # this system's in build/SYSTEM, and the pedals' packs
+./build.sh test     # and the tests
 ```
 
-Not yet tried on LeptOS itself: the window has run only in the devkit's
+It needs a C compiler, zlib and Python 3 (Debian and Ubuntu: `apt install gcc
+zlib1g-dev python3`; FreeBSD: `pkg install python3`). For LeptOS too, on Linux
+or WSL, it needs the [LeptOS devkit](https://github.com/schoffi92/LeptOS-DevKit)
+in the folder `LeptOS-DevKit` beside this one, or anywhere:
+
+```sh
+export LEPTOS_DEVKIT=/path/to/LeptOS-DevKit
+./build.sh          # and now sacl.lapp as well
+test/run_window_tests.sh      # the window's (needs the devkit's ports/vnc built)
+```
+
+**Compilers.** GCC 9, 14 and 15 and clang 21 (FreeBSD's) build it and pass the
+tests; for another than `cc`, `CC=gcc-14 ./build.sh`.
+
+### On LeptOS itself
+
+LeptOS's own compiler does it too; nothing else is needed. It has to be a LeptOS
+from 30 December 2026 on, for its `libsound`. In a Terminal:
+
+```sh
+curl -fL -o sacl.tar.gz https://github.com/schoffi92/SoftwareAudioCardLayer/archive/refs/heads/main.tar.gz
+mkdir sacl && tar -xf sacl.tar.gz -C sacl --strip-components=1 && cd sacl
+sh build-leptos.sh          # sacl.lapp; "sh build-leptos.sh test": and tests
+sudo pkg install sacl.lapp
+```
+
+Without a pack key of your own (`~/.config/leptos/pack.key`) the pack is not
+signed: `sudo pkg install --allow-untrusted sacl.lapp`. Its pedals work on
+LeptOS only. `leptos.json` tells LeptOS's devkit the same.
+
+That compiler, TinyCC, has no C11 atomics (`src/atom.h` has what SACL needs
+instead) and does not optimize: the pedals sound the same, bit for bit, on the
+three example boards, but take longer (30 seconds of sound through the guitar
+board: 5.5 s, not 4.3 s, start and all, in the simulator). So the pack that
+`build.sh` makes on a PC is the better one for daily use.
+`test/run_tinycc_tests.sh` runs `build-leptos.sh` in the simulator, with
+LeptOS's TinyCC out of the devkit.
+
+### Packs, and what was tested
+
+A pack works on each system it holds the effect for. `build.sh` puts in what
+is in `build/`: run `./build.sh native` on another system, and copy its
+`build/SYSTEM` here (with its times: `cp -p`, `scp -p`). For Linux, build on
+an old one: what a new Debian or Ubuntu makes may not load on older ones.
+
+Tested on Ubuntu 26.04 and 20.04 and on FreeBSD 14.5, all x86_64 (FreeBSD in
+an emulated machine, without the thread checker, which does not run there).
+Not yet tried on LeptOS itself: that part has run only in the devkit's
 simulator.
+
+What the processes cost: in one process a pedal that does next to nothing
+takes a microsecond or two of each block, in one of its own about 100, be the
+block small or large. That was in WSL, which is a virtual machine; a real one
+may be quicker. With blocks of 64 frames at 48 kHz (1.3 ms) some eight pedals
+are as many as go in time so, and 32 together are no trouble. Measure your
+own machine, SYSTEM as in `build/`:
+
+```sh
+mkdir -p /tmp/pedals /tmp/cache && cp pedals/*/*.saclpedal /tmp/pedals
+build/SYSTEM/bin/cellbench /tmp/pedals /tmp/cache build/SYSTEM/bin/sacl-cell
+```
 
 ## The window
 
 `sacl.lapp` shows a board as pedals in a row, from left to right as the sound
 goes. "Sound file" takes a WAV file and "Play" sends it through the board to
 the speakers, again and again; everything can be changed meanwhile. Without a
-file it plays silence, for pedals that make sounds of their own. (What other
-programs play cannot come in before `audiod` takes a software sound card.)
+file it plays silence, for pedals that make sounds of their own.
 
 | | |
 |---|---|
+| Ctrl+D, Sound, Sound card | what other programs play, or the microphone, through the pedals: below |
+| Ctrl+U, Sound, Output | the volume, and the speakers' protection: below |
 | Ctrl+E, "Add pedal" | another pedal, after the chosen one |
 | drag a knob up or down; the wheel | turn it; with Shift, finely. A double click: as it was at first |
 | a switch | the next choice, or a menu if there are more than two |
@@ -49,6 +126,65 @@ settings and sound files, but what it had recorded itself is lost.
 File, "Install a pedal" copies a `.saclpedal` to `~/.local/share/sacl/pedals`.
 A pedal is a program and can do all that you can: install only what you trust.
 A file is read whole, its first five minutes at most.
+
+### A sound card
+
+Sound, "Sound card" (Ctrl+D) makes SACL one until it ends, or you switch it
+off there. You choose what goes through the pedals:
+
+| | |
+|---|---|
+| What programs play | with "Heard on the speakers", all of it is heard through the pedals, and no longer past them |
+| The microphone | what programs play is heard as before. Use headphones: near the speakers it howls |
+| Only what I link to it | nothing by itself |
+
+In LeptOS's "Sound Links" (Settings), in `soundctl` and for other programs it
+is the node `SACL`: two inputs, left and right, and four outputs. The first two
+are what comes from the pedals, the others the sound as it came in, so that a
+recorder can have both:
+
+    record --from SACL:0 with-pedals.wav
+    record --from SACL:2 as-it-was.wav
+
+A sound file you play is mixed to what comes in. You must be in the group
+`audio` (`sudo usermod -s NAME`; LeptOS's first account is).
+
+- **Delay.** 5.3 ms for the node, 1.5 ms for the protection, and what the
+  pedals need; LeptOS itself keeps up to about 40 ms ready for the card.
+- **Forward** is then a node of its own under its name, not a program's sound,
+  which would come in again and go round. A program can have four nodes: SACL
+  itself and three of these.
+- **A busy computer.** LeptOS runs a node's thread at once when a block is due,
+  but not the processes the pedals run in: only root may ask for that. A block
+  that is late for it is silent (`soundctl top` counts them). Not yet tried on
+  a real, busy machine.
+- If the computer's card does not run at 48 kHz, the sound goes past the
+  pedals, and SACL says so.
+- If SACL ends or crashes, or `audiod` does, sound goes on without it, and a
+  new `audiod` gets the card again.
+- LeptOS has a protection of its own for the speakers, after SACL's
+  (the devkit's `docs/sound.md`). Both stay on.
+
+### The output, and the speakers' protection
+
+It is the last thing before `audiod`, after all pedals, and on from the start.
+What Forward sends to a channel of its own goes through one like it; files
+that pedals write are as the pedals made them. The settings are for the
+computer, not for a board: `~/.config/sacl/output.json`.
+
+| | At first | |
+|---|---|---|
+| Volume | 0 dB | down to -60 dB, which is silence |
+| Highest level | -1 dB | no sample gets louder. The sound is turned down 1.5 ms before a peak comes, so it does not crackle |
+| Long-term level | -6 dB | what stays loud is turned down slowly: that is what burns speakers. A full sine has -3 dB, and loud music some -10 |
+| Low cut | 20 Hz | takes away a constant offset and rumble, 12 dB an octave. Higher for small speakers, which cannot play bass but suffer from it |
+
+The words beside "Level" say by how much the sound is held down just now. All
+sound is 1.5 ms late by this, also with the protection off.
+
+It does not know your speakers, nor how far the amplifier is turned up: it
+limits SACL's own sound, and several channels, or other programs, add up after
+it. Turn the amplifier up slowly.
 
 ## Without the window
 
@@ -126,8 +262,8 @@ A ZIP file:
 
 | | |
 |---|---|
-| `effect.json` | `id`, `name`, `version`, `author`, `licence`, `api` (1), `library`, `source` |
-| `effect.so` | the effect, for LeptOS: `include/sacl_effect.h` |
+| `effect.json` | `id`, `name`, `version`, `author`, `licence`, `api` (1), `source` |
+| `lib/SYSTEM.so` | the effect (`include/sacl_effect.h`), for each system it was built for: `leptos-x86_64`, `linux-x86_64`, `freebsd-x86_64`, and `aarch64` for ARM |
 | `src/` | its source |
 | `LICENSE` | |
 
@@ -267,23 +403,33 @@ A change to a file here comes under that file's licence.
 | `include/sacl_effect.h` | what an effect is, in C |
 | `src/board.c` | a pedalboard that runs, and can be changed meanwhile |
 | `src/shelf.c` | finds and loads the pedals of a folder |
+| `src/system.h`, `tools/system.sh` | the systems' names |
 | `src/effect.c` | opens an effect's library, and checks it |
 | `src/cell.c`, `tools/cell.c` | an effect in a process of its own: SACL's side, and the program in it |
 | `src/wire.c` | calls between the two |
+| `src/atom.h` | values that two threads share, for TinyCC too |
 | `src/pack.c`, `src/json.c` | read the packs, and read and write JSON |
 | `src/guard.c` | mutes an effect gone wrong |
+| `src/protect.c` | the volume and the speakers' protection |
 | `src/wav.c` | reads and writes WAV files |
 | `src/record.c` | writes what comes to a WAV file, never over another |
 | `src/out.c` | a named channel of `audiod`'s |
 | `app/sacl.c`, `app/draw.c` | the window; smooth round shapes |
-| `app/player.c` | a sound file through the board to `audiod` |
+| `app/output.c` | the output's settings in a file |
+| `app/player.c` | a sound file, or what comes in, through the board to `audiod` |
+| `app/card.c` | SACL as a sound card, by LeptOS's `libsound` |
 | `pedals/NAME/` | a pedal: its effect in C, `effect.json`, `pedal.json`, `face.png` |
 | `tools/boardrun.c` | runs a pedalboard on a WAV file |
+| `tools/cellbench.c` | measures what it costs to run effects in processes of their own |
 | `tools/fxrun.c` | runs an effect on a WAV file |
 | `tools/pack_pedal.py` | checks a pedal against its effect, and packs both |
+| `build-leptos.sh`, `leptos.json` | the build on LeptOS itself, and what its devkit reads about it |
+| `tools/packpedal.c` | packs them on LeptOS, where there is no Python; it does not check |
+| `tools/sources.sh` | which files each program is made of |
 | `tools/make_face.py` | draws `face.png` from `pedal.json` |
 | `tools/check_board.py` | checks a board against the pedals |
 | `boards/` | three examples |
+| `tools/devkit.sh` | finds the devkit |
 | `test/` | the tests |
 
 Not tested on LeptOS itself yet, nor heard by anyone: the tests measure. The simulator cannot open a library while

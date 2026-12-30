@@ -1,0 +1,3 @@
+# Text stays LF on every checkout: the scripts run in a Unix shell (WSL,
+# Linux), and a CR breaks their #! lines.
+* text=auto eol=lf

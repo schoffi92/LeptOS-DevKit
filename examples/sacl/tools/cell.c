@@ -5,9 +5,12 @@
  */
 #include <dlfcn.h>
 #include <pthread.h>
-#include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
+#ifndef __LeptOS__
+#include <sys/resource.h>
+#endif
+#include "atom.h"
 #include "cell.h"
 #include "shelf.h"
 #include "wire.h"
@@ -24,7 +27,7 @@ static uint32_t channels;
 static float *file;
 static uint32_t file_count, file_param;
 static void *made;
-static atomic_int working, ready;
+static atom_int working, ready;
 
 static void *work(void *unused)
 {
@@ -66,7 +69,7 @@ static uint32_t about(char *to, const char *end)
 }
 
 /* Aligned, as an effect may want it. */
-static _Alignas(16) float sound[SACL_MAX_PORTS][CELL_FRAMES * 2];
+static float sound[SACL_MAX_PORTS][CELL_FRAMES * 2] __attribute__((aligned(16)));
 
 static uint32_t answer(const void *asked, uint32_t size, void *out)
 {
@@ -196,6 +199,11 @@ static uint32_t answer(const void *asked, uint32_t size, void *out)
 int main(int argc, char **argv)
 {
     if (argc != 3) return 2;
+#ifndef __LeptOS__
+    /* A crash is known as soon as the process is gone, and the sound waits:
+       no time for a core file. */
+    setrlimit(RLIMIT_CORE, &(struct rlimit){ 0, 0 });
+#endif
     fx = sacl_effect_open(argv[1], argv[2]);
     if (!fx) return 1;
     wire_serve(answer);

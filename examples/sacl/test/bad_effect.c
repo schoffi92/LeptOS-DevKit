@@ -4,6 +4,7 @@
 
 const struct sacl_effect *sacl_effect_entry(void)
 {
-    *(volatile int *)16 = 1;
+    volatile int *volatile nowhere = (volatile int *)16;
+    *nowhere = 1;
     return 0;
 }

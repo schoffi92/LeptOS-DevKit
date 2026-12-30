@@ -92,7 +92,7 @@ static float get(void *fx, uint32_t param)
     struct limit *l = fx;
     if (param != P_REDUCTION) return param < P_COUNT ? l->want[param] : 0;
     float g = (float)((double)l->sum / l->n / ONE);
-    return g >= 1 ? 0 : g < 0.0316f ? 30 : -20 * log10f(g);
+    return g >= 1 ? 0 : g < 0.0316f ? 30 : fminf(-20 * log10f(g), 30);
 }
 
 static void process(void *fx, float *x, uint32_t count)

@@ -74,7 +74,7 @@ static void process(void *fx, float *frames, uint32_t count)
         for (volatile int on = 1; on;) { }
         break;
     case P_CRASH:
-        *(volatile int *)16 = 1;
+        { volatile int *volatile nowhere = (volatile int *)16; *nowhere = 1; }
         break;
     }
 }

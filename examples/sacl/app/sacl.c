@@ -22,6 +22,7 @@
 
 #include "board.h"
 #include "draw.h"
+#include "output.h"
 #include "pack.h"
 #include "player.h"
 
@@ -68,7 +69,7 @@ static struct { const struct sacl_pedal *pedal; struct image *face; } faces[128]
 static struct view *view;
 static int views, highest;
 
-static MgfWidget *win, *row, *area, *status, *button_play, *place_label, *level;
+static MgfWidget *win, *row, *area, *status, *button_play, *place_label, *level, *held_label;
 static MgfMenuItem *item_repeat;
 static struct sacl_shelf *shelf;
 static struct sacl_board *board;
@@ -81,7 +82,7 @@ static float drag_from;
 static int knob_at = -1, over = -1, over_pedal = -1;    /* the control that keys turn; under the pointer */
 static double positions[SACL_BOARD_MOST][CONTROLS];     /* of knobs for several settings, 0 to 1 */
 
-enum act { NEW = 1, OPEN, KEEP, KEEP_AS, INSTALL, QUIT, ADD, TURN, LEFT, RIGHT, CABLES, ABOUT, REVIVE, REMOVE, RENAME, SOUND, PLAY, REPEAT, HELP };
+enum act { NEW = 1, OPEN, KEEP, KEEP_AS, INSTALL, QUIT, ADD, TURN, LEFT, RIGHT, CABLES, ABOUT, REVIVE, REMOVE, RENAME, SOUND, PLAY, REPEAT, OUTPUT, CARD, HELP };
 static void act(enum act a);
 
 /* The board, for one call. */
@@ -91,7 +92,7 @@ static void say(const char *s) { mgf_statusbar_message(status, s); }
 
 static void tell(const char *what, const char *why)
 {
-    char s[900];
+    char s[1000];
     snprintf(s, sizeof s, "%s%s%s", what, why ? ":\n" : "", why ? why : "");
     mgf_message(win, "warning", "ok", s);
 }
@@ -913,6 +914,141 @@ static void save_board(int as)
     free(text);
 }
 
+/* ---- The output -------------------------------------------------------------------------------- */
+
+static struct sacl_output output;
+static char output_file[400];
+static struct { MgfWidget *volume, *volume_label, *protect, *combo[3], *note; } out_;
+
+static const float highest_dB[] = { 0, -1, -3, -6, -12, -18, -24 }, average_dB[] = { 0, -3, -6, -9, -12, -18, -24, -30 }, cut_Hz[] = { 0, 20, 30, 40, 60, 80, 100, 150 };
+static const struct { const char *label, *unit, *none; const float *at; int count; } picks[3] = {
+    { "Highest level:", "dB", 0, highest_dB, 7 },
+    { "Long-term level:", "dB", "No limit", average_dB, 8 },
+    { "Low cut:", "Hz", "None", cut_Hz, 8 },
+};
+static float *picked(struct sacl_output *o, int i) { return i == 0 ? &o->highest : i == 1 ? &o->average : &o->low_cut; }
+
+static void show_output(void)
+{
+    char s[40];
+    mgf_set_value(out_.volume, (int)output.volume);
+    if (output.volume <= -60) strcpy(s, "silent"); else snprintf(s, sizeof s, "%.0f dB", (double)output.volume);
+    mgf_set_text(out_.volume_label, s);
+    mgf_set_checked(out_.protect, output.protect);
+    for (int i = 0; i < 3; i++) {
+        int best = 0;                   /* (the file may have one between these) */
+        for (int k = 1; k < picks[i].count; k++) if (fabsf(picks[i].at[k] - *picked(&output, i)) < fabsf(picks[i].at[best] - *picked(&output, i))) best = k;
+        mgf_combo_set_current(out_.combo[i], best);
+        mgf_set_enabled(out_.combo[i], output.protect);
+    }
+    mgf_set_text(out_.note, output.protect ? "SACL does not know your speakers: these are limits for its own sound, before the amplifier."
+                                           : "Off: a pedal gone wrong can now harm your speakers and your ears.");
+}
+
+/* Heard at once, while the dialog is open. */
+static void on_volume(MgfWidget *w, void *data) { (void)data; if ((int)output.volume == mgf_value(w)) return; output.volume = (float)mgf_value(w); player_output(&output); show_output(); }
+static void on_protect(MgfWidget *w, void *data) { (void)data; if (output.protect == mgf_checked(w)) return; output.protect = mgf_checked(w); player_output(&output); show_output(); }
+static void on_pick(MgfWidget *w, void *data)
+{
+    const int i = (int)(intptr_t)data, k = mgf_combo_current(w);
+    if (k < 0) return;
+    *picked(&output, i) = picks[i].at[k];
+    player_output(&output);
+}
+static void on_first(MgfWidget *w, void *data) { (void)w; (void)data; output = (struct sacl_output)SACL_OUTPUT_FIRST; player_output(&output); show_output(); }
+
+static void output_dialog(void)
+{
+    const struct sacl_output before = output;
+    const char *why = 0;
+    char s[40];
+    MgfWidget *d = mgf_dialog(win, "Output", 460, 320);
+    if (!d) return;
+    MgfWidget *col = mgf_vbox(d), *form = mgf_form(col), *line = mgf_hbox(form);
+    out_.volume = mgf_slider(line, -60, 0, (int)output.volume, 0);
+    mgf_set_stretch(out_.volume, 1);
+    out_.volume_label = mgf_label(line, "");
+    mgf_set_size_hint(out_.volume_label, 60, -1);
+    mgf_form_row(form, "Volume:", line);
+    out_.protect = mgf_checkbox(form, "Protect the speakers", output.protect);
+    mgf_form_row(form, "", out_.protect);
+    for (int i = 0; i < 3; i++) {
+        MgfWidget *c = out_.combo[i] = mgf_combobox(form);
+        for (int k = 0; k < picks[i].count; k++) {
+            if (!k && picks[i].none) strcpy(s, picks[i].none); else snprintf(s, sizeof s, "%.0f %s", (double)picks[i].at[k], picks[i].unit);
+            mgf_combo_add(c, s);
+        }
+        mgf_form_row(form, picks[i].label, c);
+    }
+    out_.note = mgf_label(col, "");
+    mgf_label_set_wrap(out_.note, 3);
+    MgfWidget *again = mgf_button(col, "Reset to defaults");
+    show_output();
+    mgf_on(out_.volume, MGF_CHANGED, on_volume, 0);
+    mgf_on(out_.protect, MGF_CHANGED, on_protect, 0);
+    for (int i = 0; i < 3; i++) mgf_on(out_.combo[i], MGF_CHANGED, on_pick, (void *)(intptr_t)i);
+    mgf_on(again, MGF_CLICKED, on_first, 0);
+    mgf_dialog_buttons(d, col, MGF_OK | MGF_CANCEL);
+    mgf_set_focus(out_.volume);
+    const int ok = mgf_dialog_run(d);
+    mgf_close(d);
+    if (!ok) { output = before; player_output(&output); return; }
+    if (memcmp(&output, &before, sizeof output) && (why = output_save(output_file, &output))) tell("They hold until SACL ends", why);
+}
+
+/* ---- A sound card ----------------------------------------------------------------------------- */
+
+static struct player_card card = { CARD_PROGRAMS, 1 };      /* as last asked for */
+static int is_card;
+static struct { MgfWidget *on, *from, *heard, *note; } card_;
+
+static void show_card(MgfWidget *w, void *data)
+{
+    (void)w; (void)data;
+    const int on = mgf_checked(card_.on), from = mgf_combo_current(card_.from), heard = mgf_checked(card_.heard);
+    mgf_set_enabled(card_.from, on);
+    mgf_set_enabled(card_.heard, on);
+    mgf_set_text(card_.note, !on ? "Now only a sound file goes through the pedals."
+                 : from == CARD_MICROPHONE && heard ? "Use headphones: a microphone near the speakers howls."
+                 : from == CARD_LINKS ? "Link it in Settings, Sound Links. Its first two outputs come from the pedals, the others are the sound as it came in."
+                 : heard ? "All that you hear goes through the pedals. The sound file is played with it."
+                 : "Record it from SACL, or link it in Settings, Sound Links. What programs play is heard as before.");
+}
+
+static void card_dialog(void)
+{
+    MgfWidget *d = mgf_dialog(win, "Sound Card", 460, 225);
+    if (!d) return;
+    MgfWidget *col = mgf_vbox(d);
+    card_.on = mgf_checkbox(col, "SACL is a sound card for other programs", is_card);
+    MgfWidget *form = mgf_form(col);
+    card_.from = mgf_combobox(form);
+    mgf_combo_add(card_.from, "What programs play");
+    mgf_combo_add(card_.from, "The microphone");
+    mgf_combo_add(card_.from, "Only what I link to it");
+    mgf_combo_set_current(card_.from, card.from);
+    mgf_form_row(form, "Through the pedals:", card_.from);
+    card_.heard = mgf_checkbox(form, "Heard on the speakers", card.heard);
+    mgf_form_row(form, "", card_.heard);
+    card_.note = mgf_label(col, "");
+    mgf_label_set_wrap(card_.note, 3);
+    show_card(0, 0);
+    mgf_on(card_.on, MGF_CHANGED, show_card, 0);
+    mgf_on(card_.from, MGF_CHANGED, show_card, 0);
+    mgf_on(card_.heard, MGF_CHANGED, show_card, 0);
+    mgf_dialog_buttons(d, col, MGF_OK | MGF_CANCEL);
+    mgf_set_focus(card_.on);
+    const int ok = mgf_dialog_run(d), on = mgf_checked(card_.on);
+    const struct player_card c = { (enum card_from)mgf_combo_current(card_.from), mgf_checked(card_.heard) };
+    mgf_close(d);
+    if (!ok || (on == is_card && (!on || (c.from == card.from && c.heard == card.heard)))) return;
+    card = c;
+    const char *why = player_card(on ? &card : 0);
+    is_card = on && !why;
+    if (why) tell("SACL cannot be a sound card", why);
+    else say(on ? "SACL is a sound card now, until it ends" : "SACL is no sound card any more");
+}
+
 /* ---- Pedals ----------------------------------------------------------------------------------- */
 
 struct offer { MgfWidget *list; char id[256][SACL_ID]; char about[256][200]; int count; };
@@ -1132,12 +1268,20 @@ static void tick(void *unused)
     }
     player_place(&at, &length);
     if (length > 0) snprintf(s, sizeof s, "%d:%02d / %d:%02d", (int)at / 60, (int)at % 60, (int)length / 60, (int)length % 60);
-    else snprintf(s, sizeof s, now == PLAYER_PLAYING ? "silence comes in" : "no sound file");
+    else snprintf(s, sizeof s, is_card ? "a sound card" : now == PLAYER_PLAYING ? "silence comes in" : "no sound file");
     if (strcmp(s, last)) { strcpy(last, s); mgf_set_text(place_label, s); }
     const float peak = player_peak();
     loud = peak > loud * 0.85f ? peak : loud * 0.85f;
     mgf_set_value(level, (int)(100 * (loud > 1 ? 1 : loud)));
-    if (peak > 1) say("Too loud: it is cut off. A limiter at the end helps");
+    if (peak > 1) say("Too loud: it is cut off. Sound, Output has a protection");
+    /* What the protection takes away, for a second after. */
+    static float most;
+    static int since;
+    static char told[40];
+    const float down = player_held();
+    if (down >= most || ++since > 20) { most = down; since = 0; }
+    if (!output.protect) strcpy(s, "not protected"); else if (most >= 0.5f) snprintf(s, sizeof s, "protected: -%.0f dB", (double)most); else strcpy(s, "protected");
+    if (strcmp(s, told)) { strcpy(told, s); mgf_set_text(held_label, s); }
     if (!mgf_popup_top() && player_words(w, sizeof w)) say(w);
 }
 
@@ -1178,12 +1322,14 @@ static void act(enum act a)
     case SOUND: choose_sound(); return;
     case PLAY: player_play(player_state() != PLAYER_PLAYING); return;
     case REPEAT: player_repeat(mgf_menu_item_checked(item_repeat)); return;
+    case OUTPUT: output_dialog(); return;
+    case CARD: card_dialog(); return;
     case HELP:
         mgf_message(win, "info", "ok",
                     "Knobs: drag up and down (Shift: finely), or use the wheel. A double click sets one as it was at first.\n"
                     "Pedals: drag one to another place. The switch above it turns it on and off. A right click has more.\n"
                     "Keys: Left and Right go from knob to knob, Up and Down turn it, Space presses.\n\n"
-                    "So far a sound file goes through the board, not what other programs play: that needs LeptOS's audiod to take a software sound card.");
+                    "A sound file goes through the board, or, with Sound, Sound card, what other programs play or the microphone.");
         return;
     }
 }
@@ -1253,6 +1399,9 @@ static void build(void)
     item_repeat = entry(m, "&Repeat it", NULL, REPEAT);
     mgf_menu_item_set_checkable(item_repeat, 1);
     mgf_menu_item_set_checked(item_repeat, 1);
+    mgf_menu_add_separator(m);
+    entry(m, "Sound &card...", "Ctrl+D", CARD);
+    entry(m, "&Output...", "Ctrl+U", OUTPUT);
     mgf_menubar_add(bar, "&Sound", m);
     m = mgf_menu_new();
     entry(m, "How it &works", NULL, HELP);
@@ -1270,6 +1419,8 @@ static void build(void)
     mgf_label(bar, "Level");
     level = mgf_progress(bar, 100);
     mgf_set_size_hint(level, 140, -1);
+    held_label = mgf_label(bar, "");
+    mgf_set_size_hint(held_label, 150, -1);
     status = mgf_statusbar(win);
 
     MgfWidget *col = mgf_vbox(win);
@@ -1295,8 +1446,8 @@ int main(int argc, char **argv)
     if ((!h || !*h) && (pw = getpwuid(getuid()))) h = pw->pw_dir;
     if (!h || strlen(h) >= sizeof home) { fprintf(stderr, "sacl: you have no home folder\n"); return 1; }
     strcpy(home, h);
-    static const char *const made[] = { "/.cache", "/.cache/sacl", "/.local", "/.local/share", "/.local/share/sacl", "/.local/share/sacl/pedals" };
-    for (int i = 0; i < 6; i++) { snprintf(cache, sizeof cache, "%s%s", home, made[i]); folder(cache); }
+    static const char *const made[] = { "/.cache", "/.cache/sacl", "/.config", "/.config/sacl", "/.local", "/.local/share", "/.local/share/sacl", "/.local/share/sacl/pedals" };
+    for (int i = 0; i < 8; i++) { snprintf(cache, sizeof cache, "%s%s", home, made[i]); folder(cache); }
     snprintf(cache, sizeof cache, "%s/.cache/sacl", home);
     /* A file name without a folder, in a pedal, is one in the home folder. */
     static char given[1200];
@@ -1313,6 +1464,9 @@ int main(int argc, char **argv)
     build();
     if (!(shelf = sacl_shelf_new(pedals, linked ? 0 : cache)) || !(board = player_start(shelf))) { tell("SACL cannot start", "not enough memory"); return 1; }
     sacl_shelf_cells(shelf, CELL);
+    snprintf(output_file, sizeof output_file, "%s/.config/sacl/output.json", home);
+    output_load(output_file, &output);
+    player_output(&output);
     new_board();
     if (argc > 1) open_board(given);
     mgf_set_focus(row);

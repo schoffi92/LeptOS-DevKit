@@ -7,11 +7,11 @@
  * no effect is to blame.
  */
 #include <pthread.h>
-#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include "atom.h"
 #include "cell.h"
 #include "wire.h"
 
@@ -33,15 +33,16 @@ struct cell {
     const struct kind *kind;
     struct wire wire;
     pthread_mutex_t talk;       /* one call at a time */
-    atomic_uint call, limit;    /* the number of the one that waits, and how long it may; 0: none */
+    atom_uint call, limit;      /* the number of the one that waits, and how long it may; 0: none */
     unsigned seen, ticks;       /* the watching thread's */
-    atomic_int fault;
+    atom_int fault;
     uint32_t channels, latency, tail, sent;
-    _Atomic float value[VALUES];
+    atom_float value[VALUES];
     char *text[VALUES];         /* as last asked for */
     char name[64], file[512];
     float sound[CELL_FRAMES * 2];
-    _Alignas(8) char out[WIRE_MOST], in[WIRE_MOST];
+    /* (TinyCC knows no _Alignas) */
+    char out[WIRE_MOST] __attribute__((aligned(8))), in[WIRE_MOST] __attribute__((aligned(8)));
 };
 
 /* ---- The thread that watches ------------------------------------------------ */
@@ -115,7 +116,7 @@ static uint32_t ask(struct cell *c, struct cell_call head, uint32_t more, unsign
     const size_t start = sizeof a + (n >= (int)sizeof a && a.values <= VALUES ? a.values : 0) * sizeof(float);
     if (n < (int)sizeof a || (size_t)n < start || (a.values && a.values != values)) {
         int fine = SACL_FINE;
-        atomic_compare_exchange_strong(&c->fault, &fine, SACL_CRASHED);
+        atom_change(&c->fault, &fine, SACL_CRASHED);
         return 0;
     }
     for (uint32_t i = 0; i < a.values; i++) { float v; memcpy(&v, c->in + sizeof a + i * sizeof v, sizeof v); c->value[i] = v; }
@@ -140,7 +141,7 @@ static uint32_t simple(struct cell *c, struct cell_call head, unsigned limit)
 static void nonsense(struct cell *c)
 {
     int fine = SACL_FINE;
-    atomic_compare_exchange_strong(&c->fault, &fine, SACL_CRASHED);
+    atom_change(&c->fault, &fine, SACL_CRASHED);
 }
 
 static struct cell *start(const char *program, const char *library, const char *id, const struct kind *kind)
@@ -275,7 +276,7 @@ static void *cell_load(void *fx, uint32_t param, const float *frames, uint32_t c
         if (good != 1) break;
         if (i == LONG * TICK / 5) {
             int fine = SACL_FINE;
-            if (atomic_compare_exchange_strong(&c->fault, &fine, SACL_STUCK)) wire_kill(&c->wire);
+            if (atom_change(&c->fault, &fine, SACL_STUCK)) wire_kill(&c->wire);
             return 0;
         }
         nanosleep(&(struct timespec){ 0, 5000000 }, 0);

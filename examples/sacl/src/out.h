@@ -9,6 +9,7 @@
 #include <stdint.h>
 #include <audio.h>
 #include "guard.h"
+#include "protect.h"
 
 struct sacl_out {
     uint32_t rate, channels;
@@ -18,6 +19,7 @@ struct sacl_out {
     enum sacl_fault fault;
     uint32_t again;             /* frames until audiod is asked again */
     uint64_t lost;              /* frames nobody hears */
+    struct sacl_protect *protect;       /* 0, or the caller's: what it is sent goes through it */
 };
 
 void sacl_out_init(struct sacl_out *o, uint32_t rate, uint32_t channels);

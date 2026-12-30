@@ -3,15 +3,16 @@
  * test_board PEDALS CACHE BOARDS TMP [thread]
  * PEDALS has .saclpedal files with effects for this machine; "thread": only
  * what the thread checker is for. With SACL_CELL, the path of tools/cell.c's
- * program, every effect gets a process of its own. */
+ * program, every effect gets a process of its own. CACHE "-": the effects are
+ * linked to this program. */
 #include <math.h>
 #include <pthread.h>
-#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include "atom.h"
 #include "board.h"
 #include "json.h"
 #include "pack.h"
@@ -222,8 +223,8 @@ static void boards(const char *folder)
 
 /* ---- Random changes, with the sound in a thread of its own ------------------ */
 
-static atomic_int stop;
-static atomic_uint blocks;
+static atom_int stop;
+static atom_uint blocks;
 static void *sound(void *arg)
 {
     float s[512];
@@ -232,7 +233,7 @@ static void *sound(void *arg)
         for (int i = 0; i < 512; i++) s[i] = 0.2f * (float)((i * 37) % 101 - 50) / 50;
         sacl_board_process(B, s, 256);
         for (int i = 0; i < 512; i++) if (!isfinite(s[i])) { printf("FAIL a bad number came out\n"); exit(1); }
-        blocks++;
+        blocks = blocks + 1;
         usleep(200);            /* as it would wait for the sound card */
     }
     return 0;
@@ -309,6 +310,9 @@ static void cells(const char *cache)
         for (int k = 0; k < 2 * RATE; k++) x[k] = 0.1f;
         run(RATE); check("and heard", top(RATE / 2, RATE) > 0.5f);
     }
+#ifdef __LeptOS__
+    (void)cache;                /* (what follows needs pkill, and a pack that is broken) */
+#else
     /* One with settings, words and a file comes back with them. */
     { struct wav_out o; float v, w; char s[64] = "";
       fresh(); open_text(BOARD(PEDAL("l", "looper4", "") "," PEDAL("f", "forward", "")));
@@ -326,13 +330,14 @@ static void cells(const char *cache)
     sacl_shelf_cells(bad_ones, getenv("SACL_CELL"));
     check("a library that crashes when it is loaded", !sacl_shelf_find(bad_ones, "cleanboost", &why) && is(why, "an effect's library does not load"));
     sacl_shelf_free(bad_ones);
+#endif
 }
 
 int main(int argc, char **argv)
 {
     if (argc < 5) return 2;
     tmp = argv[4];
-    shelf = sacl_shelf_new(argv[1], argv[2]);
+    shelf = sacl_shelf_new(argv[1], strcmp(argv[2], "-") ? argv[2] : 0);
     if (getenv("SACL_CELL")) { sacl_shelf_cells(shelf, getenv("SACL_CELL")); if (argc == 5) cells(argv[2]); }
     fresh();
     if (argc == 5) {

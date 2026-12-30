@@ -6,9 +6,11 @@ import ctypes
 import glob
 import json
 import os
+import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SYSTEM = subprocess.run(["sh", HERE + "/tools/system.sh"], stdout=subprocess.PIPE, universal_newlines=True).stdout.strip()
 WHOLE, TRIGGER, OUTPUT, FILE, SAVE, TEXT, LIVE = 1, 4, 8, 16, 32, 64, 128
 
 
@@ -25,7 +27,7 @@ class Effect(ctypes.Structure):
 
 
 def ask(effect):
-    entry = ctypes.CDLL("%s/build/host/%s.so" % (HERE, effect)).sacl_effect_entry
+    entry = ctypes.CDLL("%s/build/%s/%s.so" % (HERE, SYSTEM, effect)).sacl_effect_entry
     entry.restype = ctypes.POINTER(Effect)
     fx = entry().contents
     return fx, {fx.params[i].id.decode(): fx.params[i] for i in range(fx.param_count)}

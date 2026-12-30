@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MIT
  *
  * sacl_effect.h - what an effect for LeptOS SACL (SoftwareAudioCardLayer)
- * is: a shared library, effect.so, that gives SACL one struct sacl_effect.
+ * is: a shared library that gives SACL one struct sacl_effect.
  * It comes in a .saclfx file, alone or inside a pedal (.saclpedal).
  *
  * SACL calls an effect's functions one at a time, never two at once (but
@@ -162,7 +162,7 @@ struct sacl_effect {
     const struct sacl_ports *ports;     /* 0: one input, one output */
 };
 
-/* The one function effect.so exports. */
+/* The one function it exports. */
 const struct sacl_effect *sacl_effect_entry(void);
 
 #ifdef __cplusplus

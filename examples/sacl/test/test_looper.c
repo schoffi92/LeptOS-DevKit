@@ -16,6 +16,7 @@ static uint32_t id(const char *s)
 {
     for (uint32_t i = 0; i < fx->param_count; i++) if (!strcmp(fx->params[i].id, s)) return i;
     printf("no parameter %s\n", s); exit(1);
+    return 0;
 }
 static void set(const char *s, float v) { fx->set(L, id(s), v); }
 static float get(const char *s) { return fx->get(L, id(s)); }
@@ -147,7 +148,7 @@ int main(void)
     { float x[512]; uint32_t a1 = fx->files->save(L, id("save2"), 0, x, 256); set("slot2", 2); play(500, 0.1f, 0); set("slot2", 1); play(500, 0, 0);
       check("changed while it is saved: not a mixture", a1 == 256 && fx->files->save(L, id("save2"), 256, x, 256) == SACL_CHANGED); }
     { void *late = fx->files->load(L, id("file1"), w, RATE / 2); int i;
-      for (i = 1; i < 5; i++) { char n[8]; sprintf(n, "clear%d", i); set(n, 1); }
+      for (i = 1; i < 5; i++) { char n[20]; sprintf(n, "clear%d", i); set(n, 1); }
       play(1000, 0, 0); set("slot4", 2); play(RATE / 3, 0.2f, 0);
       check("not while the first loop is recorded", !fx->files->install(L, id("file1"), late));
       set("slot4", 1); play(1000, 0, 0);

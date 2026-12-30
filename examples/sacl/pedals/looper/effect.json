@@ -7,6 +7,5 @@
   "author": "LeptOS SACL",
   "licence": "GPL-2.0-only",
   "api": 1,
-  "library": "effect.so",
   "source": "src/looper.c"
 }

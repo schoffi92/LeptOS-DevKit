@@ -6,7 +6,7 @@ from rfb import Client
 
 PART, PORT, SACL = sys.argv[1], int(sys.argv[2]), os.environ["SACL"]
 LEFT, RIGHT, UP, DOWN, HOME, DEL, F1 = 0xFF51, 0xFF53, 0xFF52, 0xFF54, 0xFF50, 0xFFFF, 0xFFBE
-ENTER, ESC, CTRL, SHIFT = 0xFF0D, 0xFF1B, 0xFFE3, 0xFFE1
+ENTER, ESC, CTRL, SHIFT, TAB = 0xFF0D, 0xFF1B, 0xFFE3, 0xFFE1, 0xFF09
 
 def tone(path, hz=220, seconds=2, rate=48000):
     w = wave.open(path, "wb")
@@ -16,7 +16,7 @@ def tone(path, hz=220, seconds=2, rate=48000):
 
 class Window:
     """sacl with a board, seen and used through vncd. (left, top): the row's corner."""
-    def __init__(self, board="", prepare=None, screen="1280x800"):
+    def __init__(self, board="", prepare=None, screen="1280x800", also=""):
         self.s = s = Sim("sacl-" + PART, screen)
         signal.signal(signal.SIGTERM, lambda *a: sys.exit(1))
         atexit.register(s.close)
@@ -31,13 +31,14 @@ class Window:
         self.seen = 0
         open(s.root + "/tmp/pw", "w").write("secret99\n\n")
         lept = lambda p, a="", uid=0: s.lept(p, a, uid).replace(DK + "/lib", WORK + "/lib")
-        s.run("%s & %s < /tmp/pw > /tmp/pw.log; %s > /tmp/vncd.log 2>&1 & sleep 1.5; %s >> /tmp/sacl.log 2>&1; echo ended $? >> /tmp/sacl.end; sleep 1000" % (
+        s.run((lept(*also) + " > /tmp/ear.log 2>&1 & " if also else "") + "%s & %s < /tmp/pw > /tmp/pw.log; %s > /tmp/vncd.log 2>&1 & sleep 1.5; %s >> /tmp/sacl.log 2>&1; echo ended $? >> /tmp/sacl.end; sleep 1000" % (
             lept("desk", uid=1000), lept("vncpasswd"), lept("vncd", "-p %d" % PORT), lept("sacl", "--linked " + (board and "/home/jack/" + board), 1000)))
         if not check("the machine runs", wait(lambda: "listening" in s.read("/tmp/vncd.log") and "ready" in s.read("/tmp/desk.log"), 20), s.read("/tmp/vncd.log")): done()
         self.c = c = Client(PORT, "secret99")
-        c.ask(0); c.run(4)
-        self.shot("first")
         # The row's background is of one colour, nothing else has it.
+        def row(): return next((i for i in range(0, len(c.fb), 4 * 7) if bytes(c.fb[i:i + 3]) == b"\x38\x31\x2b"), None)
+        begun = time.time(); c.ask(0); wait(lambda: c.run(0.2) or row() is not None, 30); print("  after %.1f s" % (time.time() - begun)); c.run(1.5)
+        self.shot("first")
         at = next((i for i in range(0, len(c.fb), 4) if bytes(c.fb[i:i + 3]) == b"\x38\x31\x2b"), None)
         if not check("the window is there", at is not None, s.read("/tmp/sacl.log") + s.read("/tmp/sacl.end")): done()
         self.left, self.top = at // 4 % c.w, at // 4 // c.w
@@ -178,6 +179,67 @@ def part_sound():
     check("stopped, played again, the board changed meanwhile", w.alive(), w.s.read("/tmp/sacl.log"))
     done()
 
+def part_output():
+    w = Window("own.saclboard", lambda home: board(home, "O", "cleanboost"))
+    conf = w.s.root + "/home/jack/.config/sacl/output.json"
+    w.keys(CTRL, ord("u"), wait=1); w.shot("dialog")
+    w.keys(ESC, wait=0.6); check("looked at, not changed: no file", not os.path.exists(conf))
+    w.keys(CTRL, ord("u"), wait=1); w.keys(LEFT); w.keys(LEFT); w.keys(ESC, wait=0.6); check("cancelled: no file", not os.path.exists(conf))
+    w.keys(CTRL, ord("u"), wait=1); w.keys(LEFT); w.keys(LEFT); w.keys(TAB); w.keys(ord(" ")); w.shot("off"); w.keys(ENTER, wait=0.8); w.shot("unprotected")
+    try: got = json.load(open(conf))
+    except (OSError, ValueError) as e: got = str(e)
+    check("the volume down, the protection off: saved", got == {"format": 1, "volume": -2, "protect": False, "highest": -1, "average": -6, "low_cut": 20}, got)
+    w.keys(CTRL, ord("u"), wait=1); w.keys(TAB); w.keys(ord(" ")); w.keys(ENTER, wait=0.8)
+    check("and on again", json.load(open(conf))["protect"] is True)
+    w.answer("/home/jack/a.wav"); w.keys(CTRL, ord("f"), wait=1); w.keys(CTRL, ord("p"), wait=1); w.shot("plays"); check("it plays", w.alive())
+    done()
+
+def part_card():
+    """SACL as a sound card, with LeptOS's audiod: what goes where, and how loud (ear.c)."""
+    w = Window("own.saclboard", lambda home: board(home, "Card", "cleanboost", "forward"), also=("ear", "/tmp/ear Programs SACL Guitar sim"))
+    def now():
+        links, loud = set(), {}
+        for l in w.s.read("/tmp/ear").splitlines():
+            k, a, b = l.split(" ")
+            if k == "link": links.add((a, b))
+            else: loud[a] = float(b)
+        return links, loud
+    near = lambda name, v: abs(now()[1].get(name, -1) - v) < 0.02 * max(v, 0.1)
+    both = lambda a, b: {("%s:%d" % (a, i), "%s:%d" % (b, i)) for i in (0, 1)}
+    direct = both("Programs", "sim")
+    def see(what, f): check(what, w.until(f, 8), now())
+    see("before: what programs play goes straight to the card", lambda: now()[0] == direct and near("Programs:0", 0.1))
+    x = 46; j = json_of("boost"); k = next(c for c in j["controls"] if c.get("sets") == "boost.gain")
+    def dialog(*keys):
+        w.keys(CTRL, ord("d"), wait=0.8)
+        for k in keys: w.keys(k, wait=0.25)
+        w.shot("dialog%d" % len(keys)); w.keys(ENTER, wait=1)
+    dialog(ord(" "))
+    see("a sound card: what programs play goes through it, and no longer past it", lambda: now()[0] == both("Programs", "SACL") | both("SACL", "sim"))
+    see("the same sound comes out, by the pedals and raw", lambda: all(near("SACL:%d" % i, 0.1) for i in range(4)) and near("sim:0", 0.1))
+    w.drag(x + k["at"][0], 44 + k["at"][1] - 6, 0, -60); w.shot("louder")
+    see("a pedal turned up is heard, the raw sound is as before", lambda: now()[1].get("SACL:0", 0) > 0.3 and near("SACL:2", 0.1) and now()[1].get("sim:1", 0) > 0.3)
+    w.click(x + k["at"][0], 44 + k["at"][1] - 6, times=2)
+    x2 = x + j["size"][0] + 26; f = json_of("forward")
+    at = lambda what: next((x2 + c["at"][0], 44 + c["at"][1]) for c in f["controls"] if c.get("sets") == "forward." + what)
+    w.answer("Guitar"); w.click(*at("name"), wait=1); w.click(*at("forward"), wait=1); w.shot("forward")
+    see("Forward is a node of its own, not a program: no circle", lambda: now()[0] == both("Programs", "SACL") | both("SACL", "sim") | both("Guitar", "sim") and near("Guitar:0", 0.1) and near("Programs:0", 0.1) and near("SACL:0", 0))
+    w.click(*at("forward"), wait=1)
+    see("Forward off: its node is silent, and stays for who is linked to it", lambda: now()[0] == both("Programs", "SACL") | both("SACL", "sim") | both("Guitar", "sim") and near("SACL:0", 0.1) and near("Guitar:0", 0))
+    w.click(*at("forward"), wait=1); dialog(ord(" "))
+    see("no card any more, while Forward plays: programs are heard as before", lambda: now()[0] == direct and near("SACL:0", -1))
+    w.click(*at("forward"), wait=1)
+    dialog(ord(" "), TAB, DOWN, DOWN, TAB, ord(" "))
+    see("only what is linked to it: no links", lambda: now()[0] - both("Guitar", "sim") == direct and near("SACL:0", 0))
+    w.answer("/home/jack/a.wav"); w.keys(CTRL, ord("f"), wait=1); w.keys(CTRL, ord("p"), wait=0.6)
+    see("a sound file plays through the card", lambda: near("SACL:0", 12000 / 32768) and near("SACL:2", 0))
+    dialog(TAB, UP, TAB)
+    check("no microphone here: said", "microphone" in w.asked(), w.asked()); w.shot("nomic")
+    dialog(ord(" "), TAB, HOME, TAB, ord(" ")); see("programs again", lambda: ("SACL:0", "sim:0") in now()[0])
+    w.answer("ok"); w.keys(CTRL, ord("q"), wait=1.5)
+    see("SACL ends: all as at first", lambda: now()[0] == direct and not w.alive())
+    done()
+
 def part_forward():
     w = Window("own.saclboard", lambda home: board(home, "F", "forward"))
     j = json_of("forward")
@@ -271,11 +333,12 @@ def part_looper():
     w.answer("-"); w.keys(CTRL, ord("q"), wait=1)
     check("it does not end without a word about the loop", "recordings" in w.asked() and w.alive(), w.asked())
     w.answer("/home/jack/loop"); w.click(46 + 115, 44 + 276, wait=1)
-    try: n = wave.open(w.s.root + "/home/jack/loop.wav").getnframes()
-    except (OSError, EOFError) as e: n = 0
-    check("Save writes it", 24000 < n < 200000, n)
-    w.answer("/home/jack/loop.wav"); w.click(46 + 189, 44 + 276, wait=1); w.shot("loaded")
-    check("Load, into the second slot", w.rgb(46 + 216, 44 + 96) == "ffd34d", w.rgb(46 + 216, 44 + 96))
+    def frames():
+        try: return wave.open(w.s.root + "/home/jack/loop.wav").getnframes()
+        except (OSError, EOFError): return 0
+    check("Save writes it", w.until(lambda: 24000 < frames() < 200000, 10), frames())
+    w.answer("/home/jack/loop.wav"); w.click(46 + 189, 44 + 276, wait=1)
+    check("Load, into the second slot", w.until(lambda: w.rgb(46 + 216, 44 + 96) == "ffd34d", 10), w.rgb(46 + 216, 44 + 96)); w.shot("loaded")
     slot(1)
     w.answer("ok"); w.keys(CTRL, ord("q"), wait=1.5)
     check("saved: nothing more about recordings", "recordings" not in w.asked() and not w.alive(), w.asked())

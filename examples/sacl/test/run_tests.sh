@@ -1,102 +1,20 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-2.0-only
-# run_tests.sh - ../build.sh test runs it: the effects on this machine with
-# the address checker, then LeptOS's own fxrun with the effects out of the
-# packed pedals, in the simulator.
+# run_tests.sh - ../build.sh test runs it: run_native_tests.sh for what runs
+# on this machine, and LeptOS's own fxrun and boardrun with the effects out of
+# the packed pedals, in the simulator.
 HERE=$(cd "$(dirname "$0")/.." && pwd)
-SIM_DK=$(cd "$HERE/../.." && pwd)
+. "$HERE/tools/devkit.sh"
+SIM_DK=$DK
 . "$SIM_DK/ports/simulator.sh"
 cd "$HERE"
-CC="gcc -std=gnu11 -Wall -Wextra -Wno-misleading-indentation -Iinclude -Isrc -g -O1 -fsanitize=address,undefined"
-mkdir "$W/h"; cp "$DK/include/audio.h" "$W/h/"; ln -s "$DK/include/rat" "$W/h/rat"
 JOBS=
 job() { "$@" & JOBS="$JOBS $!"; }
 done_all() { for j in $JOBS; do wait "$j" || exit 1; done; JOBS=; }
-job $CC -o "$W/t1" test/test_looper.c pedals/looper/looper.c src/wav.c -lm
-job $CC -o "$W/t2" test/test_pedals.c src/guard.c -lm -ldl
-job $CC -I"$W/h" -o "$W/t3" test/test_out.c src/out.c src/guard.c src/record.c src/wav.c -lm
-job $CC -o "$W/fxrun" tools/fxrun.c src/guard.c src/wav.c src/record.c -lm -ldl
 BOARD="src/board.c src/shelf.c src/effect.c src/cell.c src/wire.c src/pack.c src/json.c src/guard.c src/wav.c src/record.c"
-for s in address,undefined thread; do
-    k=${s%,*}; T="gcc -std=gnu11 -Wall -Wextra -Wno-misleading-indentation -Iinclude -Isrc -g -O1 -fsanitize=$s"
-    mkdir -p "$W/$k/so" "$W/$k/packs" "$W/$k/cache" "$W/$k/tmp"
-    job $T -I"$W/h" -Iapp -o "$W/$k/player" test/test_player.c app/player.c src/out.c $BOARD -lm -ldl -lz -lpthread
-    mkdir -p "$W/$k/cache2" "$W/$k/tmp2"
-    job $T -o "$W/$k/sacl-cell" tools/cell.c src/effect.c src/wire.c -ldl -lpthread
-    mkdir -p "$W/$k/cache3" "$W/$k/tmp3" "$W/$k/cache4" "$W/$k/tmp4" "$W/$k/bad" "$W/$k/badso"
-    job $T -fPIC -shared -o "$W/$k/badso/boost.so" test/bad_effect.c
-    job $T -o "$W/$k/board" test/test_board.c $BOARD -lm -ldl -lz -lpthread
-    for e in pedals/*/effect.json; do
-        id=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["id"])' "$e")
-        job $T -fPIC -shared -o "$W/$k/so/$id.so" "$(dirname "$e")/$id.c" -lm
-    done
-done
-job $CC -o "$W/t4" test/test_effects.c -lm -ldl
-done_all
-for k in address thread; do python3 -I test/host_packs.py "$W/$k/so" "$W/$k/packs" pedals/*/*.saclpedal; python3 -I test/host_packs.py "$W/$k/badso" "$W/$k/bad" pedals/boost/*.saclpedal; done
-# Again, with every effect in a process of its own.
-for k in address thread; do
-    SACL_CELL="$W/$k/sacl-cell" "$W/$k/player" "$W/$k/packs" "$W/$k/cache3" "$W/$k/tmp3" > "$W/$k-cells.out" 2>&1 &
-    SACL_CELL="$W/$k/sacl-cell" "$W/$k/board" "$W/$k/packs" "$W/$k/cache4" boards "$W/$k/tmp4" $([ $k = address ] || echo thread) > "$W/$k-cells2.out" 2>&1 &
-done
-"$W/t4" "$W/address/so" > "$W/t4.out" 2>&1 &
-"$W/address/board" "$W/address/packs" "$W/address/cache" boards "$W/address/tmp" > "$W/t5.out" 2>&1 &
-"$W/thread/board" "$W/thread/packs" "$W/thread/cache" boards "$W/thread/tmp" thread > "$W/t6.out" 2>&1 &
-for k in address thread; do "$W/$k/player" "$W/$k/packs" "$W/$k/cache2" "$W/$k/tmp2" > "$W/$k.out" 2>&1 & done
-"$W/t1" > "$W/t1.out" 2>&1 & "$W/t2" build/host > "$W/t2.out" 2>&1 & wait
-check "a channel of audiod's, on this machine" "0 failed" "$("$W/t3" | tee "$W/t3.out" | tail -n 1)"
-check "the looper, on this machine" "0 failed" "$(tail -n 1 "$W/t1.out")"
-check "the other pedals and the guard, on this machine" "0 failed" "$(tail -n 1 "$W/t2.out")"
-check "gate, compressor, delay and limiter, on this machine" "0 failed" "$(tail -n 1 "$W/t4.out")"
-check "boards, on this machine" "0 failed" "$(tail -n 1 "$W/t5.out")"
-check "boards, with the thread checker" "0 failed 0" "$(tail -n 1 "$W/t6.out") $(grep -c "WARNING" "$W/t6.out")"
-check "the window's player" "0 failed" "$(tail -n 1 "$W/address.out")"
-check "the window's player, with the thread checker" "0 failed 0" "$(tail -n 1 "$W/thread.out") $(grep -c "WARNING" "$W/thread.out")"
-check "effects in processes of their own: the player" "0 failed 0 failed" "$(tail -qn 1 "$W"/{address,thread}-cells.out | tr '\n' ' ' | sed 's/ $//')"
-check "and boards, a crash, a stuck one" "0 failed" "$(tail -n 1 "$W/address-cells2.out")"
-check "and changes, with the thread checker" "0 failed 0" "$(tail -n 1 "$W/thread-cells2.out") $(cat "$W"/thread-cells*.out | grep -c WARNING)"
-grep -ah "FAIL\|ERROR\|WARNING" "$W"/*-cells*.out
-grep -h "FAIL\|ERROR\|WARNING" "$W"/t?.out "$W/address.out" "$W/thread.out"
-
-# What pack_pedal.py must take and refuse: pedal.json changed by one line.
-try() {     # try NAME WANT PYTHON: p is the pedal
-    rm -rf "$W/p"; cp -r pedals/boost "$W/p"
-    python3 -c "import json; f='$W/p/pedal.json'; p=json.load(open(f)); c=p['controls']; $3; json.dump(p,open(f,'w'))"
-    HOST_SO=build/host/boost.so python3 tools/pack_pedal.py "$W/p" build/leptos/boost.so LICENSE > "$W/o" 2>&1
-    check "packing: $1" "$2" "$?"
-}
-KNOB="c[0]['sets']=[{'set':'boost.gain','from':20,'to':-6},{'set':'boost.bypass','from':0,'to':0}]"
-try "a knob for several settings" 0 "$KNOB; c[0]['start']=0.5"
-try "but it needs a start" 1 "$KNOB"
-try "and ranges that exist" 1 "$KNOB; c[0]['start']=0.5; c[0]['sets'][0]['to']=99"
-try "an unknown parameter" 1 "c[0]['sets']='boost.volume'"
-try "a knob as a button" 1 "c[0]['type']='button'"
-try "a wrong choice" 1 "c[1]['choices'][1]='Off'"
-
-# Boards: the example, then with one thing changed.
-python3 tools/check_board.py boards/*.saclboard > "$W/o"; check "the example boards" 0 $?
-board() {   # board NAME WANT PYTHON: p is its pedals
-    python3 -c "import json; b=json.load(open('boards/guitar.saclboard')); p=b['pedals']; $3; json.dump(b,open('$W/b.saclboard','w'))"
-    check "board: $1" "$2" "$(python3 tools/check_board.py "$W/b.saclboard" | sed 's/^[^ ]*: //')"
-}
-board "in another order" good "p.reverse()"
-board "one pedal twice" good "p.append(dict(p[3], id='eq2'))"
-board "but not under one name" "two pedals are called eq" "p.append(p[3])"
-board "a pedal nobody has" "no such pedal: fuzz" "p[0]['pedal']='fuzz'"
-board "a setting out of range" "eq: eq.hz125 is a number from -15 to 15" "p[3]['settings']['eq.hz125']=20"
-board "a wrong choice" "octave: octave.octave is one of: 2 down, 1 down, Same, 1 up, 2 up" "p[2]['settings']['octave.octave']='3 up'"
-board "it does not start a recording" "looper: looper.slot1 is not kept: a board never starts it by itself" "p[4]['settings']['looper.slot1']='Recording'"
-two() {   # two NAME WANT PYTHON: the same for the board with two ways
-    python3 -c "import json; b=json.load(open('boards/two-ways.saclboard')); p=b['pedals']; $3; json.dump(b,open('$W/b.saclboard','w'))"
-    check "board: $1" "$2" "$(python3 tools/check_board.py "$W/b.saclboard" | sed 's/^[^ ]*: //')"
-}
-two "the mixer with the clean input" good "p[3]['in']=['input','eq']"
-two "an input with nothing on it" good "p[3]['in']=[None,'eq']"
-two "no such output" "octave: split has no output 3" "p[1]['in']=['split:3']"
-two "no cable back: that would howl" "octave: nothing before it is called mix" "p[1]['in']=['mix']"
-two "nor to itself" "eq: nothing before it is called eq" "p[2]['in']=['eq']"
-two "too many inputs" "eq: it has 1 input" "p[2]['in']=['split:1','split:2']"
-board "nor forwarding" "forward: forward.forward is not kept: a board never starts it by itself" "p[5]['settings']['forward.forward']='On'"
+DK=$DK sh test/run_native_tests.sh > "$W/native" 2>&1; NATIVE=$?
+cat "$W/native"
+check "all of that" 0 $NATIVE
 
 cp -L "$DK"/lib/*.so "$W/lib/"        # libgfx and what it needs, by their full names
 for f in "$W"/lib/*.so; do
@@ -112,7 +30,7 @@ for name in glob.glob(sys.argv[1] + "/*/*.saclpedal"):
     for part in pedal.namelist():
         if part.endswith(".saclfx"):
             fx = zipfile.ZipFile(io.BytesIO(pedal.read(part)))
-            open("%s/%s.so" % (sys.argv[2], os.path.basename(part)[:-7]), "wb").write(fx.read("effect.so"))
+            open("%s/%s.so" % (sys.argv[2], os.path.basename(part)[:-7]), "wb").write(fx.read("lib/leptos-x86_64.so"))
 # One second of a 220 Hz tone, then silence.
 w = wave.open(sys.argv[3] + "/in.wav", "wb")
 w.setnchannels(2); w.setsampwidth(2); w.setframerate(48000)
@@ -127,12 +45,12 @@ w.setnchannels(1); w.setsampwidth(2); w.setframerate(44100)
 w.writeframes(struct.pack("<h", 4000) * 22050)
 P
 for id in looper boost bench trouble tuner forward eq octave split mix; do
-    job "$DK/bin/leptos-cc" -std=gnu11 -O2 -Iinclude -Isrc -o "$W/bin/fx-$id" tools/fxrun.c src/guard.c src/wav.c src/record.c src/out.c \
-        -Wl,--no-as-needed "build/leptos/$id.so" -lgfx -lm
+    job "$DK/bin/leptos-cc" -std=gnu11 -O2 -Iinclude -Isrc -o "$W/bin/fx-$id" tools/fxrun.c src/guard.c src/wav.c src/record.c src/out.c src/protect.c \
+        -Wl,--no-as-needed "build/leptos-x86_64/$id.so" -lgfx -lm
 done
-job "$DK/bin/leptos-cc" -std=gnu11 -O2 -Iinclude -Isrc -o "$W/bin/sacl-cell" tools/cell.c src/effect.c src/wire.c -Wl,--no-as-needed build/leptos/*.so -lm
-job "$DK/bin/leptos-cc" -std=gnu11 -O2 -Iinclude -Isrc -o "$W/bin/boards" tools/boardrun.c $BOARD src/out.c \
-    -Wl,--no-as-needed build/leptos/*.so -lgfx -lz -lm
+job "$DK/bin/leptos-cc" -std=gnu11 -O2 -Iinclude -Isrc -o "$W/bin/sacl-cell" tools/cell.c src/effect.c src/wire.c -Wl,--no-as-needed build/leptos-x86_64/*.so -lm
+job "$DK/bin/leptos-cc" -std=gnu11 -O2 -Iinclude -Isrc -o "$W/bin/boards" tools/boardrun.c $BOARD src/out.c src/protect.c \
+    -Wl,--no-as-needed build/leptos-x86_64/*.so -lgfx -lz -lm
 done_all
 cp boards/*.saclboard pedals/*/*.saclpedal "$ROOT/tmp/"; cp "$W/bin/sacl-cell" "$ROOT/bin/"
 simulate <<'L'
@@ -226,7 +144,4 @@ check "on LeptOS: the bench measures its own tone" "0.0" "$(part tone | grep lef
 check "on LeptOS: too loud is muted" "fxrun: muted: far too loud exit 3" "$(part loud | grep -v = | tr '\n' ' ' | sed 's/ $//')"
 check "on LeptOS: invalid numbers are muted" "fxrun: muted: invalid numbers exit 3" "$(part invalid | grep -v = | tr '\n' ' ' | sed 's/ $//')"
 
-# Not in the simulator: these need times that mean something, or a process.
-"$W/fxrun" build/host/trouble.so "$ROOT/tmp/in.wav" "$W/o.wav" 3:slow=1 > "$W/o" 2>&1; check "too slow is noticed" 3 $?; cat "$W/o"
-"$W/fxrun" build/host/bench.so "$ROOT/tmp/in.wav" "$W/o.wav" > "$W/o" 2>&1; check "and others are not called slow" 0 $?
 finish

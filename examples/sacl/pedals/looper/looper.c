@@ -20,6 +20,13 @@
 #include <string.h>
 #include "sacl_effect.h"
 
+/* What another thread may be writing. */
+#ifdef __TINYC__
+#define LOOK(v) (*(volatile uint32_t *)&(v))
+#else
+#define LOOK(v) __atomic_load_n(&(v), __ATOMIC_RELAXED)
+#endif
+
 #define SLOTS        4
 #define MAX_SECONDS  30         /* of loop: 4 slots, 48 kHz stereo: 22 MiB */
 #define MIN_MS       100        /* a shorter first recording goes on to here */
@@ -219,7 +226,7 @@ static void *load(void *fx, uint32_t param, const float *frames, uint32_t count)
 {
     const struct looper *l = fx;
     const uint32_t ch = l->channels, fade = l->rate * FADE_MS / 1000;
-    uint32_t loop = __atomic_load_n(&l->length, __ATOMIC_RELAXED), times = 1, use;
+    uint32_t loop = LOOK(l->length), times = 1, use;
     if (param < P_FILE || param >= P_FILE + SLOTS || !count) return 0;
     if (count > l->max) count = l->max;
     struct sound *s = calloc(1, sizeof *s);

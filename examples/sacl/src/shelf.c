@@ -11,6 +11,7 @@
 #include "cell.h"
 #include "pack.h"
 #include "shelf.h"
+#include "system.h"
 
 #define PATH 512
 
@@ -79,7 +80,7 @@ static const char *next_folder(const char *f) { f += strcspn(f, ":"); return *f 
 static const char *load_effect(struct sacl_shelf *s, const struct pack *pedal, const char *id, const struct sacl_effect **out)
 {
     char name[PATH + 64];
-    const char *why = 0, *library;
+    const char *why = 0;
     struct pack fx = { 0 };
     struct json *doc = 0;
     unsigned char *b, *so = 0;
@@ -98,9 +99,9 @@ static const char *load_effect(struct sacl_shelf *s, const struct pack *pedal, c
     if ((b = pack_get(&fx, "effect.json", &n))) doc = json_read((char *)b, n, &why);
     free(b);
     const struct json *api = json_get(doc, "api");
-    if (!json_words(doc, "id") || strcmp(json_words(doc, "id"), id) || !(library = json_words(doc, "library"))) why = "an effect's effect.json is no good";
+    if (!json_words(doc, "id") || strcmp(json_words(doc, "id"), id)) why = "an effect's effect.json is no good";
     else if (!api || api->type != JSON_NUMBER || api->number != SACL_EFFECT_API) why = "an effect is for another version of SACL";
-    else if (!(so = pack_get(&fx, library, &n))) why = "an effect's library is missing or damaged";
+    else if (!(so = pack_get(&fx, SACL_LIBRARY, &n))) why = "an effect has no build for " SACL_SYSTEM ", or it is damaged";
     else if (s->cache[0]) {
         snprintf(name, sizeof name, "%s/%s-%08lx.so", s->cache, id, crc32(0, so, (uInt)n));
         why = put_library(name, so, n);

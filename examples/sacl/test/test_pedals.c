@@ -17,7 +17,7 @@ static int bad;
 static void check(const char *what, int ok) { printf("%s %s\n", ok ? "PASS" : "FAIL", what); bad += !ok; }
 static void load(const char *dir, const char *id)
 {
-    char p[512]; snprintf(p, sizeof p, "%s/%s.so", dir, id);
+    char p[512]; snprintf(p, sizeof p, strcmp(dir, "-") ? "%s/%s.so" : "%.0s%s.so", dir, id);     /* (-: linked to this) */
     void *l = dlopen(p, RTLD_NOW);
     const struct sacl_effect *(*e)(void) = 0;
     if (l) *(void **)&e = dlsym(l, "sacl_effect_entry");
@@ -28,6 +28,7 @@ static uint32_t id(const char *s)
 {
     for (uint32_t i = 0; i < fx->param_count; i++) if (!strcmp(fx->params[i].id, s)) return i;
     printf("FAIL no %s\n", s); exit(1);
+    return 0;
 }
 static void set(const char *s, float v) { fx->set(S, id(s), v); }
 static float get(const char *s) { return fx->get(S, id(s)); }
