@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "name": "netsound",
+  "version": "1.0",
+  "type": "native-app",
+  "entry": { "exec": "bin/netsound", "args": [] },
+  "terminal": true,
+  "title": "Network Sound",
+  "description": "Sends sound to another computer, or plays what another one sends (RTP).",
+  "company": "",
+  "files": [
+    { "path": "bin/netsound", "mode": "0755", "uid": 0, "gid": 0 }
+  ],
+  "permissions": [],
+  "needs": []
+}

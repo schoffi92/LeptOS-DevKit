@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "title": "Network Sound",
+  "description": "Sends sound to another computer, or plays what one sends.",
+  "gives": "pack",
+  "on_leptos": true,
+  "needs": ["make"],
+  "build": ["make", "DEVKIT=", "lapp"],
+  "pack": "netsound.lapp"
+}

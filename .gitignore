@@ -41,3 +41,7 @@ examples/sacl/build/
 examples/sacl/sacl.lapp
 examples/sacl/pedals/*/*.saclfx
 examples/sacl/pedals/*/*.saclpedal
+
+# netsound
+examples/netsound/netsound
+examples/netsound/test/check
