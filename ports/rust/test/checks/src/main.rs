@@ -419,8 +419,8 @@ fn net() -> Res {
     assert_eq!(l.accept().unwrap_err().kind(), ErrorKind::WouldBlock);
     let addr = l.local_addr()?;
     let mut c = TcpStream::connect_timeout(&addr, Duration::from_secs(5))?;
-    c.set_read_timeout(Some(Duration::from_millis(50)))?;
-    assert_eq!(c.read_timeout()?, Some(Duration::from_millis(50)));
+    c.set_read_timeout(Some(Duration::from_millis(60)))?;
+    assert_eq!(c.read_timeout()?, Some(Duration::from_millis(60)));
     let e = c.read(&mut [0; 8]).unwrap_err().kind();
     assert!(matches!(e, ErrorKind::WouldBlock | ErrorKind::TimedOut), "{e:?}");
     drop((c, l));
