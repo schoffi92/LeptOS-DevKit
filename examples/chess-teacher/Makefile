@@ -67,6 +67,7 @@ pot:
 
 test: sim-test ui-test host-test
 sim-test: $(NAME).lapp
+	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
 	$(DEVKIT)/bin/leptos-sim --as 1000 --mount $(NAME).lapp -- lua --test /apps/$(NAME)
 ui-test: $(NAME).lapp
 	sh tests/ui/run.sh
