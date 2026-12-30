@@ -4,6 +4,7 @@
   "description": "A text editor for the terminal.",
   "gives": "pack",
   "on_leptos": true,
+  "prefix": true,
   "needs": [
     "ncurses"
   ],

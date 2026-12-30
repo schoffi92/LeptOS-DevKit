@@ -5,6 +5,7 @@
 # x64: two tools, minilua and buildvm, are built first and write the rest.
 set -e
 . ../leptos.sh
+P=${PREFIX:-/apps/luajit}                # LeptOS's devkit install --system: /usr/local
 rm -rf build pack luajit.lapp
 mkdir -p build pack
 check_leptos_cc
@@ -40,12 +41,12 @@ $VM -m folddef -o lj_folddef.h lj_opt_fold.c
 cd ../..
 
 for f in upstream/src/lj_*.c upstream/src/lib_*.c; do echo $f; done > build/core.list
-compile core build/core.list $O -DLUA_ROOT='"/apps/luajit"'
+compile core build/core.list $O -DLUA_ROOT="\"$P\""
 leptos-cc -c -o build/core/lj_vm.o upstream/src/lj_vm.S
 sed 's|.*/|build/core/|; s|\.c$|.o|' build/core/list > build/core/objects
 echo build/core/lj_vm.o >> build/core/objects
 ar rcs build/libluajit.a @build/core/objects
-leptos-cc $O -DLUA_ROOT='"/apps/luajit"' -c -o build/luajit.o upstream/src/luajit.c
+leptos-cc $O -DLUA_ROOT="\"$P\"" -c -o build/luajit.o upstream/src/luajit.c
 leptos-cc -rdynamic -o build/luajit build/luajit.o build/libluajit.a -lm
 
 strip -o pack/luajit build/luajit

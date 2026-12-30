@@ -4,6 +4,7 @@
   "description": "Copies files and folders, and sends only what changed.",
   "gives": "pack",
   "on_leptos": true,
+  "prefix": true,
   "source": {
     "url": "https://download.samba.org/pub/rsync/src/rsync-3.5.2.tar.gz",
     "sha256": "a10d591825251e070f74c98df3daad195def4ed81b4a2de16169026aea33f6c8"

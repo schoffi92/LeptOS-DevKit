@@ -13,7 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 ALWAYS = {"format", "title", "description", "gives", "on_leptos"}
-BUILDS = {"needs", "source", "patches", "build", "pack"}
+BUILDS = {"prefix", "needs", "source", "patches", "build", "pack"}
 bad = 0
 
 
@@ -48,7 +48,14 @@ def check(folder, entries, fetch):
             problem(where, "why: the reason it does not build on LeptOS")
         return
 
+    if not isinstance(e.get("prefix", False), bool):
+        problem(where, "prefix: true or false")
+    elif e.get("prefix") and "PREFIX" not in (folder / "build-leptos.sh").read_text(encoding="utf-8") and \
+            "/apps/" in (folder / "build-leptos.sh").read_text(encoding="utf-8"):
+        problem(where, "prefix: its build-leptos.sh has /apps/ in it, and does not look at PREFIX")
     for need in e.get("needs", []):
+        if e.get("prefix") and not entries.get(ROOT / "ports" / need, {}).get("prefix"):
+            problem(where, f"prefix: {need}, which it needs, has none")
         other = entries.get(ROOT / "ports" / need)
         if not other or not other.get("on_leptos"):
             problem(where, f"needs: {need} is no port that builds on LeptOS")

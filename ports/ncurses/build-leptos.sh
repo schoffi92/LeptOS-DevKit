@@ -9,6 +9,7 @@
 # (ports/mk-leptos.sh): the terminal descriptions are in fallback.c.
 set -e
 . ../leptos.sh
+P=${PREFIX:-/apps/ncurses}                # LeptOS's devkit install --system: /usr/local
 rm -rf build pack ncurses.lapp
 mkdir -p build pack/include
 check_leptos_cc
@@ -64,7 +65,7 @@ done
 rm generated/include/ncurses.h
 for l in ncurses panel menu form; do
     [ $l = ncurses ] && req= || req='Requires: ncursesw'
-    printf '%s\n' 'prefix=/apps/ncurses' 'libdir=${prefix}/lib' 'includedir=${prefix}/include' '' \
+    printf '%s\n' "prefix=$P" 'libdir=${prefix}/lib' 'includedir=${prefix}/include' '' \
         "Name: ${l}w" "Description: ncurses, $l (wide characters, static)" 'Version: 6.6' "$req" \
         "Libs: -L\${libdir} -l${l}w" \
         'Cflags: -DNCURSES_STATIC -I${includedir}/ncursesw -I${includedir}' > pack/${l}w.pc

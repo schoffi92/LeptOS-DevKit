@@ -27,6 +27,12 @@ compile() {
     done
 }
 
+# where PORT: the folder that a port this one needs is installed in: its app,
+# or /usr/local (devkit install --system).
+where() {
+    if [ -d "/apps/$1" ]; then echo "/apps/$1"; else echo /usr/local; fi
+}
+
 # archive LIB DIR: build/LIB of all objects in build/DIR.
 archive() {
     rm -f "build/$1"

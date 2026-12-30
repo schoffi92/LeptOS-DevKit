@@ -50,6 +50,7 @@ Every port and example with a build has a `leptos.json`, which LeptOS's devkit r
 | `title`, `description` | for the list, one line each |
 | `gives` | `pack`, `library` or `tools` |
 | `on_leptos` | whether it builds there. When `false`, `why` says why not, and the fields below are left out |
+| `prefix` | `true`: the build follows `PREFIX`, see below. May be left out |
 | `needs` | ports to build and install first, by folder name |
 | `source` | the release to fetch, `.tar.gz`, `.tar.bz2` or `.tar.xz`, and its SHA-256. Left out when the source is in the folder |
 | `patches` | applied to the source, in this order |
@@ -75,6 +76,21 @@ A `build-leptos.sh` can count on `sh`, `leptos-cc` (TinyCC: C only), `ar`,
 `strip`, `mkpack`, `pkg-config`, `awk`, `sed`, `patch` and the usual file
 commands. It writes only in its own folder and ends with an error if
 anything failed (`set -e`).
+
+**Into the system.** `devkit install --system nano` on LeptOS (from 30
+December 2026 on) puts a port's files into `/usr/local` instead of an app
+in `/apps`, and `devkit remove nano` takes them out again. It works for
+ports with `"prefix": true`. Such a build must
+
+- use `$PREFIX`, when it is set, wherever the finished program names its
+  own folder: `P=${PREFIX:-/apps/nano}`;
+- make its pack as always. The devkit unpacks it into `/usr/local`, so
+  every path in it begins with `bin/`, `sbin/`, `lib/`, `include/`,
+  `share/` or `etc/`;
+- take what it needs from `$(where ncurses)` (`leptos.sh`), which is
+  `/apps/ncurses` or `/usr/local`.
+
+Dropbear has no `prefix`: as a daemon it starts from its app.
 
 **Many files.** A command line on LeptOS holds 64 words, and TinyCC
 compiles one file at a time. `leptos.sh` has what a larger build needs:
