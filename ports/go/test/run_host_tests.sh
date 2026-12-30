@@ -53,6 +53,7 @@ SKIP=$SKIP'|TestExecutable|TestExecutableDeleted'       # os.Executable from arg
 SKIP=$SKIP'|TestUnixConnReadMsgUnixSCMRightsCloseOnExec|TestPassFD'  # no socketpair
 SKIP=$SKIP'|TestDirent|TestDirentRepeat'                # no getdents
 SKIP=$SKIP'|TestOpenFileLimit'                          # no getrlimit/setrlimit
+SKIP=$SKIP'|TestGdbPython'                              # gdb finds threads by Linux's number; LeptOS has no gdb
 SKIP=$SKIP'|TestFakeTime'                               # -tags=faketime replaces leptoshost
 SKIP=$SKIP')$'
 

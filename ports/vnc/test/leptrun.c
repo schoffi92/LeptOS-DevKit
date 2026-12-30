@@ -49,6 +49,7 @@
 #include <unistd.h>
 
 #include "rat/abi.h"
+#include "rat/cpuinfo.h"
 #include "rat/net.h"
 
 /* ---- Raw system calls -------------------------------------------------- */
@@ -149,7 +150,9 @@ static void drop_conn(void)
 
 /* ---- Shared memory ----------------------------------------------------- */
 
-static struct shm { uint64_t addr, id, size; } shms[256];
+/* path: the host's file. id 0: a parent's (RAT_SPAWN_KEEP), path is our own
+   link to it, which goes when we end. */
+static struct shm { uint64_t addr, id, size; char path[64]; } shms[256];
 
 static uint64_t map_shm(const char *name, uint64_t id, uint64_t size, int ro)
 {
@@ -164,10 +167,59 @@ static uint64_t map_shm(const char *name, uint64_t id, uint64_t size, int ro)
     for (int i = 0; i < 256; i++)
         if (__sync_bool_compare_and_swap(&shms[i].addr, 0, a)) {
             shms[i].id = id; shms[i].size = size;
+            strncpy(shms[i].path, path, sizeof shms[i].path - 1);
             return a;
         }
     fatal("too many shared memory objects");
     return 0;
+}
+
+static void drop_kept(void)
+{
+    for (int i = 0; i < 256; i++)
+        if (shms[i].addr && !shms[i].id) SC(SYS_unlink, shms[i].path);
+}
+
+static char *hex(char *t, uint64_t v)
+{
+    for (int i = 60; i >= 0; i -= 4) *t++ = "0123456789abcdef"[v >> i & 15];
+    *t = 0;
+    return t;
+}
+
+/* The mappings that a child gets at the same addresses: links to them,
+   LINK-N each, and for its command line "ADDRESS SIZE" in hex, for each. */
+static void keep_for_child(const uint64_t *keep, const char *link, char *list)
+{
+    int n = 0;
+    for (int k = 0; k < RAT_EXEC_KEEP; k++)
+        for (int i = 0; i < 256 && keep[k]; i++)
+            if (shms[i].addr == keep[k]) {
+                char to[80];
+                strcpy(to, link); strcat(to, "-0"); to[strlen(to) - 1] += n++;
+                if (SC(SYS_link, shms[i].path, to)) fatal("cannot share memory with a child");
+                list = hex(list, shms[i].addr); *list++ = ' ';
+                list = hex(list, shms[i].size); *list++ = ' '; *list = 0;
+                break;
+            }
+}
+
+/* In the child, before anything else takes those addresses. */
+static void take_kept(const char *link, const char *list)
+{
+    for (int n = 0; *list; n++) {
+        struct shm *s = &shms[n];
+        char *end;
+        s->addr = strtoull(list, &end, 16);
+        s->size = strtoull(end, &end, 16);
+        list = end + 1;
+        snprintf(s->path, sizeof s->path, "%s-%d", link, n);
+        int fd = open(s->path, O_RDWR | O_CLOEXEC);
+        if (fd < 0 || mmap((void *)s->addr, s->size, PROT_READ | PROT_WRITE,
+                           MAP_SHARED | MAP_FIXED_NOREPLACE, fd, 0) != (void *)s->addr)
+            fatal("cannot map the parent's shared memory");
+        close(fd);
+    }
 }
 
 /* ---- netd: a handle is a Linux descriptor ------------------------------ */
@@ -350,8 +402,7 @@ static int64_t spawn(const struct rat_spawn *sp)
     static volatile int count;
     char path[64] = "/dev/shm/leptrun-", *t = path + strlen(path);
     uint64_t id = (uint64_t)SC(SYS_getpid) << 16 | (__sync_add_and_fetch(&count, 1) & 0xFFFF);
-    for (int i = 60; i >= 0; i -= 4) *t++ = "0123456789abcdef"[id >> i & 15];
-    *t = 0;
+    hex(t, id);
     int fd = SC(SYS_open, path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
     if (fd < 0) return RAT_ENOSPC;
     for (uint64_t done = 0; done < sp->image_size;) {
@@ -363,23 +414,61 @@ static int64_t spawn(const struct rat_spawn *sp)
 
     int me = SC(SYS_open, "/proc/self/exe", O_RDONLY | O_CLOEXEC, 0);
     long size = SC(SYS_lseek, me, 0, SEEK_END);
-    const char *mine[] = { "leptrun", "-x", path, libdir };
+    char kept[RAT_EXEC_KEEP * 34 + 1] = "";
+    if (sp->flags & RAT_SPAWN_KEEP) keep_for_child(sp->keep, path, kept);
+    const char *mine[] = { "leptrun", "-x", path, kept, libdir };
+    enum { MINE = sizeof mine / sizeof *mine };
     size_t more = 0, at = 16;
-    for (int i = 0; i < 4; i++) more += strlen(mine[i]) + 1;
+    for (int i = 0; i < MINE; i++) more += strlen(mine[i]) + 1;
     size_t len = 16 + more + sp->args_size + size;
     char *m = (char *)SC(SYS_mmap, 0, len, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
     strncpy(m, (const char *)sp->name, 15);
-    for (int i = 0; i < 4; i++) { memcpy(m + at, mine[i], strlen(mine[i]) + 1); at += strlen(mine[i]) + 1; }
+    for (int i = 0; i < MINE; i++) { memcpy(m + at, mine[i], strlen(mine[i]) + 1); at += strlen(mine[i]) + 1; }
     memcpy(m + at, (void *)sp->args, sp->args_size);
     at += sp->args_size;
     for (long done = 0; done < size;) done += SC(SYS_pread64, me, m + at + done, size - done, done);
     SC(SYS_close, me);
-    struct req q = { .op = SYS_SPAWN, .len = len, .a = { sp->flags, sp->uid | sp->gid << 32,
-                     more + sp->args_size, (sp->argc + 4) | sp->envc << 32 } };
+    struct req q = { .op = SYS_SPAWN, .len = len, .a = { sp->flags & ~(uint64_t)RAT_SPAWN_KEEP, sp->uid | sp->gid << 32,
+                     more + sp->args_size, (sp->argc + MINE) | sp->envc << 32 } };
     int64_t pid = ask(my_conn(), &q, m, NULL, 0, NULL);
     SC(SYS_munmap, m, len);
     if (pid < 0) SC(SYS_unlink, path);
     return pid;
+}
+
+/* The processors this program may use, a bit each; LeptOS has 32 at most. */
+static uint32_t processors(void)
+{
+    uint64_t m[16] = { 0 };
+    return SC(SYS_sched_getaffinity, 0, sizeof m, m) > 0 && (uint32_t)m[0] ? (uint32_t)m[0] : 1;
+}
+
+/* SYS_CPUINFO: that many, numbered from 0, all running. */
+static int64_t cpuinfo(uint64_t index, struct rat_cpu *out)
+{
+    uint32_t count = __builtin_popcount(processors());
+    if (index >= count) return RAT_ENOENT;
+    memset(out, 0, sizeof *out);
+    out->index = out->apic_id = index;
+    out->count = out->count_online = count;
+    out->online = out->joined = 1;
+    return 0;
+}
+
+/* SYS_VM: Linux's mappings come with their first use, too. */
+static int64_t vm(uint64_t op, uint64_t at, uint64_t len, uint64_t arg)
+{
+    uint64_t prot = arg & ~(uint64_t)RAT_VM_REPLACE;
+    if (!len || len > RAT_VM_MAX || at & 4095) return RAT_EINVAL;
+    if (op == RAT_VM_DISCARD) return SC(SYS_madvise, at, len, MADV_DONTNEED) ? RAT_EFAULT : 0;
+    if ((op != RAT_VM_RESERVE && op != RAT_VM_PROTECT) || prot & ~7ull) return RAT_EINVAL;
+    if (prot & RAT_PROT_WRITE && prot & RAT_PROT_EXEC) return RAT_EPERM;
+    int p = (prot ? PROT_READ : 0) | (prot & RAT_PROT_WRITE ? PROT_WRITE : 0) |
+            (prot & RAT_PROT_EXEC ? PROT_EXEC : 0);
+    if (op == RAT_VM_PROTECT) return SC(SYS_mprotect, at, len, p) ? RAT_EINVAL : 0;
+    long e = SC(SYS_mmap, at, len, p, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE |
+                (!at ? 0 : arg & RAT_VM_REPLACE ? MAP_FIXED : MAP_FIXED_NOREPLACE), -1, 0);
+    return e == -EEXIST ? RAT_EEXIST : e < 0 && e > -4096 ? RAT_ENOSPC : e;
 }
 
 static int64_t kernel(uint64_t n, uint64_t a, uint64_t b, uint64_t c, uint64_t d)
@@ -389,7 +478,7 @@ static int64_t kernel(uint64_t n, uint64_t a, uint64_t b, uint64_t c, uint64_t d
     struct rep r;
     long e;
     switch (n) {
-    case SYS_EXIT: SC(SYS_exit_group, a & 255); return 0;
+    case SYS_EXIT: drop_kept(); SC(SYS_exit_group, a & 255); return 0;
     case SYS_GETPID: my_conn(); return my_pid;
     case SYS_GETTID: return SC(SYS_gettid);
     case SYS_SLEEP: SC(SYS_nanosleep, ms_ts(&ts, a), 0); return 0;
@@ -406,6 +495,8 @@ static int64_t kernel(uint64_t n, uint64_t a, uint64_t b, uint64_t c, uint64_t d
         if ((c & RAT_PROT_WRITE) && (c & RAT_PROT_EXEC)) return RAT_EPERM;
         return SC(SYS_mprotect, a, b, PROT_READ | (c & RAT_PROT_WRITE ? PROT_WRITE : 0) |
                   (c & RAT_PROT_EXEC ? PROT_EXEC : 0)) ? RAT_EINVAL : 0;
+    case SYS_VM: return vm(a, b, c, d);
+    case SYS_CPUINFO: return cpuinfo(a, (void *)b);
     case SYS_FUTEX_WAIT:
         e = SC(SYS_futex, a, FUTEX_WAIT_PRIVATE, (uint32_t)b, c ? ms_ts(&ts, c) : 0);
         return e == -EAGAIN ? RAT_EAGAIN : e == -ETIMEDOUT ? RAT_ETIMEOUT : e == -EINTR ? RAT_EINTR : 0;
@@ -419,6 +510,9 @@ static int64_t kernel(uint64_t n, uint64_t a, uint64_t b, uint64_t c, uint64_t d
 
     /* Signals: SIGTERM and SIGINT, for a program that waits for them. */
     case SYS_SIGACTION: case SYS_SIGPROCMASK: return 0;
+    case SYS_SIGALTSTACK:                   /* no handler ever runs: none */
+        if (b) { uint64_t *old = (void *)b; old[0] = old[1] = 0; old[2] = 2; /* RAT_SS_DISABLE */ }
+        return 0;
     case SYS_SIGPENDING: return term_pending ? 1ull << 15 | 1ull << 14 : 0;
     case SYS_SIGWAIT:
         for (uint64_t end = now_ns() + (c > 1000000 ? 1ull << 62 : c * 1000000);;) {
@@ -508,7 +602,9 @@ static int64_t kernel(uint64_t n, uint64_t a, uint64_t b, uint64_t c, uint64_t d
             if (shms[i].addr == a && a) {
                 SC(SYS_munmap, a, shms[i].size);
                 q.a[0] = shms[i].id;
+                if (!shms[i].id) SC(SYS_unlink, shms[i].path);
                 shms[i].addr = 0;
+                if (!q.a[0]) return 0;
                 return ask(my_conn(), &q, NULL, NULL, 0, NULL);
             }
         return RAT_EINVAL;
@@ -528,6 +624,8 @@ static int64_t kernel(uint64_t n, uint64_t a, uint64_t b, uint64_t c, uint64_t d
         q.op = SYS_KILL; q.a[0] = a;
         return ask(my_conn(), &q, NULL, NULL, 0, NULL);
     case SYS_PROCCTL:                       /* sessions and groups: as if */
+        if (a == RAT_PROC_GETAFFINITY) return (1ull << __builtin_popcount(processors())) - 1;
+        if (a == RAT_PROC_GETPATH) { *(char *)c = 0; return 0; }    /* none given */
         if (a != RAT_PROC_GETPPID) return 0;
         my_conn();
         q.op = SYS_PARENT; q.a[0] = b ? b : my_pid;
@@ -780,7 +878,7 @@ int main(int argc, char **argv, char **envp)
     if (argc > 1 && !strcmp(argv[1], "-t")) { trace = 1; argv++; argc--; }
     if (argc > 2 && !strcmp(argv[1], "-u")) { uid = atoi(argv[2]); argv += 2; argc -= 2; }
     if (argc < 3) { fprintf(stderr, "usage: leptrun [-t] [-u uid] libdir program [args...]\n"); return 2; }
-    if (argc > 4 && !strcmp(argv[1], "-x")) { file = argv[2]; argv += 2; argc -= 2; }
+    if (argc > 5 && !strcmp(argv[1], "-x")) { file = argv[2]; take_kept(file, argv[3]); argv += 3; argc -= 3; }
     libdir = *++argv;
     argc--;
     const char *sock = getenv("LEPTOS_SIM_SOCK");

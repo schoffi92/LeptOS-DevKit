@@ -246,7 +246,7 @@ class Ssh:
         """dbclient, and keys in /tmp; known: a host key jack knows already."""
         import shutil
         os.makedirs(s.root + "/apps/dropbear/bin")
-        shutil.copy(self.db, s.root + "/apps/dropbear/bin/dbclient")
+        shutil.copy(self.db, s.root + "/apps/dropbear/bin/dbclient"); os.chmod(s.root + "/apps/dropbear/bin/dbclient", 0o755)
         for k in ("user", "other"): to_dropbear(self.W + "/" + k, s.root + "/tmp/key." + k)
         shutil.copy(self.W + "/user", s.root + "/tmp/key.openssh"); os.chmod(s.root + "/tmp/key.openssh", 0o644)
         if known: open(s.root + "/tmp/known", "w").write("127.0.0.1 ssh-ed25519 %s\n" % self.key(known))

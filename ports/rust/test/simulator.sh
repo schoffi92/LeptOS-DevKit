@@ -12,6 +12,7 @@
 DK=$(cd "${HERE:?}/../.." && pwd)
 P=$HERE/build/$PROGRAM
 [ -f "$P" ] || { echo "run $HERE/build.sh first" >&2; exit 1; }
+export LC_ALL=C.UTF-8           # lists sorted as LeptOS sorts them
 W=$(mktemp -d)
 trap 'rm -rf "${W:?}"' EXIT
 good=0 bad=0
@@ -29,6 +30,7 @@ cp -L "$DK"/lib/libc.so* "$W/lib/"
 export SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy LEPTOS_SIM_STATE=$W/sim
 "$DK/bin/leptos-sim" --fresh -- true > /dev/null 2>&1
 ROOT=$W/sim/root
+: > "$ROOT/dev/null"             # the simulator has no devfs: an empty file will do
 cp "$W/leptrun" "$ROOT/bin/"
 cp "$W/$PROGRAM" "$ROOT/bin/lept-$PROGRAM"     # for it to start: the simulator's own
                                              # programs are built for the PC

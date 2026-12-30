@@ -1,6 +1,6 @@
 """simrun.py - the simulated LeptOS with the tests' programs in it, and
 PASS/FAIL lines. The shell scripts here set DK, WORK and BIN."""
-import os, re, signal, subprocess, sys, time
+import shutil, os, re, signal, subprocess, sys, time
 
 DK, WORK, BIN = os.environ["DK"], os.environ["WORK"], os.environ["BIN"]
 failures = 0
@@ -26,6 +26,7 @@ class Sim:
         subprocess.run(["rm", "-rf", self.dir], check=True)
         subprocess.run(["cp", "-a", os.path.join(WORK, "sim"), self.dir], check=True)
         self.root = self.dir + "/root"
+        shutil.copy(DK + "/sim/linux/bin/clipd", self.root + "/bin/clipd"); os.chmod(self.root + "/bin/clipd", 0o755)
         self.log = open(os.path.join(WORK, name + ".log"), "w")
         self.screen = screen
         self.p = None
@@ -34,6 +35,9 @@ class Sim:
         os.chmod(self.root + "/tmp/desk.cmd", 0o644)
     def run(self, script):
         env = dict(os.environ, LEPTOS_SIM_STATE=self.dir)
+        # The clipboard is the session's user's: root's here, so jack gets
+        # one of his own, as the greeter starts it on LeptOS.
+        script = "for p in $(ps | grep clipd | sed 's/^ *//' | cut -d' ' -f1); do kill $p; done; clipd 1000 1000 & sleep 0.3; " + script
         self.p = subprocess.Popen([DK + "/bin/leptos-sim", "--screen", self.screen, "--", "sh", "-c", script],
                                   env=env, stdout=self.log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                                   start_new_session=True)

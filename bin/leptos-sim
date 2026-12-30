@@ -107,6 +107,9 @@ if [ $fresh = 1 ] || ! cmp -s "$SIM/VERSION" "$STATE/VERSION"; then
     else
         # The modes the root was built with (a devkit on a Windows drive
         # keeps none): /tmp's 1777, the programs' 0755.
+        # Others may read what the list leaves out, / first of all (0770
+        # from a VirtualBox share: only root could use it).
+        chmod -R u=rwX,go=rX "$STATE/root"
         while read -r mode path; do
             chmod "$mode" "$STATE/root$path"
         done < "$SIM/root.modes"
