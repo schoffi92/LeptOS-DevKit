@@ -194,12 +194,14 @@ static void show_tail(const char *file)
 }
 
 /* A pack the build left: its files, into dest. */
-static int from_pack(const char *pack, const char *dest)
+static int from_pack(const char *dir, const char *name, const char *dest)
 {
+    char pack[512];                     /* path()'s buffers are used again below */
+    snprintf(pack, sizeof pack, "%s", path("%s/%s", dir, name));
     char *t = zip_entry(pack, "manifest.json", 1 << 20, NULL);
     cJSON *m = t ? cJSON_Parse(t) : NULL;
     const cJSON *f;
-    int bad = !m;
+    int bad = !m && say(name, "is no pack that can be read");
     free(t);
     cJSON_ArrayForEach(f, cJSON_GetObjectItemCaseSensitive(m, "files")) {
         const char *p = text_of(f, "path");
@@ -212,7 +214,7 @@ static int from_pack(const char *pack, const char *dest)
         char *d = zip_entry(pack, p, 1u << 30, &n);
         snprintf(to, sizeof to, "%s", path("%s" PREFIX "/%s", dest, p));
         *strrchr(to, '/') = '\0';
-        bad = !d || make_dirs(to, 0755);
+        bad = (!d && say(p, "cannot be read from %s", name)) || make_dirs(to, 0755);
         to[strlen(to)] = '/';
         bad = bad || write_file(to, d, n, strtoul(text_of(f, "mode"), NULL, 8) & 0111 ? 0755 : 0644);
         free(d);
@@ -263,7 +265,7 @@ static int build(const struct source *s, const char *dir, const char *dest, cons
         bad = run(dir, out, argv) != 0;
         const char *pack = text_of(j, "pack");
         if (!bad && access(path("%s" PREFIX, dest), F_OK) != 0 && *pack)
-            bad = !plain_path(pack) || from_pack(path("%s/%s", dir, pack), dest);
+            bad = !plain_path(pack) || from_pack(dir, pack, dest);
     } else {
         char d[540];
         snprintf(d, sizeof d, "DESTDIR=%s", dest);

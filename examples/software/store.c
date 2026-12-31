@@ -440,8 +440,10 @@ static int pack_dir(FILE *f, const char *dir, const char *sub, struct items *l)
     return bad;
 }
 
-int tree_pack(const char *dir, const char *file, struct items *l)
+int tree_pack(const char *from, const char *file, struct items *l)
 {
+    char dir[512];                      /* from may be path()'s, whose buffers pack_dir uses again */
+    snprintf(dir, sizeof dir, "%s", from);
     FILE *f = fopen(file, "wb");
     if (!f)
         return say(file, "%s", strerror(errno));

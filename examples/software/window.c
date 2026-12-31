@@ -56,6 +56,7 @@ static void log_text(const char *s)
     }
     memcpy(all + n, s, k + 1);
     mgf_set_text(logview, all);
+    mgf_textedit_set_caret(logview, n + k);     /* the newest line in sight */
 }
 
 static void load(void)
@@ -271,7 +272,7 @@ static pid_t child;
 static int from_child = -1, to_child = -1;
 static char line[4000];
 static size_t line_n;
-static char said[900];                  /* since the start or the last question: what it is about */
+static char said[8000];                 /* since the start or the last question: what it is about */
 static int quiet, had_error;            /* quiet: "updates", whose lines fill the page */
 static void (*after)(void);
 
@@ -288,15 +289,29 @@ static void set_busy(int on)
     show_about();
 }
 
+/* A question of scpt's, below what it is about: that can be long (30 commits,
+   40 files), so it scrolls. */
+static int ask(const char *about, const char *question)
+{
+    MgfWidget *d = mgf_dialog(win, _("Software Center"), 600, 380), *box = mgf_vbox(d);
+    MgfWidget *t = mgf_textedit(box, about);
+    mgf_textedit_set_readonly(t, 1);
+    mgf_textedit_set_wrap(t, 1);
+    mgf_set_stretch(t, 1);
+    mgf_label_set_wrap(mgf_label(box, question), 2);
+    mgf_dialog_buttons(d, box, MGF_OK | MGF_CANCEL);
+    int yes = mgf_dialog_run(d) == 1;
+    mgf_close(d);
+    return yes;
+}
+
 static void take_line(char *s)
 {
     char *v[6] = { "", "", "", "", "", "" };
     int n = 0;
     if (!strncmp(s, "@ask\t", 5)) {
-        char q[1100];
-        snprintf(q, sizeof q, "%s%s", said, s + 5);
+        int yes = ask(said, s + 5);
         said[0] = '\0';
-        int yes = mgf_message(win, "warning", "yesno", q) == 0;
         if (write(to_child, yes ? "y\n" : "n\n", 2) != 2)
             log_text("?\n");
         return;
@@ -430,8 +445,8 @@ static void updates_done(void)
     int n = mgf_list_count(updates);
     snprintf(t, sizeof t, n ? ngettext("There is %d update.", "There are %d updates.", (unsigned long)n) :
              nsrc ? _("Everything is up to date.") : _("There are no sources yet: add one on the Sources page."), n);
-    if (!had_error)
-        mgf_statusbar_message(bar, t);
+    if (!had_error)                     /* said: a source that could not be read */
+        mgf_statusbar_message(bar, *said ? _("Not done; the log says why.") : t);
     set_busy(0);
 }
 
@@ -599,7 +614,7 @@ static void on_add(MgfWidget *w, void *data)
                                     "you trust."));
     mgf_label_set_wrap(t, 3);
     mgf_spacer(box);
-    mgf_dialog_buttons(d, box, 0);
+    mgf_dialog_buttons(d, box, MGF_OK | MGF_CANCEL);
     mgf_set_focus(url);
     if (mgf_dialog_run(d) == 1) {
         if (*mgf_text(sys))
@@ -629,7 +644,7 @@ static void on_add_git(MgfWidget *w, void *data)
     mgf_form_row(f, "", ref);
     mgf_form_row(f, _("&SSH key:"), key);
     mgf_spacer(box);
-    mgf_dialog_buttons(d, box, 0);
+    mgf_dialog_buttons(d, box, MGF_OK | MGF_CANCEL);
     mgf_set_focus(name);
     if (mgf_dialog_run(d) == 1) {
         const char *h = how[mgf_combo_current(kind) > 0 ? mgf_combo_current(kind) : 0];

@@ -250,6 +250,16 @@ good "a fixed tag" ./scpt -y source add-git fixed $url/gitrepo/.git --tag v1.9
 good "build it" ./scpt -y build fixed
 echo 2 > $g/new; G add .; G commit -m moved; G tag -f v1.9; serve; ./scpt refresh fixed > /dev/null 2>&1
 no "a moved tag" "moved" ./scpt -y build fixed
+# A build that leaves a pack, with more files than path() has buffers.
+g=$w/packrepo; mkdir -p $g/packs; x=; for i in $(seq 40); do x="$x share/many/f$i"; done
+pack $g many 1.0 app '' "$x"; echo '{ "format": 1, "gives": "pack", "build": ["true"], "pack": "packs/many.lapp" }' > $g/leptos.json
+git init -q -b main $g; G add .; G commit -m first; serve
+good "a git source with a pack" ./scpt -y source add-git many $url/packrepo/.git --branch main
+says "build: all its files" "installs 41 files" ./scpt -y build many
+is "the last one" "$(cat $SW_ROOT/usr/local/share/many/f40)" "share/many/f40 of 1.0"
+echo no > $g/packs/many.lapp; G commit -am damaged; serve; ./scpt refresh many > /dev/null 2>&1
+no "a damaged pack" "no pack that can be read" ./scpt -y build many
+g=$w/gitrepo
 if command -v ssh-keygen > /dev/null; then
 ssh-keygen -q -t ed25519 -N '' -C '' -f $w/ssh; ssh-keygen -q -t ed25519 -N '' -C '' -f $w/ssh2
 good "with an SSH key" ./scpt -y source add-git signed $url/gitrepo/.git --branch main --ssh-key $w/ssh.pub
