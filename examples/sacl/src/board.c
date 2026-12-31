@@ -17,6 +17,7 @@
 #include <time.h>
 #include "board.h"
 #include "cell.h"
+#include "links.h"
 #include "pack.h"
 #include "record.h"
 #include "wav.h"
@@ -84,6 +85,9 @@ struct sacl_board {
     /* Of the thread that does the rest. */
     struct unit *unit[SACL_BOARD_MOST], *gone;
     uint32_t count;
+    struct sacl_link link[SACL_LINKS_MOST];
+    struct link_turn turn[SACL_LINKS_MOST];
+    uint32_t links;
 
     pthread_mutex_t lock;       /* for all below, and the effects */
     struct plan *now, *next, *old;
@@ -692,9 +696,12 @@ const char *sacl_board_remove(struct sacl_board *b, const char *id)
     }
     memcpy(unit, b->unit, sizeof unit);
     memmove(unit + at, unit + at + 1, (b->count - at - 1) * sizeof *unit);
+    char gone[SACL_ID];
+    strcpy(gone, id);                   /* (`id` may be the pedal's own) */
     const char *why = change(b, unit, b->count - 1);
     if (why)
         for (uint32_t i = at + 1; i < b->count; i++) b->unit[i]->c = was[i - at - 1];
+    else sacl_board_unlink(b, gone, 0);
     free(was);
     return why;
 }
@@ -759,6 +766,69 @@ const char *sacl_board_cable(struct sacl_board *b, const char *id, uint32_t inpu
     return why;
 }
 
+/* ---- MIDI -------------------------------------------------------------------- */
+
+const char *sacl_board_link(struct sacl_board *b, const struct sacl_link *l)
+{
+    uint32_t param, i = 0;
+    struct unit *u = find(b, l->id, 0);
+    if (!u) return "no such pedal on the board";
+    struct use *s = l->what[0] ? setting(u, l->what, &param) : 0;
+    if (l->what[0] && u->pedal && !s) return "no such setting";
+    /* (What a pedal that is not installed has is not known: it is kept.) */
+    const char *why = l->what[0] && !s ? 0 : link_wrong(l, s ? &s->fx->params[param] : 0);
+    if (why) return why;
+    while (i < b->links && !link_same(&b->link[i], l)) i++;
+    if (i == SACL_LINKS_MOST) return "the board has too many MIDI links";
+    b->link[i] = *l;
+    memset(&b->turn[i], 0, sizeof b->turn[i]);
+    b->links += i == b->links;
+    return 0;
+}
+
+static int is_of(const struct sacl_link *l, const char *id, const char *what)
+{
+    return (!id || !strcmp(l->id, id)) && (!what || !strcmp(l->what, what));
+}
+
+uint32_t sacl_board_links(struct sacl_board *b, const char *id, const char *what, struct sacl_link *out, uint32_t most)
+{
+    uint32_t n = 0;
+    for (uint32_t i = 0; i < b->links; i++) if (is_of(&b->link[i], id, what)) { if (n < most) out[n] = b->link[i]; n++; }
+    return n;
+}
+
+void sacl_board_unlink(struct sacl_board *b, const char *id, const char *what)
+{
+    uint32_t n = 0;
+    for (uint32_t i = 0; i < b->links; i++) if (!is_of(&b->link[i], id, what)) { b->link[n] = b->link[i]; b->turn[n++] = b->turn[i]; }
+    b->links = n;
+}
+
+int sacl_board_midi(struct sacl_board *b, const uint8_t *message, int size)
+{
+    int n = 0;
+    for (uint32_t i = 0; i < b->links; i++) {
+        const struct sacl_link *l = &b->link[i];
+        struct link_turn *t = &b->turn[i];
+        struct unit *u = find(b, l->id, 0);
+        uint32_t param;
+        float now, to;
+        if (!u || !link_takes(l, message, size, t)) continue;
+        n++;
+        if (!l->what[0]) { sacl_board_switch(b, l->id, link_switch(l, t, u->on)); continue; }
+        struct use *s = setting(u, l->what, &param);
+        if (!s) continue;
+        pthread_mutex_lock(&b->lock);
+        now = s->fx->get(s->state, param);
+        pthread_mutex_unlock(&b->lock);
+        if (!link_value(l, t, &s->fx->params[param], now, &to)) continue;
+        const struct json v = { .type = JSON_NUMBER, .number = (double)to };
+        put(b, u, l->what, &v, 0);
+    }
+    return n;
+}
+
 /* ---- The file ---------------------------------------------------------------- */
 
 static struct unit *read_unit(struct sacl_board *b, const struct json *p, const char **why)
@@ -817,7 +887,17 @@ const char *sacl_board_open(struct sacl_board *b, const char *text, size_t size)
     }
     if (!why) why = change(b, unit, count);
     if (why) while (count) unit_free(b, unit[--count]);
-    else snprintf(b->name, sizeof b->name, "%s", name);
+    else {
+        const struct json *midi = json_get(doc, "midi");
+        struct sacl_link l;
+        const char *w = 0;
+        snprintf(b->name, sizeof b->name, "%s", name);
+        b->links = 0;
+        if (midi && midi->type != JSON_LIST) say(b, "midi", 0, "it is not a list of links");
+        else for (const struct json *j = midi ? midi->child : 0; j; j = j->next)
+            if (!link_read(j, &l)) say(b, "midi", 0, "a link that is none");
+            else if ((w = sacl_board_link(b, &l))) say(b, "midi", l.what[0] ? l.what : l.id, w);
+    }
     json_free(doc);
     return why;
 }
@@ -887,6 +967,8 @@ char *sacl_board_text(struct sacl_board *b)
         }
         json_add(o, "settings", u->settings ? json_copy(u->settings) : settings_of(b, u, &bad), &bad);
     }
+    struct json *midi = b->links ? json_add(doc, "midi", json_new(JSON_LIST), &bad) : 0;
+    for (uint32_t i = 0; i < b->links && !bad; i++) json_add(midi, 0, link_json(&b->link[i], new_float, &bad), &bad);
     char *s = bad ? 0 : json_print(doc);
     json_free(doc);
     return s;

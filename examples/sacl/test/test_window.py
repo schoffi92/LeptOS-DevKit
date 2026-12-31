@@ -240,6 +240,44 @@ def part_card():
     see("SACL ends: all as at first", lambda: now()[0] == direct and not w.alive())
     done()
 
+def part_midi():
+    """A MIDI device's knobs and keys (keys.c), linked in the window."""
+    def prepare(home):
+        board(home, "M", "cleanboost", "looper4")
+        tmp = os.path.dirname(os.path.dirname(os.path.dirname(home))) + "/tmp/midi"
+        open(tmp, "wb").close(); os.chmod(tmp, 0o666)
+    w = Window("own.saclboard", prepare, also=("keys", ""))
+    path = w.s.root + "/tmp/midi"
+    def play(*messages, wait=0.6):
+        with open(path, "ab") as f: f.write(b"".join(bytes((m[0] >> 4, *m)).ljust(4, b"\0") for m in messages))
+        w.c.run(wait)
+    x = 46; j = json_of("boost"); k = next(c for c in j["controls"] if c.get("sets") == "boost.gain")
+    x2 = x + j["size"][0] + 26; slot = next(c for c in json_of("looper")["controls"] if c.get("sets") == "looper.slot1")
+    knob = (x + k["at"][0], 44 + k["at"][1] - 6)
+    links = lambda: json.load(open(w.s.root + "/home/jack/own.saclboard")).get("midi", [])
+    dialog = lambda: w.keys(CTRL, ord("m"), wait=0.9)
+    w.click(*knob); dialog(); w.shot("dialog")
+    play((0xB2, 74, 5), (0xB2, 74, 9)); w.shot("linked")
+    w.keys(ENTER, wait=0.5); pedals, _ = w.save("own.saclboard")
+    gain = lambda: pedals["cleanboost"]["settings"].get("boost.gain", 0)
+    check("a knob is linked by turning the device's", links() == [{"control": 74, "channel": 3, "pedal": "cleanboost", "set": "boost.gain"}], links())
+    before = [w.rgb(knob[0] + dx, knob[1] + dy) for dx in range(-14, 15, 2) for dy in range(-14, 15, 2)]
+    play(*[(0xB2, 74, v) for v in range(10, 128)]); w.shot("turned"); pedals, _ = w.save("own.saclboard")
+    check("and turned by it", gain() == 20, gain())
+    check("on the screen too", before != [w.rgb(knob[0] + dx, knob[1] + dy) for dx in range(-14, 15, 2) for dy in range(-14, 15, 2)])
+    w.click(x + 60, 60); dialog(); play((0x90, 48, 100), (0x80, 48, 0)); w.shot("switch"); w.keys(ENTER, wait=0.5)
+    play((0x90, 48, 100), (0x80, 48, 0)); pedals, _ = w.save("own.saclboard")
+    check("a key for the pedal itself", {"note": 48, "channel": 1, "pedal": "cleanboost"} in links() and pedals["cleanboost"]["on"] is False, (links(), pedals["cleanboost"]["on"]))
+    w.click(x2 + slot["at"][0], 44 + slot["at"][1], wait=0.6); w.keys(ESC, wait=0.4)
+    dialog(); play((0x90, 50, 100)); w.shot("slot"); w.keys(TAB, wait=0.2); w.keys(ord(" "), wait=0.5); w.keys(ENTER, wait=0.5); w.save("own.saclboard")
+    check("a recording switch goes Recording, Active, Inactive; on any channel", {"note": 50, "pedal": "looper4", "set": "looper.slot1", "step": -1} in links(), links())
+    w.click(*knob); w.click(*knob, times=2); dialog(); w.keys(TAB, wait=0.2); w.keys(TAB, wait=0.2); w.shot("remove"); w.keys(ord(" "), wait=0.4); w.shot("removed"); w.keys(ESC, wait=0.5); w.save("own.saclboard")
+    check("a link is removed", len(links()) == 2 and not any(l.get("control") for l in links()), links())
+    os.remove(path); w.c.run(1.5); dialog(); w.shot("none"); w.keys(ESC, wait=0.4)
+    w.keys(CTRL, ord("q"), wait=1.5)
+    check("SACL ends", w.until(lambda: not w.alive()))
+    done()
+
 def part_forward():
     w = Window("own.saclboard", lambda home: board(home, "F", "forward"))
     j = json_of("forward")

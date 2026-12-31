@@ -7,7 +7,7 @@
 #
 #   ./run_window_tests.sh [PART...]
 #
-# Uses ports 5961-5974 on 127.0.0.1, and WORK (~/.cache/leptos-sacl-tests).
+# Uses ports 5961-5975 on 127.0.0.1, and WORK (~/.cache/leptos-sacl-tests).
 set -e
 MINE=$(cd "$(dirname "$0")" && pwd)
 HERE=$(cd "$MINE/.." && pwd)
@@ -16,7 +16,7 @@ VNC=$DK/ports/vnc
 WORK=${WORK:-$HOME/.cache/leptos-sacl-tests}
 [ -f "$MINE/../build/test/sacl" ] || { echo "run ../build.sh first" >&2; exit 1; }
 [ -f "$VNC/build/vncd.stripped" ] || { echo "run ports/vnc/build.sh first" >&2; exit 1; }
-PARTS=${*:-look turn boards sound cables keys looper broken install forward crash killed output card}
+PARTS=${*:-look turn boards sound cables keys looper broken install forward crash killed output card midi}
 eval "$(sed "s|^HERE=.*|HERE=$(cd "$VNC/test" && pwd)|" "$VNC/test/lib.sh")"
 export DK WORK BIN="$WORK/bin" SACL="$MINE/.." PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$VNC/test"
 mkdir -p "$BIN"
@@ -30,6 +30,7 @@ cp -L "$DK"/lib/*.so "$MINE"/../build/leptos-x86_64/*.so "$WORK/lib/"
 "$DK/bin/leptos-cc" -O2 -Wall -Wno-unused-parameter -o "$BIN/desk" "$VNC/test/desk.c" "$VNC/sys.c" -lgfx
 "$DK/bin/leptos-cc" -O2 -Wall -o "$BIN/dialogs" "$MINE/dialogs.c"
 "$DK/bin/leptos-cc" -O2 -Wall -o "$BIN/ear" "$MINE/ear.c" -lsound -lgfx -lm
+"$DK/bin/leptos-cc" -O2 -Wall -o "$BIN/keys" "$MINE/keys.c"
 sim_setup
 for f in filedlg msgbox inputbox; do cp "$BIN/dialogs" "$WORK/sim/root/bin/$f"; done
 n=5960 failed=0 beside=

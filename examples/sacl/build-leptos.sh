@@ -53,9 +53,10 @@ program() {     # program NAME OBJECT... -lLIBRARY..., each that it uses
 }
 
 echo "The programs"
-compile $APP tools/cell.c tools/boardrun.c tools/fxrun.c tools/packpedal.c
+compile $APP tools/cell.c tools/midi.c tools/boardrun.c tools/fxrun.c tools/packpedal.c
 program build/bin/sacl $(objects $APP) -lmgf -lsound -lgfx -limage -lz
 program build/bin/sacl-cell $(objects $CELL)
+program build/bin/sacl-midi $(objects $MIDI)
 program build/bin/boardrun $(objects tools/boardrun.c $ENGINE $OUT) -lgfx -lz
 program build/bin/fxrun $(objects $FXRUN $OUT) -lgfx
 program build/bin/packpedal $(objects tools/packpedal.c $ENGINE) -lz
@@ -68,7 +69,7 @@ for P in pedals/*; do
 done
 
 WHAT=$1
-set -- bin/sacl=build/bin/sacl bin/sacl-cell=build/bin/sacl-cell share/doc/sacl/LICENSE=LICENSE share/doc/sacl/LICENSE.LGPL=LICENSE.LGPL
+set -- bin/sacl=build/bin/sacl bin/sacl-cell=build/bin/sacl-cell bin/sacl-midi=build/bin/sacl-midi share/doc/sacl/LICENSE=LICENSE share/doc/sacl/LICENSE.LGPL=LICENSE.LGPL
 for F in boards/*.saclboard; do set -- "$@" share/sacl/$F=$F; done
 for F in pedals/*/*.saclpedal; do set -- "$@" share/sacl/pedals/${F##*/}=$F; done
 [ -n "$PACK_KEY" ] || PACK_KEY=$HOME/.config/leptos/pack.key
@@ -85,12 +86,13 @@ T=$PWD/build/leptos-test
 rm -rf build/leptos-test
 mkdir -p $T/pedals $T/cache $T/1 $T/2
 cp pedals/*/*.saclpedal $T/pedals/
-compile test/test_looper.c pedals/looper/looper.c test/test_pedals.c test/test_effects.c test/test_protect.c test/test_board.c
+compile test/test_looper.c pedals/looper/looper.c test/test_pedals.c test/test_effects.c test/test_protect.c test/test_board.c test/test_midi.c
 program $T/looper $(objects test/test_looper.c pedals/looper/looper.c src/wav.c)
 program $T/protect $(objects test/test_protect.c src/protect.c)
 program $T/effects $(objects test/test_effects.c) $LINKED
 program $T/pedals-test $(objects test/test_pedals.c src/guard.c) $LINKED
 program $T/board $(objects test/test_board.c $ENGINE) $LINKED -lz
+program $T/midi $(objects test/test_midi.c app/midi_in.c src/midi.c $ENGINE) $LINKED -lz
 CELLS=$PWD/build/bin/sacl-cell CACHE=$T/cache EFFECTS=$L
 if [ -n "$LINKED" ]; then CELLS=$T/sacl-cell CACHE=- EFFECTS=-; program $CELLS $(objects $CELL) $LINKED; fi
 FAILED=0
@@ -104,7 +106,8 @@ try "the looper" $RUN $T/looper
 try "the volume and the speakers' protection" $RUN $T/protect
 try "gate, compressor, delay and limiter" $RUN $T/effects $EFFECTS
 try "the other pedals" $RUN $T/pedals-test $EFFECTS
+try "MIDI" $RUN $T/midi $T/pedals $CACHE
 try "boards" $RUN $T/board $T/pedals $CACHE boards $T/1
 export SACL_CELL=$CELLS
 try "boards, each pedal in a process of its own; a crash, a stuck one" $RUN $T/board $T/pedals $CACHE boards $T/2
-if [ $FAILED = 0 ]; then echo "all tests pass"; else echo "$FAILED of 6 tests FAILED"; exit 1; fi
+if [ $FAILED = 0 ]; then echo "all tests pass"; else echo "$FAILED of 7 tests FAILED"; exit 1; fi

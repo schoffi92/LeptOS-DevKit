@@ -4,7 +4,7 @@
 #
 #   ./build.sh native   for this system: the pedals' effects in build/SYSTEM,
 #                       and in build/SYSTEM/bin the tools boardrun, fxrun and
-#                       cellbench, and sacl-cell. Needs a C compiler and zlib
+#                       cellbench, sacl-midi and sacl-cell. Needs a C compiler and zlib
 #   ./build.sh          the same, and packs the pedals (needs python3): in
 #                       each folder of pedals/ an effect (.saclfx) and the
 #                       pedal (.saclpedal). With LeptOS's devkit, in
@@ -42,6 +42,7 @@ for P in pedals/*/; do ID=$(id "$P"); job "$CC" $FLAGS -fPIC -shared -o "$N/$ID.
 job "$CC" $FLAGS -o "$N/bin/fxrun" $FXRUN -ldl -lm
 job "$CC" $FLAGS -o "$N/bin/boardrun" tools/boardrun.c $ENGINE -ldl -lz -lpthread -lm
 job "$CC" $FLAGS -o "$N/bin/cellbench" tools/cellbench.c $ENGINE -ldl -lz -lpthread -lm
+job "$CC" $FLAGS -o "$N/bin/sacl-midi" $MIDI
 job "$CC" $FLAGS -o "$N/bin/sacl-cell" $CELL -ldl -lpthread -lm
 done_all
 [ "$1" != native ] || exit 0
@@ -58,6 +59,7 @@ if [ -n "$LEPTOS" ]; then
     job stripped build/bin/boardrun tools/boardrun.c $ENGINE $OUT -lgfx -lz -lm
     job stripped build/bin/cellbench tools/cellbench.c $ENGINE -lz -lm
     job stripped build/bin/sacl-cell $CELL -lm
+    job stripped build/bin/sacl-midi $MIDI
     job stripped build/bin/sacl -Iapp $APP -lmgf -lsound -lgfx -limage -lz -lm
     done_all
     # The simulator opens only libraries a program was linked with: this is for it.
@@ -80,7 +82,7 @@ done
 done_all
 
 if [ -n "$LEPTOS" ]; then
-    set -- "$1" "bin/sacl=build/bin/sacl" "bin/sacl-cell=build/bin/sacl-cell" "share/doc/sacl/LICENSE=LICENSE" "share/doc/sacl/LICENSE.LGPL=LICENSE.LGPL"
+    set -- "$1" "bin/sacl=build/bin/sacl" "bin/sacl-cell=build/bin/sacl-cell" "bin/sacl-midi=build/bin/sacl-midi" "share/doc/sacl/LICENSE=LICENSE" "share/doc/sacl/LICENSE.LGPL=LICENSE.LGPL"
     for F in boards/*.saclboard; do set -- "$@" "share/sacl/$F=$F"; done
     for F in pedals/*/*.saclpedal; do set -- "$@" "share/sacl/pedals/$(basename "$F")=$F"; done
     WHAT=$1; shift

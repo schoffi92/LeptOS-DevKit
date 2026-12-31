@@ -11,7 +11,7 @@ cd "$HERE"
 JOBS=
 job() { "$@" & JOBS="$JOBS $!"; }
 done_all() { for j in $JOBS; do wait "$j" || exit 1; done; JOBS=; }
-BOARD="src/board.c src/shelf.c src/effect.c src/cell.c src/wire.c src/pack.c src/json.c src/guard.c src/wav.c src/record.c"
+BOARD="src/board.c src/links.c src/shelf.c src/effect.c src/cell.c src/wire.c src/pack.c src/json.c src/guard.c src/wav.c src/record.c"
 DK=$DK sh test/run_native_tests.sh > "$W/native" 2>&1; NATIVE=$?
 cat "$W/native"
 check "all of that" 0 $NATIVE

@@ -66,6 +66,41 @@ const char *sacl_board_set(struct sacl_board *, const char *id, const char *what
 /* What an effect has to save, as a WAV file. */
 const char *sacl_board_save(struct sacl_board *, const char *id, const char *what, const char *path);
 
+/* MIDI links: a knob, a key or a foot switch of a MIDI device turns a setting,
+   or a pedal on and off. They are the board's, and kept in its file. Which
+   device it is does not matter. */
+#define SACL_LINKS_MOST 128
+enum sacl_link_from { SACL_LINK_CONTROL, SACL_LINK_NOTE, SACL_LINK_PROGRAM, SACL_LINK_BEND };
+struct sacl_link {
+    enum sacl_link_from from;
+    int channel, number;                /* channel: 1 to 16, 0: any; number: 0 to 127, not for a bend */
+    char id[SACL_ID], what[2 * SACL_ID + 64];   /* the pedal and its setting; "": the pedal itself, on and off */
+    /* What has only a few choices goes to the next one each time it is
+       pressed, or `step` further, round and round; a trigger is triggered.
+       hold: it is where the knob is, or as long as the key is held. */
+    int hold, step;
+    /* Else it goes from its lowest to its highest; or, with `part`, evenly
+       from `low` to `high` (which may be the lower one). */
+    int part;
+    float low, high;
+};
+/* 0, or why not. One that is there already, of the same kind and number for
+   the same setting, is replaced. */
+const char *sacl_board_link(struct sacl_board *, const struct sacl_link *);
+/* Those of a pedal (0: of all) and a setting (0: of all of it). How many
+   there are; `most` of them told. */
+uint32_t sacl_board_links(struct sacl_board *, const char *id, const char *what, struct sacl_link *, uint32_t most);
+void sacl_board_unlink(struct sacl_board *, const char *id, const char *what);
+/* A MIDI message (midi.h's byte and size). How many links it had. */
+int sacl_board_midi(struct sacl_board *, const uint8_t *message, int size);
+/* What a link would have for this message: from, channel, number. 0: nothing to link. */
+int sacl_link_of(const uint8_t *message, int size, struct sacl_link *);
+
+/* A knob's place, 0 to 1, for a value, and the value for a place: 20 Hz to
+   20 kHz are shown with each doubling as wide as the next. */
+float sacl_param_part(const struct sacl_param *, float value);
+float sacl_param_at(const struct sacl_param *, float part);
+
 /* To show it. */
 struct sacl_board_pedal {
     const char *id, *name;              /* its name on the board; the pedal's id */

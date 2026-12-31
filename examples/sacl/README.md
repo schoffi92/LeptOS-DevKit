@@ -110,6 +110,7 @@ file it plays silence, for pedals that make sounds of their own.
 | a switch | the next choice, or a menu if there are more than two |
 | the switch above a pedal, Ctrl+T | the pedal on or off |
 | drag a pedal, Ctrl+Left, Ctrl+Right | its place in the row |
+| Ctrl+M | which knob or key of a MIDI device turns it: below |
 | Ctrl+K | what its inputs hear. Cables that skip a pedal run below the row |
 | a right click | all that can be done with a pedal |
 | Left, Right, Up, Down, Space, Home | from knob to knob; turn; press; as at first |
@@ -185,6 +186,33 @@ sound is 1.5 ms late by this, also with the protection off.
 It does not know your speakers, nor how far the amplifier is turned up: it
 limits SACL's own sound, and several channels, or other programs, add up after
 it. Turn the amplifier up slowly.
+
+### MIDI
+
+A knob, a key or a foot switch of a MIDI device can turn a knob of a pedal, press
+its switches and buttons, or turn the pedal on and off. Click on the knob (or on the
+pedal's face, for the pedal itself), press Ctrl+M, and turn the one on your
+device: that is all. "What to turn" goes on to the pedal's other knobs.
+
+- **A knob or slider** of the device turns from the lowest to the highest, and so
+  does the pitch wheel; a key by how hard it is pressed.
+- **A switch** goes to its next choice at each press. A slot of the looper
+  goes Recording, Active, Inactive. "Only while it is held down": on as long as
+  the key or foot switch is down, also for foot switches that stay down.
+- **A program change** switches, too.
+- A link is for the channel it was learnt on, or for any. It is the board's, and
+  is saved with it; which device it was does not matter.
+
+Every device that is there is listened to, also one put in later. This is on LeptOS
+only, with a system from January 2027 on (its `docs/usb.md`): USB devices that need
+no driver of their maker's.
+
+`sacl-midi` shows on a terminal which devices there are (`sacl-midi`), what
+comes from one (`sacl-midi listen`), and sends to one
+(`sacl-midi send 1 90 3c 40`).
+
+`src/midi.c` is for other programs as well: a list of the devices, reading, and
+writing, in plain C with nothing else of SACL's.
 
 ## Without the window
 
@@ -347,6 +375,7 @@ board can be given to someone else.
 | `pedal`, `version` | which pedal, and the version it was saved with |
 | `on` | false: the sound passes it unchanged |
 | `in` | what is on its inputs, if not simply the pedal before it |
+| `midi` | what MIDI turns, if anything (after `pedals`, not in one). For each link: `control`, `note` or `program` with its number, or `bend`: true; `channel`, 1 to 16, or any; `pedal`, its `id`; `set`, the setting, or without it the pedal itself. `hold`: true, as long as it is down. `step`: how many choices further, 1 at first. `from`, `to`: its range, if not the whole |
 | `settings` | `CHAIN_ID.PARAMETER`: a number, a choice's name, or words. What is not there is as the effect has it at first |
 
 **What it keeps to:**
@@ -409,6 +438,8 @@ A change to a file here comes under that file's licence.
 | `src/wire.c` | calls between the two |
 | `src/atom.h` | values that two threads share, for TinyCC too |
 | `src/pack.c`, `src/json.c` | read the packs, and read and write JSON |
+| `src/links.c` | what a MIDI message does to a board |
+| `src/midi.c` | MIDI devices, by LeptOS's service |
 | `src/guard.c` | mutes an effect gone wrong |
 | `src/protect.c` | the volume and the speakers' protection |
 | `src/wav.c` | reads and writes WAV files |
@@ -417,9 +448,11 @@ A change to a file here comes under that file's licence.
 | `app/sacl.c`, `app/draw.c` | the window; smooth round shapes |
 | `app/output.c` | the output's settings in a file |
 | `app/player.c` | a sound file, or what comes in, through the board to `audiod` |
+| `app/midi_in.c` | what comes from the MIDI devices, to the board |
 | `app/card.c` | SACL as a sound card, by LeptOS's `libsound` |
 | `pedals/NAME/` | a pedal: its effect in C, `effect.json`, `pedal.json`, `face.png` |
 | `tools/boardrun.c` | runs a pedalboard on a WAV file |
+| `tools/midi.c` | `sacl-midi`: MIDI devices on a terminal |
 | `tools/cellbench.c` | measures what it costs to run effects in processes of their own |
 | `tools/fxrun.c` | runs an effect on a WAV file |
 | `tools/pack_pedal.py` | checks a pedal against its effect, and packs both |

@@ -22,6 +22,7 @@
 
 #include "board.h"
 #include "draw.h"
+#include "midi_in.h"
 #include "output.h"
 #include "pack.h"
 #include "player.h"
@@ -82,7 +83,7 @@ static float drag_from;
 static int knob_at = -1, over = -1, over_pedal = -1;    /* the control that keys turn; under the pointer */
 static double positions[SACL_BOARD_MOST][CONTROLS];     /* of knobs for several settings, 0 to 1 */
 
-enum act { NEW = 1, OPEN, KEEP, KEEP_AS, INSTALL, QUIT, ADD, TURN, LEFT, RIGHT, CABLES, ABOUT, REVIVE, REMOVE, RENAME, SOUND, PLAY, REPEAT, OUTPUT, CARD, HELP };
+enum act { NEW = 1, OPEN, KEEP, KEEP_AS, INSTALL, QUIT, ADD, TURN, LEFT, RIGHT, CABLES, MIDI, ABOUT, REVIVE, REMOVE, RENAME, SOUND, PLAY, REPEAT, OUTPUT, CARD, HELP };
 static void act(enum act a);
 
 /* The board, for one call. */
@@ -98,30 +99,6 @@ static void tell(const char *what, const char *why)
 }
 
 /* ---- Values ------------------------------------------------------------------ */
-
-static int wide(const struct sacl_param *p)     /* 20 Hz to 20 kHz: each doubling as far as the next */
-{
-    return p->min > 0 && p->max / p->min >= 30 && !(p->flags & SACL_WHOLE);
-}
-
-static float part_of(const struct sacl_param *p, float v)
-{
-    if (p->max <= p->min) return 0;
-    float f = wide(p) ? logf(v / p->min) / logf(p->max / p->min) : (v - p->min) / (p->max - p->min);
-    return f < 0 || f != f ? 0 : f > 1 ? 1 : f;
-}
-
-static float value_at(const struct sacl_param *p, float part)
-{
-    part = part < 0 ? 0 : part > 1 ? 1 : part;
-    float v = wide(p) ? p->min * powf(p->max / p->min, part) : p->min + part * (p->max - p->min);
-    if (p->flags & SACL_WHOLE) v = roundf(v);
-    /* No more digits than one can see. */
-    float fine = p->max - p->min > 200 ? 1 : p->max - p->min > 10 ? 0.1f : 0.01f;
-    if (wide(p)) fine = v >= 100 ? 1 : v >= 10 ? 0.1f : 0.01f;
-    v = roundf(v / fine) * fine;
-    return v < p->min ? p->min : v > p->max ? p->max : v;
-}
 
 static void value_text(const struct sacl_param *p, float v, char *out, size_t size)
 {
@@ -339,7 +316,7 @@ static void shapes(const struct canvas *cv, int i)
     for (int k = 0; k < v->controls; k++) {
         const struct control *c = &v->control[k];
         const float x = (float)(v->x + c->x), y = (float)(TOP + c->y), w = (float)c->w, h = (float)c->h;
-        const float part = c->sets ? c->value : part_of(c->param, c->value);
+        const float part = c->sets ? c->value : sacl_param_part(c->param, c->value);
         const int down = i == chosen && k == held;
         if (i == chosen && k == knob_at && mgf_focused(row)) frame(cv, x - w / 2 - 4, y - h / 2 - (c->kind == KNOB ? 10 : 4), w + 8, h + 8);
         switch (c->kind) {
@@ -487,6 +464,25 @@ static void update_control(int i, const struct control *c)
     mgf_update_rect(row, view[i].x + c->x - c->w / 2 - 6, TOP + c->y - c->h / 2 - 12, c->w + 12, c->h + 24);
 }
 
+/* A knob for several settings is where they say, if something else than the
+   knob has set them: MIDI, or the board's file. */
+static void follow(int i, struct control *c)
+{
+    double *at = &positions[i][c - view[i].control];
+    for (const struct json *j = c->sets->child; j; j = j->next) {
+        const struct json *from = json_get(j, "from"), *to = json_get(j, "to");
+        const struct sacl_param *p = param_of(view[i].pedal, json_words(j, "set"));
+        float x = 0;
+        if (!from || !to || !p || to->number == from->number) continue;
+        WITH(sacl_board_get(board, view[i].id, json_words(j, "set"), &x));
+        const double wide = to->number - from->number, near = p->flags & SACL_WHOLE ? 0.501 : fabs(wide) / 2000;
+        if (fabs(from->number + wide * *at - (double)x) <= near) return;
+        *at = ((double)x - from->number) / wide;
+        *at = *at < 0 ? 0 : *at > 1 ? 1 : *at;
+        return;
+    }
+}
+
 /* What a control shows, if it is something else now. */
 static void refresh(int all)
 {
@@ -501,6 +497,7 @@ static void refresh(int all)
             char s[sizeof c->text] = "";
             if (c->kind == ENTRY) { WITH(sacl_board_words(board, v->id, c->what, s, sizeof s)); }
             else if (c->kind != BUTTON && c->kind != SAVE && c->kind != LOAD) {
+                if (c->sets) follow(i, c);
                 float x = get(i, c);
                 if (c->param && (c->kind == SWITCH || c->kind == DISPLAY)) value_text(c->param, x, s, sizeof s);
                 else if (c->kind == NUMBER) {
@@ -557,7 +554,7 @@ static void step(int i, struct control *c, int by, int fine)
         put(i, c, c->param->min + (float)(((v + by) % n + n) % n));
     } else {
         const float was = get(i, c);
-        float now = c->param->flags & SACL_WHOLE ? was + (float)by : value_at(c->param, part_of(c->param, was) + (float)by * (fine ? 0.005f : 0.03f));
+        float now = c->param->flags & SACL_WHOLE ? was + (float)by : sacl_param_at(c->param, sacl_param_part(c->param, was) + (float)by * (fine ? 0.005f : 0.03f));
         put(i, c, now < c->param->min ? c->param->min : now > c->param->max ? c->param->max : now);
     }
     refresh(0);
@@ -681,12 +678,13 @@ static int press(const MgfEvent *ev)
         if (twice && (c->kind == KNOB || c->kind == SLIDER)) { as_at_first(i, c); return 1; }
         held = k;
         drag = 1;
-        drag_from = c->sets ? get(i, c) : part_of(c->param, get(i, c));
+        drag_from = c->sets ? get(i, c) : sacl_param_part(c->param, get(i, c));
         update_control(i, c);
-        if (c->kind == SLIDER) { put(i, c, value_at(c->param, (float)(TOP + c->y + c->h / 2 - 10 - ev->y) / (float)(c->h - 20))); refresh(0); }
+        if (c->kind == SLIDER) { put(i, c, sacl_param_at(c->param, (float)(TOP + c->y + c->h / 2 - 10 - ev->y) / (float)(c->h - 20))); refresh(0); }
         name_it(i, c);
         return 1;
     }
+    if (knob_at >= 0) { knob_at = -1; mgf_update(row); }
     drag = 3;                           /* the pedal, once it has moved a little */
     return 1;
 }
@@ -697,8 +695,8 @@ static void move(const MgfEvent *ev)
         struct control *c = &view[chosen].control[held];
         if (c->kind == KNOB) {
             const float part = drag_from + (float)(from_y - ev->y + (ev->x - from_x) / 2) / (ev->mods & MGF_MOD_SHIFT ? 1500 : 180);
-            put(chosen, c, c->sets ? part : value_at(c->param, part));
-        } else if (c->kind == SLIDER) put(chosen, c, value_at(c->param, (float)(TOP + c->y + c->h / 2 - 10 - ev->y) / (float)(c->h - 20)));
+            put(chosen, c, c->sets ? part : sacl_param_at(c->param, part));
+        } else if (c->kind == SLIDER) put(chosen, c, sacl_param_at(c->param, (float)(TOP + c->y + c->h / 2 - 10 - ev->y) / (float)(c->h - 20)));
         else return;
         refresh(0);
         name_it(chosen, c);
@@ -1197,6 +1195,169 @@ static void cable_dialog(void)
     if (*why) tell("That cable cannot be", why);
 }
 
+/* ---- MIDI --------------------------------------------------------------------------------------- */
+
+static struct {
+    MgfWidget *what, *now, *any, *hold, *remove, *devices;
+    int control[CONTROLS + 1], count;   /* what the list has: controls; -1: the pedal's switch */
+    int fresh;                          /* the dialog has just opened */
+} midi;
+
+static const struct control *midi_control(void) { const int k = midi.control[mgf_combo_current(midi.what)]; return k < 0 ? 0 : &view[chosen].control[k]; }
+/* The setting a control's links are found by: the first of several. */
+static const char *midi_set(const struct control *c) { const char *s = !c ? "" : c->sets ? json_words(c->sets->child, "set") : c->what; return s ? s : ""; }
+
+static void link_words(const struct sacl_link *l, char *out, size_t size)
+{
+    static const char *const kind[] = { "Control", "Key", "Program", "Pitch wheel" };
+    char channel[24] = "any channel", number[8] = "";
+    if (l->channel) snprintf(channel, sizeof channel, "channel %d", l->channel);
+    if (l->from != SACL_LINK_BEND) snprintf(number, sizeof number, " %d", l->number);
+    snprintf(out, size, "%s%s, %s", kind[l->from], number, channel);
+}
+
+static int linked(const struct control *c, struct sacl_link *l) { int n; WITH(n = (int)sacl_board_links(board, view[chosen].id, midi_set(c), l, 1)); return n; }
+
+/* Chosen in the list: waits for a knob or key, if it has none yet. */
+static void show_link(void)
+{
+    char s[120] = "Not linked: turn a knob or press a key now";
+    struct sacl_link l;
+    const struct control *c = midi_control();
+    const int is = linked(c, &l), choices = !c || (!c->sets && c->param->choices);
+    if (is) link_words(&l, s, sizeof s);
+    mgf_set_text(midi.now, s);
+    mgf_set_checked(midi.any, is && !l.channel);
+    mgf_set_checked(midi.hold, is && l.hold);
+    mgf_set_enabled(midi.any, is);
+    mgf_set_enabled(midi.hold, is && choices && l.from != SACL_LINK_BEND && l.from != SACL_LINK_PROGRAM);
+    mgf_set_enabled(midi.remove, is);
+    midi_in_learn(!is);
+}
+
+/* Links the control, with what else a control for it needs. */
+static const char *link_it(const struct control *c, struct sacl_link l)
+{
+    const char *why = 0;
+    static char words[200];
+    strcpy(l.id, view[chosen].id);
+    player_lock();
+    for (const struct json *j = c && c->sets ? c->sets->child : 0; j; j = j->next) sacl_board_unlink(board, l.id, json_words(j, "set") ? json_words(j, "set") : "?");
+    sacl_board_unlink(board, l.id, midi_set(c));
+    if (c && c->sets) {
+        for (const struct json *j = c->sets->child; j && !why; j = j->next) {
+            const struct json *from = json_get(j, "from"), *to = json_get(j, "to");
+            if (!from || !to || !json_words(j, "set")) continue;
+            snprintf(l.what, sizeof l.what, "%s", json_words(j, "set"));
+            l.part = l.hold = 1;
+            l.low = (float)from->number;
+            l.high = (float)to->number;
+            why = sacl_board_link(board, &l);
+        }
+    } else {
+        snprintf(l.what, sizeof l.what, "%s", midi_set(c));
+        /* A recording switch: Recording, Active, Inactive. */
+        if (c && c->param->flags & SACL_LIVE && c->param->max - c->param->min > 1) l.step = -1;
+        why = sacl_board_link(board, &l);
+    }
+    if (why) snprintf(words, sizeof words, "%s", why);
+    player_unlock();
+    return why ? words : 0;
+}
+
+static void on_midi_what(MgfWidget *w, void *data) { (void)w; (void)data; show_link(); }
+static void on_midi_how(MgfWidget *w, void *data)
+{
+    struct sacl_link l;
+    (void)w; (void)data;
+    if (!linked(midi_control(), &l) || (l.hold == mgf_checked(midi.hold) && (l.channel == 0) == mgf_checked(midi.any))) return;
+    static int channel;                 /* the one it had */
+    if (l.channel) channel = l.channel;
+    l.channel = mgf_checked(midi.any) ? 0 : channel ? channel : 1;
+    l.hold = mgf_checked(midi.hold);
+    link_it(midi_control(), l);
+    show_link();
+}
+static void on_midi_remove(MgfWidget *w, void *data)
+{
+    const struct control *c = midi_control();
+    (void)w; (void)data;
+    player_lock();
+    for (const struct json *j = c && c->sets ? c->sets->child : 0; j; j = j->next) if (json_words(j, "set")) sacl_board_unlink(board, view[chosen].id, json_words(j, "set"));
+    sacl_board_unlink(board, view[chosen].id, midi_set(c));
+    player_unlock();
+    show_link();
+}
+
+static void midi_tick(void *unused)
+{
+    static char told[300];
+    char names[260], s[300];
+    struct sacl_link l;
+    (void)unused;
+    if (midi_in_names(names, sizeof names)) snprintf(s, sizeof s, "Listening to: %s", names); else strcpy(s, "There is no MIDI device. One that is put in now is found.");
+    if (strcmp(s, told) || midi.fresh) { strcpy(told, s); mgf_set_text(midi.devices, s); midi.fresh = 0; }
+    if (!midi_in_learnt(&l)) return;
+    const char *why = link_it(midi_control(), l);
+    show_link();
+    if (why) { snprintf(s, sizeof s, "Not that one: %s", why); mgf_set_text(midi.now, s); }
+}
+
+static void midi_dialog(void)
+{
+    char s[200];
+    if (!view[chosen].pedal) { say("This pedal is not installed"); return; }
+    MgfWidget *d = mgf_dialog(win, "MIDI", 460, 250);
+    if (!d) return;
+    const struct view *v = &view[chosen];
+    int at = 0;
+    MgfWidget *col = mgf_vbox(d), *form = mgf_form(col);
+    midi.what = mgf_combobox(form);
+    midi.count = 0;
+    snprintf(s, sizeof s, "%s, on and off", v->name);
+    mgf_combo_add(midi.what, s);
+    midi.control[midi.count++] = -1;
+    for (int k = 0; k < v->controls; k++) {
+        const struct control *c = &v->control[k];
+        if ((!to_turn(c) && c->kind != BUTTON) || !*midi_set(c)) continue;
+        snprintf(s, sizeof s, "%s", c->param ? c->param->name : c->label ? c->label : midi_set(c));
+        if (k == knob_at) at = midi.count;
+        mgf_combo_add(midi.what, s);
+        midi.control[midi.count++] = k;
+    }
+    mgf_combo_set_current(midi.what, at);
+    mgf_form_row(form, "What to turn:", midi.what);
+    midi.now = mgf_label(form, "");
+    mgf_form_row(form, "MIDI:", midi.now);
+    midi.any = mgf_checkbox(form, "On any channel", 0);
+    mgf_form_row(form, "", midi.any);
+    midi.hold = mgf_checkbox(form, "Only while it is held down", 0);
+    mgf_form_row(form, "", midi.hold);
+    midi.remove = mgf_button(form, "Remove the link");
+    mgf_form_row(form, "", midi.remove);
+    midi.devices = mgf_label(col, "");
+    mgf_label_set_wrap(midi.devices, 2);
+    midi.fresh = 1;
+    midi_tick(0);
+    show_link();
+    mgf_on(midi.what, MGF_CHANGED, on_midi_what, 0);
+    mgf_on(midi.any, MGF_CHANGED, on_midi_how, 0);
+    mgf_on(midi.hold, MGF_CHANGED, on_midi_how, 0);
+    mgf_on(midi.remove, MGF_CLICKED, on_midi_remove, 0);
+    MgfWidget *line = mgf_hbox(col), *close;        /* (what was linked, is: there is nothing to cancel) */
+    mgf_spacer(line);
+    close = mgf_button(line, "Close");
+    mgf_button_set_default(close, 1);
+    mgf_button_set_cancel(close, 1);
+    mgf_on(close, MGF_CLICKED, on_offer_taken, 0);
+    mgf_set_focus(midi.what);
+    const int timer = mgf_timer(50, 1, midi_tick, 0);
+    mgf_dialog_run(d);
+    mgf_timer_stop(timer);
+    midi_in_learn(0);
+    mgf_close(d);
+}
+
 static void about_pedal(void)
 {
     char s[1200];
@@ -1312,6 +1473,7 @@ static void act(enum act a)
     case LEFT: move_pedal(-1); return;
     case RIGHT: move_pedal(1); return;
     case CABLES: cable_dialog(); return;
+    case MIDI: midi_dialog(); return;
     case ABOUT: about_pedal(); return;
     case REVIVE: WITH(why = sacl_board_revive(board, view[chosen].id)); refresh(0); if (why) say(why); return;
     case REMOVE: remove_pedal(); return;
@@ -1328,7 +1490,8 @@ static void act(enum act a)
         mgf_message(win, "info", "ok",
                     "Knobs: drag up and down (Shift: finely), or use the wheel. A double click sets one as it was at first.\n"
                     "Pedals: drag one to another place. The switch above it turns it on and off. A right click has more.\n"
-                    "Keys: Left and Right go from knob to knob, Up and Down turn it, Space presses.\n\n"
+                    "Keys: Left and Right go from knob to knob, Up and Down turn it, Space presses.\n"
+                    "MIDI: choose a knob, then Pedal, MIDI, and turn one of your MIDI device's.\n\n"
                     "A sound file goes through the board, or, with Sound, Sound card, what other programs play or the microphone.");
         return;
     }
@@ -1359,6 +1522,7 @@ static MgfMenu *pedal_menu(void)
     entry(m, "To the &left", "Ctrl+Left", LEFT);
     entry(m, "To the &right", "Ctrl+Right", RIGHT);
     entry(m, "&Cables...", "Ctrl+K", CABLES);
+    entry(m, "M&IDI...", "Ctrl+M", MIDI);
     entry(m, "A&bout this pedal", "F1", ABOUT);
     mgf_menu_add_separator(m);
     entry(m, "Re&move", NULL, REMOVE);
@@ -1467,11 +1631,13 @@ int main(int argc, char **argv)
     snprintf(output_file, sizeof output_file, "%s/.config/sacl/output.json", home);
     output_load(output_file, &output);
     player_output(&output);
+    midi_in_start(board);
     new_board();
     if (argc > 1) open_board(given);
     mgf_set_focus(row);
     mgf_timer(50, 1, tick, NULL);
     const int code = mgf_run();
+    midi_in_end();
     player_end();
     sacl_shelf_free(shelf);
     return code;

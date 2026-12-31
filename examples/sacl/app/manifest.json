@@ -16,6 +16,7 @@
   "files": [
     { "path": "bin/sacl", "mode": "0755", "uid": 0, "gid": 0 },
     { "path": "bin/sacl-cell", "mode": "0755", "uid": 0, "gid": 0 },
+    { "path": "bin/sacl-midi", "mode": "0755", "uid": 0, "gid": 0 },
     { "path": "share/doc/sacl/LICENSE", "mode": "0644", "uid": 0, "gid": 0 },
     { "path": "share/doc/sacl/LICENSE.LGPL", "mode": "0644", "uid": 0, "gid": 0 },
     { "path": "share/sacl/boards/guitar.saclboard", "mode": "0644", "uid": 0, "gid": 0 },

@@ -29,7 +29,7 @@ warnings() { cat "$@" | grep -ac WARNING; }
 
 WARN="-std=gnu11 -Wall -Wextra -Wno-misleading-indentation -Iinclude -Isrc -g -O1"
 MEMORY="$CC $WARN -fsanitize=address,undefined"
-BOARD="src/board.c src/shelf.c src/effect.c src/cell.c src/wire.c src/pack.c src/json.c src/guard.c src/wav.c src/record.c"
+BOARD="src/board.c src/links.c src/shelf.c src/effect.c src/cell.c src/wire.c src/pack.c src/json.c src/guard.c src/wav.c src/record.c"
 AUDIO=
 if [ -n "$DK" ]; then AUDIO=1; mkdir "$W/h"; cp "$DK/include/audio.h" "$DK/include/lsound.h" "$W/h/"; ln -s "$DK/include/rat" "$W/h/rat"; fi
 job $MEMORY -o "$W/looper" test/test_looper.c pedals/looper/looper.c src/wav.c -lm
@@ -44,10 +44,11 @@ echo 'int main(void) { return 0; }' > "$W/nothing.c"
 if ! $CC -fsanitize=thread -o "$W/nothing" "$W/nothing.c" 2> /dev/null || ! $FIXED timeout 20 "$W/nothing"; then KINDS=address; fi
 for k in $KINDS; do
     if [ $k = address ]; then T=$MEMORY; else T="$CC $WARN -fsanitize=thread"; fi
-    for d in so packs bad badso 1 2 3 4 5 6 1.tmp 2.tmp 3.tmp 4.tmp; do mkdir -p "$W/$k/$d"; done
+    for d in so packs bad badso 1 2 3 4 5 6 7 8 1.tmp 2.tmp 3.tmp 4.tmp; do mkdir -p "$W/$k/$d"; done
     job $T -o "$W/$k/sacl-cell" tools/cell.c src/effect.c src/wire.c -ldl -lpthread -lm
     job $T -fPIC -shared -o "$W/$k/badso/boost.so" test/bad_effect.c
     job $T -o "$W/$k/board" test/test_board.c $BOARD -lm -ldl -lz -lpthread
+    job $T -Iapp -o "$W/$k/midi" test/test_midi.c app/midi_in.c src/midi.c $BOARD -lm -ldl -lz -lpthread
     [ -z "$AUDIO" ] || job $T -I"$W/h" -Iapp -o "$W/$k/player" test/test_player.c test/no_lsound.c app/player.c app/card.c app/output.c src/out.c src/protect.c $BOARD -lm -ldl -lz -lpthread
     [ -z "$AUDIO" ] || job $T -I"$W/h" -Iapp -o "$W/$k/card" test/test_card.c app/player.c app/card.c src/out.c src/protect.c $BOARD -lm -ldl -lz -lpthread
     for e in "$NATIVE"/*.so; do
@@ -68,6 +69,8 @@ for k in $KINDS; do
     P=$W/$k; T=; [ $k = address ] || T=thread
     $FIXED "$P/board" "$P/packs" "$P/1" boards "$P/1.tmp" $T > "$W/board-$k.out" 2>&1 &
     ASAN_OPTIONS=symbolize=0 SACL_CELL=$P/sacl-cell $FIXED "$P/board" "$P/packs" "$P/2" boards "$P/2.tmp" $T > "$W/cells-$k.out" 2>&1 &
+    $FIXED "$P/midi" "$P/packs" "$P/7" > "$W/midi-$k.out" 2>&1 &
+    ASAN_OPTIONS=symbolize=0 SACL_CELL=$P/sacl-cell $FIXED "$P/midi" "$P/packs" "$P/8" > "$W/midi-cells-$k.out" 2>&1 &
     [ -n "$AUDIO" ] || continue
     $FIXED "$P/player" "$P/packs" "$P/3" "$P/3.tmp" > "$W/player-$k.out" 2>&1 &
     ASAN_OPTIONS=symbolize=0 SACL_CELL=$P/sacl-cell $FIXED "$P/player" "$P/packs" "$P/4" "$P/4.tmp" > "$W/player-cells-$k.out" 2>&1 &
@@ -87,6 +90,10 @@ check "boards" "0 failed" "$(last board-address)"
 threads && check "boards, with the thread checker" "0 failed 0" "$(last board-thread) $(warnings "$W/board-thread.out")"
 check "effects in processes of their own, a crash, a stuck one" "0 failed" "$(last cells-address)"
 threads && check "and changes, with the thread checker" "0 failed 0" "$(last cells-thread) $(warnings "$W/cells-thread.out")"
+check "MIDI" "0 failed" "$(last midi-address)"
+threads && check "MIDI, with the thread checker" "0 failed 0" "$(last midi-thread) $(warnings "$W/midi-thread.out")"
+check "MIDI, with effects in processes of their own" "0 failed" "$(last midi-cells-address)"
+threads && check "and both" "0 failed 0" "$(last midi-cells-thread) $(warnings "$W/midi-cells-thread.out")"
 if [ -n "$AUDIO" ]; then
     $FIXED "$W/out" > "$W/out.out" 2>&1
     check "a channel of audiod's" "0 failed" "$(last out)"
@@ -162,6 +169,14 @@ two "no such output" "octave: split has no output 3" "p[1]['in']=['split:3']"
 two "no cable back: that would howl" "octave: nothing before it is called mix" "p[1]['in']=['mix']"
 two "nor to itself" "eq: nothing before it is called eq" "p[2]['in']=['eq']"
 two "too many inputs" "eq: it has 1 input" "p[2]['in']=['split:1','split:2']"
+links() {   # links NAME WANT LINK
+    board "$1" "$2" "b['midi']=[$3]"
+}
+links "a MIDI link" good "{'control': 74, 'channel': 2, 'pedal': 'eq', 'set': 'eq.hz125', 'from': -6, 'to': 6}, {'note': 36, 'pedal': 'looper', 'set': 'looper.slot1', 'step': -1}, {'bend': True, 'pedal': 'eq', 'set': 'eq.hz125'}, {'program': 3, 'pedal': 'tuner'}"
+links "with no kind, or two" "midi: a link has one of control, note, program and bend" "{'control': 1, 'note': 2, 'pedal': 'eq'}"
+links "for a pedal that is not there" "midi: no pedal is called fuzz" "{'control': 1, 'pedal': 'fuzz'}"
+links "for no setting" "midi: no such setting: eq.x" "{'control': 1, 'pedal': 'eq', 'set': 'eq.x'}"
+links "past the range" "midi: from and to are both there, and in eq.hz125's range" "{'control': 1, 'pedal': 'eq', 'set': 'eq.hz125', 'from': -99, 'to': 0}"
 board "nor forwarding" "forward: forward.forward is not kept: a board never starts it by itself" "p[5]['settings']['forward.forward']='On'"
 
 threads || echo "SKIPPED: the thread checker, which does not run here even with an empty program"
