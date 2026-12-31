@@ -1,4 +1,4 @@
-/* porttime.h - PortMidi's clock: milliseconds (../leptos.c). */
+/* porttime.h - PortMidi's clock: milliseconds (portmidi.c). */
 #ifndef PORTTIME_H
 #define PORTTIME_H
 #include <stdint.h>

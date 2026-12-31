@@ -26,6 +26,7 @@ in about a minute).
 | `i`, `o`; Shift+W | mark the beginning and the end; write what is between them to a WAV file |
 | Shift+S; Shift+Q, Esc | the track's synthesizer; play it with the letter keys, and stop that |
 | Shift+E | an effect on the track |
+| Ctrl+Shift+I; `r` | what the track records: the microphone, what is heard, a MIDI device or the letter keys (for these two it needs its synthesizer first); record, and stop |
 
 In a dialog, Enter ends typing the name and Ctrl+Enter confirms. The marks are not saved
 with a project. The
@@ -33,9 +34,11 @@ with a project. The
 
 ## What is missing
 
-- **Recording from a microphone**: LeptOS's SDL has no audio input. A track can record
-  Jackdaw's own output, and notes from the letter keys.
-- MIDI devices: LeptOS has none.
+- On a LeptOS from before January 2027: recording from a microphone, which its SDL cannot,
+  and MIDI devices. A track can still record Jackdaw's own output, and notes from the letter
+  keys.
+- MIDI devices put in while it runs: it looks for them when it starts. (One that is pulled out
+  and put in again goes on.) It sends nothing to them: the original does not yet.
 - The link to Pure Data, which is not on LeptOS.
 - The synthesizer does not cut notes when the processor is too slow (as on macOS): LeptOS has
   no clock of a thread's processor time.
@@ -52,8 +55,9 @@ with a project. The
   being typed;
 - the pack's folder for its files, and what is missing, left out.
 
-`leptos.c` has unnamed semaphores in place of named ones, which LeptOS has not, and PortMidi's
-interface with no devices. SDL_ttf 2.24.0 is in the program.
+`leptos.c` has unnamed semaphores in place of named ones, which LeptOS has not.
+`midi/portmidi.c` is what it needs of PortMidi, on LeptOS's MIDI devices; `midi/sacl/` is a copy
+of [SACL](https://github.com/schoffi92/SoftwareAudioCardLayer)'s code for them (LGPL 2.1). SDL_ttf 2.24.0 is in the program.
 
 `build-leptos.sh` compiles with a corrected copy of SDL's headers. Before January 2027 they
 gave TinyCC another layout of `SDL_AudioCVT` than the library has, so that a program that
@@ -67,5 +71,8 @@ converts audio overwrote its own memory.
   loaded, played (8 minutes without a break, the pack from the PC), exported, the project saved and opened
   again. The two export the same file and save the same project, bit for bit. With the one built
   there, the synthesizer played with the letter keys.
+- With the SDL and the MIDI service of January 2027, there: a tone recorded from "What is heard",
+  and notes from a MIDI keyboard, with their lengths. (The keyboard was a program that stood in
+  for the service; the service itself was tried with SACL.)
 
 Not tried: a real computer, how it sounds there, and most of the effects.

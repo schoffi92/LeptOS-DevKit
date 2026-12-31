@@ -33,7 +33,7 @@ exec "$T/dk/bin/leptos-cc" -O3 -Wall -Wno-format-truncation $ND $(tr '\n' ' ' < 
     -DTTF_USE_HARFBUZZ=0 -I"$HERE/midi" -Isrc/src -Isrc/gui/src -Ittf \
     $(pkg-config --cflags sdl2 freetype2) -c "\$f" -o "o/\$(basename "\$f" .c).o"
 EOF
-    { sed '/^#/d; s|^|src/|' "$HERE/sources-leptos.txt"; echo ttf/SDL_ttf.c; echo "$HERE/leptos.c"; } > list
+    { sed '/^#/d; s|^|src/|' "$HERE/sources-leptos.txt"; echo ttf/SDL_ttf.c; for f in leptos.c midi/portmidi.c midi/sacl/midi.c; do echo "$HERE/$f"; done; } > list
     log make xargs -P "$JOBS" -n 1 sh cc.sh < list
     log link dk/bin/leptos-cc -o jackdaw o/*.o $(pkg-config --libs sdl2 freetype2) -lm
     strip -o pack/bin/jackdaw jackdaw

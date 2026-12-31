@@ -1,6 +1,5 @@
-/* portmidi.h - as much of PortMidi's interface as Jackdaw uses. LeptOS has no
- * MIDI devices, so there are none here (../leptos.c); Jackdaw's own keyboard
- * for notes ("MIDI QWERTY") does not need them. */
+/* portmidi.h - as much of PortMidi's interface as Jackdaw uses, for LeptOS's
+ * MIDI devices (portmidi.c). */
 #ifndef PORTMIDI_H
 #define PORTMIDI_H
 #include <stdint.h>

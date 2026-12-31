@@ -22,7 +22,7 @@ cp -r /usr/include/SDL2 build/SDL2
 sed -i 's/^#if defined(__GNUC__) && !defined(__CHERI_PURE/#if !defined(__CHERI_PURE/' build/SDL2/SDL_audio.h
 sed -i 's/^#elif defined(__x86_64__)$/#elif defined(__x86_64__) \&\& !defined(__TINYC__)/' build/SDL2/SDL_endian.h
 
-{ sed '/^#/d; s|^|upstream/|' sources-leptos.txt; echo build/ttf/SDL_ttf.c; echo leptos.c; } > build/main.list
+{ sed '/^#/d; s|^|upstream/|' sources-leptos.txt; echo build/ttf/SDL_ttf.c; echo leptos.c; echo midi/portmidi.c; echo midi/sacl/midi.c; } > build/main.list
 eval "set -- $(tr '\n' ' ' < flags-leptos.txt)"
 compile main build/main.list -O2 -w "$@" -DTTF_USE_HARFBUZZ=0 -I"$PWD/midi" -I"$U/src" -I"$U/gui/src" \
     -I"$PWD/build/SDL2" -I"$PWD/build/ttf" $(pkg-config --cflags sdl2 freetype2)
