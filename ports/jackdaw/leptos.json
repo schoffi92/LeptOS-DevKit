@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "title": "Jackdaw",
+  "description": "A digital audio workstation for the keyboard.",
+  "gives": "pack",
+  "on_leptos": true,
+  "needs": [],
+  "source": {
+    "url": "https://github.com/chvolow24/jackdaw/archive/7cd4affaeb17d018f53aa8f83465c18b6a4e553e.tar.gz",
+    "sha256": "16ab8491146fe760076d1798ff75def1ee4b1735ddf7dc12ca4b8686ab4529f9"
+  },
+  "patches": [
+    "leptos.patch"
+  ],
+  "build": [
+    "sh",
+    "build-leptos.sh"
+  ],
+  "pack": "jackdaw.lapp"
+}

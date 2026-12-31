@@ -1,0 +1,18 @@
+{
+  "format": 1,
+  "name": "schism",
+  "version": "20261217",
+  "type": "native-app",
+  "entry": { "exec": "bin/schismtracker", "args": [] },
+  "file_types": [".it", ".xm", ".s3m", ".mod"],
+  "title": "Schism Tracker",
+  "description": "Makes music from samples and patterns, like Impulse Tracker: plays and writes IT, XM, S3M and MOD songs, and writes WAV files.",
+  "company": "The Schism Tracker authors (GPL-2.0-or-later; LeptOS port)",
+  "files": [
+    { "path": "bin/schismtracker", "mode": "0755", "uid": 0, "gid": 0 },
+    { "path": "share/doc/schism/COPYING", "mode": "0644", "uid": 0, "gid": 0 },
+    { "path": "share/doc/schism/LICENSE.utf8proc", "mode": "0644", "uid": 0, "gid": 0 }
+  ],
+  "permissions": [],
+  "needs": []
+}

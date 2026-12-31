@@ -54,6 +54,10 @@ for port; do
         # Not what TinyCC lacks: SSE, carry-less products, __builtin_assume_aligned.
         grep -vE '^#define HAVE_(CPUID_H|IMMINTRIN_H|USABLE_CLMUL|_MM_MOVEMASK_EPI8|__BUILTIN_ASSUME_ALIGNED) ' "$b/config.h" > "$b/config.h.leptos"
         config xz "$b/config.h.leptos" ;;
+    schismtracker)
+        # Not SSE and AVX, nor _Float32 and the like: TinyCC has none of them.
+        grep -vE '^#define (SCHISM_(SSE2|SSE41|AVX2|AVX512BW)|HAVE_GCC[0-9]+_[0-9]+_ATOMICS|SIZEOF__FLOAT(32|64|64X)|SIZEOF___FLOAT80) ' "$b/build-config.h" > "$b/config.h.leptos"
+        config schismtracker "$b/config.h.leptos" ;;
     vnc)
         { echo "/* rfbconfig-leptos.h - LibVNCServer's rfbconfig.h on LeptOS, for build-leptos.sh."
           echo " * Made by ports/mk-leptos.sh: do not edit. */"
@@ -88,6 +92,6 @@ EOF
         sed 's|^[a-z]* ||; s|\.c$||' cpython-3.13/sources-leptos.txt | LC_ALL=C sort -u | LC_ALL=C comm -13 - "$b/objects" |
             sed 's|^|not in sources-leptos.txt: |' ;;
     *)
-        echo "mk-leptos.sh: $port: rsync, dropbear, nano, ncurses, nasm, xz, vim, vnc or cpython-3.13" >&2; exit 1 ;;
+        echo "mk-leptos.sh: $port: rsync, dropbear, nano, ncurses, nasm, xz, vim, schismtracker, vnc or cpython-3.13" >&2; exit 1 ;;
     esac
 done
