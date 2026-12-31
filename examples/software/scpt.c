@@ -859,9 +859,10 @@ static int cmd_updates(void)
         if (!src[i].on || strcmp(src[i].type, "git") || git_state(&src[i], &g) != 1)
             continue;
         if (plain)
-            printf("git\t%s\t%.12s\t%.12s\t%s\n", src[i].name, g.was, g.commit, g.odd);
+            printf("git\t%s\t%s\t%s\t%s\n", src[i].name, g.was_version, g.version, g.odd);
         else
-            printf("  %s: %s %.12s, %d new commits%s%s (scpt log %s; scpt build %s)\n", src[i].name, g.ref, g.commit, g.changes,
+            printf("  %s %s -> %s: %s %.12s, new commits: %d%s%s (scpt log %s; scpt build %s)\n", src[i].name,
+                   g.was_version, g.version, g.ref, g.commit, g.changes,
                    *g.odd ? "; CAREFUL: " : "", g.odd, src[i].name, src[i].name);
     }
     return 0;

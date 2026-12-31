@@ -94,6 +94,7 @@ int git_state(const struct source *s, struct git_state *g)
     char ref[100];
     int half = flag_of(r, "unfinished");
     snprintf(g->was, sizeof g->was, "%s", text_of(r, "commit"));
+    snprintf(g->was_version, sizeof g->was_version, "%s", text_of(r, "version"));
     snprintf(ref, sizeof ref, "%s", text_of(r, "ref"));
     cJSON_Delete(r);
     if (!strcmp(g->was, g->commit))

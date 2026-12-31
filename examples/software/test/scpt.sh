@@ -226,7 +226,7 @@ says "listed" "tool.*tool.*/usr/local" ./scpt list
 says "nothing new" "installed already" ./scpt -y build tool
 sed -i 's/echo built/echo better/' $g/Makefile; G commit -am "make it better"; serve
 good "refresh" ./scpt refresh tool
-says "a new commit" "1 new commits" ./scpt updates
+says "a new commit" "new commits: 1 " ./scpt updates
 says "its message" "make it better" ./scpt log tool
 good "build it" ./scpt -y build tool
 is "the new one" "$(cat $SW_ROOT/usr/local/bin/tool)" better
@@ -259,6 +259,12 @@ says "build: all its files" "installs 41 files" ./scpt -y build many
 is "the last one" "$(cat $SW_ROOT/usr/local/share/many/f40)" "share/many/f40 of 1.0"
 echo no > $g/packs/many.lapp; G commit -am damaged; serve; ./scpt refresh many > /dev/null 2>&1
 no "a damaged pack" "no pack that can be read" ./scpt -y build many
+./scpt -y remove many > /dev/null 2>&1; pack $g many 1.0 app '' "$x"; G commit -am good; G tag -a v0.1 -m one; serve
+good "a source of tags" ./scpt -y source add-git rel $url/packrepo/.git --tags 'v*'; good "build 0.1" ./scpt -y build rel
+G commit --allow-empty -m newer; G tag -a v0.2 -m two; serve; good "refresh it" ./scpt refresh rel
+says "versions, not commits" "rel 0.1 -> 0.2: v0.2" ./scpt updates
+says "for the window too" "^git	rel	0.1	0.2	" ./scpt --plain updates
+good "build 0.2" ./scpt -y build rel; says "nothing more" '^$' sh -c './scpt updates | grep rel; echo'
 g=$w/gitrepo
 if command -v ssh-keygen > /dev/null; then
 ssh-keygen -q -t ed25519 -N '' -C '' -f $w/ssh; ssh-keygen -q -t ed25519 -N '' -C '' -f $w/ssh2

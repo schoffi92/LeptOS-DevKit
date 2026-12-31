@@ -17,7 +17,7 @@ int as_root(int n, const char *const *words);
 /* gitsrc.c */
 int git_refresh(const struct source *s);
 /* Something newer than what is installed: 1, and its version and ref. */
-struct git_state { char commit[41], ref[100], version[32], was[41], odd[200]; int changes; };
+struct git_state { char commit[41], ref[100], version[32], was[41], was_version[32], odd[200]; int changes; };
 int git_state(const struct source *s, struct git_state *g);
 int git_log(const struct source *s, const struct git_state *g);
 int git_install(const struct source *s, int again);
