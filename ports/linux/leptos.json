@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "title": "Linux",
+  "description": "A small Linux in a virtual machine, in a terminal window.",
+  "gives": "pack",
+  "on_leptos": false,
+  "why": "It builds a Linux kernel, which needs gcc and make on Linux"
+}

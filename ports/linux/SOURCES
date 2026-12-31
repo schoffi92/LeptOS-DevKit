@@ -1,0 +1,17 @@
+What this pack is made of, and where the sources are.
+
+The Linux kernel 6.18.71, GPL-2.0 (COPYING.kernel), not changed:
+    https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.18.71.tar.xz
+    Its configuration and the build: ports/linux in the LeptOS DevKit
+    (kernel.config, build.sh).
+
+Alpine Linux 3.25.1 (disk.gz: its "mini root filesystem"). Its programs have
+licences of their own: BusyBox and apk-tools GPL-2.0, musl MIT, OpenSSL
+Apache-2.0, and others ("apk info --license NAME" says which). Not changed;
+a few settings in /etc were added (mkguest.sh). The sources:
+    https://gitlab.alpinelinux.org/alpine/aports, branch 3.25-stable
+
+musl 1.2.5, MIT (COPYRIGHT.musl), in the agent (initrd.gz):
+    https://musl.libc.org/releases/musl-1.2.5.tar.gz
+
+The program itself and the agent, MIT (LICENSE): ports/linux in the DevKit.
