@@ -14,8 +14,9 @@ linux -m 2048               # its memory in MiB (1024 unless you say)
 linux -v                    # show the kernel's messages as it starts
 ```
 
-It needs an AMD processor with SVM, and the right to virtual machines: an
-administrator gives it with `sudo usermod -v NAME`.
+It needs a processor with AMD's SVM or Intel's VT-x, switched on in the
+firmware's setup, and the right to virtual machines: an administrator gives
+it with `sudo usermod -v NAME`, and it counts at once.
 
 All windows and commands share one Linux, up to ten at a time; more wait. The
 first one starts it in the background; 15 seconds after the last has ended it
@@ -39,9 +40,9 @@ files are root's and all others nobody's.
 
 What is different there:
 
-- What the file system on LeptOS cannot do, Linux cannot do there: RatFS keeps
-  no times (so `make` builds nothing anew, or everything), has no hard links
-  and shortens a file only to nothing. A path has at most 255 bytes.
+- What the file system on LeptOS cannot do, Linux cannot do there: RatFS has
+  no hard links and shortens a file only to nothing. A path has at most 255
+  bytes.
 - Devices, pipes and sockets cannot be opened, nor files mapped for shared
   writing. SQLite in WAL mode, for one, needs that.
 - File locks count among Linux programs, not between them and LeptOS's.
@@ -107,4 +108,17 @@ with windows that come, flood and vanish (`test/hosttest.c`). `test/run_host_tes
 Alpine's server, over the real network. The rest runs
 the program with real guests, on Linux's KVM (`test/hvm_kvm.c` stands in for
 `<hvm.h>`) in a QEMU that plays an AMD processor: `test/outer.sh`,
-`test/parts.sh`. **On LeptOS itself it has not run yet.**
+`test/parts.sh`.
+
+On LeptOS itself it ran in emulators only, on no real computer yet:
+
+- in QEMU 10 without KVM (`-cpu max`: AMD's SVM), the whole program: windows,
+  commands, files, network, `apk add`. With several emulated processors that
+  run side by side, QEMU now and then leaves the guest twice, and Linux stops
+  with "nothing at address ...": give it `-accel tcg,thread=single`;
+- in Bochs 3.0 as an Intel Core i7-1065G7 (VT-x) and as an AMD Ryzen 7 1700:
+  the first start and single commands. Bochs leaves out the guest's CR2 with
+  SVM, so programs in Linux crash there now and then; not with VT-x.
+
+VirtualBox does not pass nested paging on to its guests on AMD: there `linux`
+only says that it cannot run.

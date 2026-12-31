@@ -6,7 +6,7 @@
   "entry": { "exec": "bin/linux", "args": [] },
   "terminal": true,
   "title": "Linux",
-  "description": "A Linux shell in a small virtual machine: Alpine Linux, kept in your home folder. Needs an AMD processor with SVM and the right to virtual machines (group virt).",
+  "description": "A Linux shell in a small virtual machine: Alpine Linux, kept in your home folder. Needs a processor with AMD SVM or Intel VT-x and the right to virtual machines (group virt).",
   "company": "LeptOS DevKit (MIT; Linux GPL-2.0, Alpine Linux)",
   "files": [
     { "path": "bin/linux", "mode": "0755", "uid": 0, "gid": 0 },

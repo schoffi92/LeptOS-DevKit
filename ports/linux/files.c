@@ -83,7 +83,7 @@ static int look(const char *path, struct stat *st, uint64_t *id)
 static int is_disk(const char *path)
 {
     struct stat st;
-    uint64_t id;
+    uint64_t id = 0;
     return look(path, &st, &id) == 0 && S_ISREG(st.st_mode) && id == disk_id;
 }
 

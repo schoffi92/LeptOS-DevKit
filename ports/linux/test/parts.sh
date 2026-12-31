@@ -34,7 +34,8 @@ wait 20 60
 type sleep 100\n
 type \x03
 wait :~#
-type cat\n
+type echo re""ady; cat\n
+wait ready
 type caf\xc3\xa9\n
 wait caf
 type \x04
@@ -88,7 +89,7 @@ part_user() {       # a user who may not do everything
     su bob -s /bin/sh -c 'cd /tmp/bob; HOME=/tmp/bob /t/linux --files /t sh -c "
         cat f; stat -c %U f; stat -c %U /mnt/leptos/tmp/share/a
         cat /mnt/leptos/tmp/share/a; echo x > /mnt/leptos/etc/x; rm /mnt/leptos/tmp/share/new; chmod 777 /mnt/leptos/etc/passwd
-        D=/mnt/leptos/tmp/bob/.local/share/linux/disk; cat \$D | wc -c; rm -f \$D; sh -c \": > \$D\"; echo end"' > /tmp/o 2>&1; cat /tmp/o
+        exec 2>&1; D=/mnt/leptos/tmp/bob/.local/share/linux/disk; cat \$D | wc -c; rm -f \$D; sh -c \": > \$D\"; echo end"' > /tmp/o 2>&1; cat /tmp/o
     check "only the rights of the user" "$(grep -c 'Permission denied\|not permitted' /tmp/o) $(head -4 /tmp/o | tail -3 | tr '\n' ' ') $(ls -d $F/new /etc/x 2>/dev/null)" "4 mine root nobody  $F/new"
     check "its own disk is safe from it" "$(grep -c 'busy' /tmp/o) $(tail -1 /tmp/o) $(su bob -s /bin/sh -c 'HOME=/tmp/bob /t/linux --files /t echo still' 2>&1)" "3 end still"
 }

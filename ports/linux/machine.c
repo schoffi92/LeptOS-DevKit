@@ -107,8 +107,9 @@ static int msr(uint32_t number, int write, uint64_t *v)
         return hvm_set_state(0, &state);
     }
     /* What Linux looks at without asking first: the APIC's base, the
-       microcode's number, debugging, and AMD's own. */
+       microcode's number, debugging, Intel's MISC_ENABLE and AMD's own. */
     if (number == 0x1B || number == 0x8B || number == 0x1D9 || number == 0x17 ||
+        number == 0x1A0 ||
         number >> 16 == 0xC001) {
         if (!write)
             *v = 0;
@@ -228,9 +229,10 @@ int machine_make(struct machine *m)
 {
     struct rat_hvm_info info = { .state = RAT_HVM_NO_CPU };
     static const char *const reason[] = {
-        "", "its processor has no AMD SVM", "it has an Intel processor, and LeptOS cannot use Intel's VT-x yet",
-        "SVM is turned off in the firmware's setup (often called \"SVM Mode\")", "its processor is too old (no nested paging)",
-        "LeptOS was started with the option nosvm", "not every processor could switch SVM on", "there was no memory for SVM",
+        "", "its processor has neither AMD's SVM nor Intel's VT-x", "LeptOS uses Intel's VT-x only since 2027.1",
+        "it is turned off in the firmware's setup (often called \"SVM Mode\", \"AMD-V\" or \"Intel Virtualization Technology\")",
+        "its processor is too old (no nested paging)", "LeptOS was started with the option nosvm or novmx",
+        "not every processor could switch it on", "there was no memory for it",
     };
     uint64_t max = 0;
     hvm_info(&info);
@@ -242,7 +244,7 @@ int machine_make(struct machine *m)
     if (hvm_create(&max) != 0) {
         if (errno == EPERM)
             fprintf(stderr, "linux: you may not have virtual machines yet. An administrator can allow it:\n"
-                            "    sudo usermod -v %s\nThen log in again.\n", getenv("USER") ? getenv("USER") : "YOUR-NAME");
+                            "    sudo usermod -v %s\n", getenv("USER") ? getenv("USER") : "YOUR-NAME");
         else
             fprintf(stderr, "linux: no virtual machine: %s\n", strerror(errno));
         return -1;
