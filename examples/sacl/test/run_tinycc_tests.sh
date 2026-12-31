@@ -38,7 +38,7 @@ ar rcs "$ROOT/usr/lib/tcc/libtcc1.a" "$ROOT"/tmp/rt/*.o
 cd "$MINE"
 cp -r src app tools include pedals boards test LICENSE LICENSE.LGPL "$ROOT/tmp/b/"; rm -f "$ROOT"/tmp/b/pedals/*/*.sacl*
 # A LeptOS program is started by leptrun here; and there is no strip, no mkpack.
-sed -e "s#^\( *\)leptos-cc #\1leptrun $W/lib $W/bin/tcc #" -e 's#^\( *\)strip -o \([^ ]*\) \(.*\)#\1cp \3 \2#' \
+sed -e "s#^\( *\)tcc #\1leptrun $W/lib $W/bin/tcc #" -e 's#^\( *\)strip -o \([^ ]*\) \(.*\)#\1cp \3 \2#' \
     -e 's#^mkpack \([^ ]*\) .*#echo "mkpack \1: $\# files"; [ $\# -lt 60 ]#' build-leptos.sh > "$ROOT/tmp/b/build-leptos.sh"
 # (leptrun wants the program's path on this machine.)
 cat > "$ROOT/tmp/run" <<L

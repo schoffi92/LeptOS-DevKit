@@ -1,7 +1,7 @@
 {
   "format": 1,
   "name": "sacl",
-  "version": "0.1",
+  "version": "0.2",
   "type": "native-app",
   "entry": {
     "exec": "bin/sacl",

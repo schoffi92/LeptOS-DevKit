@@ -1,7 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
 # build-leptos.sh - SACL built on LeptOS itself, with its own compiler
-# (leptos-cc, which is TinyCC there): sacl.lapp, and in build/bin the tools
+# TinyCC: sacl.lapp, and in build/bin the tools
 # boardrun and fxrun. build.sh is for Linux and FreeBSD.
 #
 #   sh build-leptos.sh          sacl.lapp, signed with $PACK_KEY (default
@@ -28,6 +28,8 @@ L=build/leptos-x86_64
 O=build/leptos-objects
 mkdir -p $L build/bin
 
+# tcc itself, not leptos-cc: that reads all of LeptOS's libraries for each link,
+# to find the needed ones. Here they are named. (The C library has libm's.)
 # A command on LeptOS holds 64 words: so every source by itself, four at a time.
 JOBS= N=0
 finish() {
@@ -37,31 +39,31 @@ finish() {
 compile() {
     for F in "$@"; do
         mkdir -p $O/${F%/*}
-        leptos-cc $FLAGS -c -o $O/${F%.c}.o $F &
+        tcc $FLAGS -c -o $O/${F%.c}.o $F &
         JOBS="$JOBS $!" N=$((N + 1))
         [ $N -lt 4 ] || finish
     done
     finish
 }
 objects() { for F in "$@"; do echo $O/${F%.c}.o; done; }
-program() {     # program NAME OBJECT... -lLIBRARY...
+program() {     # program NAME OBJECT... -lLIBRARY..., each that it uses
     NAME=$1; shift
-    leptos-cc -o $O/program "$@"
+    tcc -o $O/program "$@"
     strip -o $NAME $O/program
 }
 
 echo "The programs"
 compile $APP tools/cell.c tools/boardrun.c tools/fxrun.c tools/packpedal.c
-program build/bin/sacl $(objects $APP) -lmgf -lsound -lgfx -limage -lz -lm
-program build/bin/sacl-cell $(objects $CELL) -lm
-program build/bin/boardrun $(objects tools/boardrun.c $ENGINE $OUT) -lgfx -lz -lm
-program build/bin/fxrun $(objects $FXRUN $OUT) -lgfx -lm
-program build/bin/packpedal $(objects tools/packpedal.c $ENGINE) -lz -lm
+program build/bin/sacl $(objects $APP) -lmgf -lsound -lgfx -limage -lz
+program build/bin/sacl-cell $(objects $CELL)
+program build/bin/boardrun $(objects tools/boardrun.c $ENGINE $OUT) -lgfx -lz
+program build/bin/fxrun $(objects $FXRUN $OUT) -lgfx
+program build/bin/packpedal $(objects tools/packpedal.c $ENGINE) -lz
 
 echo "The pedals"
 for P in pedals/*; do
     ID=$(id $P)
-    leptos-cc $FLAGS -shared -o $L/$ID.so $P/$ID.c -lm
+    tcc $FLAGS -shared -Wl,-soname=$ID.so -o $L/$ID.so $P/$ID.c
     $RUN build/bin/packpedal $P LICENSE leptos-x86_64=$L/$ID.so
 done
 
@@ -84,13 +86,13 @@ rm -rf build/leptos-test
 mkdir -p $T/pedals $T/cache $T/1 $T/2
 cp pedals/*/*.saclpedal $T/pedals/
 compile test/test_looper.c pedals/looper/looper.c test/test_pedals.c test/test_effects.c test/test_protect.c test/test_board.c
-program $T/looper $(objects test/test_looper.c pedals/looper/looper.c src/wav.c) -lm
-program $T/protect $(objects test/test_protect.c src/protect.c) -lm
-program $T/effects $(objects test/test_effects.c) $LINKED -lm
-program $T/pedals-test $(objects test/test_pedals.c src/guard.c) $LINKED -lm
-program $T/board $(objects test/test_board.c $ENGINE) $LINKED -lz -lm
+program $T/looper $(objects test/test_looper.c pedals/looper/looper.c src/wav.c)
+program $T/protect $(objects test/test_protect.c src/protect.c)
+program $T/effects $(objects test/test_effects.c) $LINKED
+program $T/pedals-test $(objects test/test_pedals.c src/guard.c) $LINKED
+program $T/board $(objects test/test_board.c $ENGINE) $LINKED -lz
 CELLS=$PWD/build/bin/sacl-cell CACHE=$T/cache EFFECTS=$L
-if [ -n "$LINKED" ]; then CELLS=$T/sacl-cell CACHE=- EFFECTS=-; program $CELLS $(objects $CELL) $LINKED -lm; fi
+if [ -n "$LINKED" ]; then CELLS=$T/sacl-cell CACHE=- EFFECTS=-; program $CELLS $(objects $CELL) $LINKED; fi
 FAILED=0
 try() {         # try WHAT COMMAND...: its last line is to be "0 failed"
     NAME=$1; shift
