@@ -1,0 +1,455 @@
+# Sudoku.
+msgid ""
+msgstr ""
+"Project-Id-Version: sudoku 1.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-31 06:07+0100\n"
+"Language: hu\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#: main.lua:247
+msgid "The grid is full, but something in it is wrong."
+msgstr "A rács tele van, de valami hibás benne."
+
+#: src/screens.lua:14
+msgid "Mini 6x6"
+msgstr "Mini 6x6"
+
+#: src/screens.lua:14
+msgid "Easy"
+msgstr "Könnyű"
+
+#: src/screens.lua:14
+msgid "Medium"
+msgstr "Közepes"
+
+#: src/screens.lua:14
+msgid "Hard"
+msgstr "Nehéz"
+
+#: src/screens.lua:28 src/screens.lua:240
+msgid "Back"
+msgstr "Vissza"
+
+#: src/screens.lua:54
+msgid "A new puzzle every time"
+msgstr "Minden alkalommal új rejtvény"
+
+#: src/screens.lua:57
+msgid "Continue"
+msgstr "Folytatás"
+
+#: src/screens.lua:61 src/screens.lua:239
+msgid "New game"
+msgstr "Új játék"
+
+#: src/screens.lua:70 src/screens.lua:277 src/screens.lua:291
+msgid "Scoreboard"
+msgstr "Ranglista"
+
+#: src/screens.lua:70 src/screens.lua:322
+msgid "Achievements"
+msgstr "Teljesítmények"
+
+#: src/screens.lua:70 src/screens.lua:364
+msgid "Statistics"
+msgstr "Statisztika"
+
+#: src/screens.lua:71 src/screens.lua:396
+msgid "Settings"
+msgstr "Beállítások"
+
+#: src/screens.lua:71 src/screens.lua:420
+msgid "How to play"
+msgstr "Játékszabály"
+
+#: src/screens.lua:71
+msgid "Quit"
+msgstr "Kilépés"
+
+#: src/screens.lua:76
+#, lua-format
+msgid "%d day in a row"
+msgid_plural "%d days in a row"
+msgstr[0] "%d egymást követő nap"
+msgstr[1] "%d egymást követő nap"
+
+#: src/screens.lua:147
+#, lua-format
+msgid "In this box, only one place is left for %d."
+msgstr "Ebben a dobozban egyetlen helye maradt ennek: %d."
+
+#: src/screens.lua:148
+#, lua-format
+msgid "In this row, only one place is left for %d."
+msgstr "Ebben a sorban egyetlen helye maradt ennek: %d."
+
+#: src/screens.lua:149
+#, lua-format
+msgid "In this column, only one place is left for %d."
+msgstr "Ebben az oszlopban egyetlen helye maradt ennek: %d."
+
+#: src/screens.lua:150
+#, lua-format
+msgid "Only %d can go here: every other digit is ruled out."
+msgstr "Ide csak ez kerülhet: %d. A többi számjegy kizárva."
+
+#: src/screens.lua:151
+#, lua-format
+msgid "Here goes %d."
+msgstr "Ide ez kerül: %d."
+
+#. TRANSLATORS: these name what was used first, in "%s showed what cannot go where."
+#: src/screens.lua:155
+msgid "Locked digits"
+msgstr "Kötött számjegyek"
+
+#: src/screens.lua:155
+msgid "A pair"
+msgstr "Egy pár"
+
+#: src/screens.lua:155
+msgid "A hidden pair"
+msgstr "Egy rejtett pár"
+
+#: src/screens.lua:155
+msgid "A triple"
+msgstr "Egy hármas"
+
+#: src/screens.lua:156
+msgid "An X-wing"
+msgstr "Egy X-wing"
+
+#: src/screens.lua:156
+msgid "An XY-wing"
+msgstr "Egy XY-wing"
+
+#: src/screens.lua:160
+msgid "This digit is wrong."
+msgstr "Ez a számjegy hibás."
+
+#: src/screens.lua:162
+#, lua-format
+msgid "%s showed what cannot go where."
+msgstr "%s mutatta meg, mi hova nem kerülhet."
+
+#: src/screens.lua:174
+#, lua-format
+msgid "Mistakes: %d"
+msgstr "Hibák: %d"
+
+#: src/screens.lua:190
+msgid "Notes: on"
+msgstr "Jegyzet: be"
+
+#: src/screens.lua:190
+msgid "Notes: off"
+msgstr "Jegyzet: ki"
+
+#: src/screens.lua:191
+msgid "All notes"
+msgstr "Minden jegyzet"
+
+#: src/screens.lua:192
+msgid "Undo"
+msgstr "Vissza"
+
+#: src/screens.lua:192
+msgid "Redo"
+msgstr "Újra"
+
+#: src/screens.lua:193
+msgid "Erase"
+msgstr "Törlés"
+
+#: src/screens.lua:193
+msgid "Show it"
+msgstr "Mutasd"
+
+#: src/screens.lua:193
+msgid "Hint"
+msgstr "Segítség"
+
+#: src/screens.lua:194 src/screens.lua:228
+msgid "Pause"
+msgstr "Szünet"
+
+#: src/screens.lua:194 src/screens.lua:232 src/screens.lua:278
+msgid "Menu"
+msgstr "Menü"
+
+#: src/screens.lua:209
+#, lua-format
+msgid "%d hint used"
+msgid_plural "%d hints used"
+msgstr[0] "%d segítség felhasználva"
+msgstr[1] "%d segítség felhasználva"
+
+#: src/screens.lua:210
+#, lua-format
+msgid "Practice: more than %d hints"
+msgstr "Gyakorlás: több mint %d segítség"
+
+#: src/screens.lua:231
+msgid "Go on"
+msgstr "Tovább"
+
+#: src/screens.lua:238
+msgid "There is an unfinished puzzle. A new game takes its place."
+msgstr "Van egy befejezetlen rejtvény. Az új játék a helyére lép."
+
+#: src/screens.lua:248
+msgid "Making a new puzzle..."
+msgstr "Új rejtvény készül..."
+
+#: src/screens.lua:257
+msgid "Solved!"
+msgstr "Megoldva!"
+
+#: src/screens.lua:260
+#, lua-format
+msgid "%d point"
+msgid_plural "%d points"
+msgstr[0] "%d pont"
+msgstr[1] "%d pont"
+
+#: src/screens.lua:261
+msgid "No mistakes, no hints"
+msgstr "Hiba és segítség nélkül"
+
+#: src/screens.lua:262
+#, lua-format
+msgid "Mistakes: %d   Hints: %d"
+msgstr "Hibák: %d   Segítségek: %d"
+
+#: src/screens.lua:264
+msgid "Your best time so far!"
+msgstr "Az eddigi legjobb időd!"
+
+#: src/screens.lua:266
+msgid "With so many hints this was practice: it is not on the scoreboard."
+msgstr "Ennyi segítséggel ez gyakorlás volt: nem kerül a ranglistára."
+
+#: src/screens.lua:269
+#, lua-format
+msgid "Place %d. Your name:"
+msgstr "%d. hely. A neved:"
+
+#: src/screens.lua:276
+msgid "Another one"
+msgstr "Még egyet"
+
+#. TRANSLATORS: short: the heads of the scoreboard's columns
+#: src/screens.lua:304
+msgid "Name"
+msgstr "Név"
+
+#: src/screens.lua:304
+msgid "Points"
+msgstr "Pont"
+
+#: src/screens.lua:304
+msgid "Time"
+msgstr "Idő"
+
+#: src/screens.lua:304
+msgid "Mistakes"
+msgstr "Hiba"
+
+#: src/screens.lua:304
+msgid "Hints"
+msgstr "Segítség"
+
+#: src/screens.lua:304
+msgid "Date"
+msgstr "Dátum"
+
+#: src/screens.lua:324
+msgid ""
+"Achievements are kept when the game is installed and started from the "
+"desktop or the Games app."
+msgstr ""
+"A teljesítményeket a rendszer akkor őrzi, ha a játék telepítve van, és az "
+"asztalról vagy a Játékok alkalmazásból indul."
+
+#: src/screens.lua:344
+msgid "A secret"
+msgstr "Titok"
+
+#: src/screens.lua:345
+msgid "It shows itself when you find it."
+msgstr "Megmutatja magát, ha megtalálod."
+
+#: src/screens.lua:368
+msgid "Started"
+msgstr "Elkezdve"
+
+#: src/screens.lua:369
+msgid "Solved"
+msgstr "Megoldva"
+
+#: src/screens.lua:370
+msgid "Without mistake or hint"
+msgstr "Hiba és segítség nélkül"
+
+#: src/screens.lua:371
+msgid "Best time"
+msgstr "Legjobb idő"
+
+#: src/screens.lua:372
+msgid "Average time"
+msgstr "Átlagos idő"
+
+#: src/screens.lua:376
+msgid "Most points"
+msgstr "Legtöbb pont"
+
+#: src/screens.lua:384
+msgid "Puzzles solved"
+msgstr "Megoldott rejtvény"
+
+#: src/screens.lua:384
+msgid "Days in a row"
+msgstr "Egymást követő nap"
+
+#: src/screens.lua:384
+msgid "Most days in a row"
+msgstr "Leghosszabb sorozat"
+
+#. TRANSLATORS: the colours of the game: as the user's windows, light, dark, like paper
+#: src/screens.lua:399
+msgid "As my windows"
+msgstr "Mint az ablakaim"
+
+#: src/screens.lua:399
+msgid "Light"
+msgstr "Világos"
+
+#: src/screens.lua:399
+msgid "Dark"
+msgstr "Sötét"
+
+#: src/screens.lua:399
+msgid "Paper"
+msgstr "Papír"
+
+#: src/screens.lua:400
+msgid "on"
+msgstr "be"
+
+#: src/screens.lua:400
+msgid "off"
+msgstr "ki"
+
+#: src/screens.lua:403
+msgid "Colours"
+msgstr "Színek"
+
+#: src/screens.lua:404
+msgid "Sounds"
+msgstr "Hangok"
+
+#: src/screens.lua:405
+msgid "Show mistakes at once"
+msgstr "A hibák azonnal látsszanak"
+
+#: src/screens.lua:406
+msgid "Light up the row, the column and equal digits"
+msgstr "Sor, oszlop és egyező számok kiemelése"
+
+#: src/screens.lua:407
+msgid "Tidy the notes when a digit is written"
+msgstr "Jegyzetek rendezése számjegy beírásakor"
+
+#: src/screens.lua:408
+msgid "Show the clock"
+msgstr "Az óra látszik"
+
+#: src/screens.lua:412
+msgid ""
+"\"Show mistakes at once\" holds from the next puzzle on. Without it only a "
+"full grid is checked."
+msgstr ""
+"„A hibák azonnal látsszanak” a következő rejtvénytől érvényes. Nélküle csak "
+"a teli rácsot ellenőrzi a játék."
+
+#: src/screens.lua:422
+msgid ""
+"Fill the grid so that each row, each column and each box holds every digit "
+"once: 1 to 9, or 1 to 6 in the mini one, whose boxes are two rows high and "
+"three columns wide. Every puzzle has exactly one solution, and none needs "
+"guessing."
+msgstr ""
+"Töltsd ki a rácsot úgy, hogy minden sorban, oszlopban és dobozban minden "
+"számjegy egyszer szerepeljen: 1-től 9-ig, a miniben 1-től 6-ig, ahol a "
+"dobozok két sor magasak és három oszlop szélesek. Minden rejtvénynek "
+"pontosan egy megoldása van, és egyikhez sem kell találgatni."
+
+#: src/screens.lua:425
+msgid "Arrows, mouse"
+msgstr "Nyilak, egér"
+
+#: src/screens.lua:425
+msgid "choose a cell"
+msgstr "cella választása"
+
+#: src/screens.lua:425
+msgid "stick, D-pad"
+msgstr "kar, iránygombok"
+
+#: src/screens.lua:426
+msgid "write the digit; the same again takes it away"
+msgstr "számjegy beírása; ugyanaz újra: törlés"
+
+#: src/screens.lua:426
+msgid "LB, RB choose it, A writes"
+msgstr "LB, RB választ, A beír"
+
+#: src/screens.lua:427
+msgid "Shift + digit, N"
+msgstr "Shift + szám, N"
+
+#: src/screens.lua:427
+msgid "a note; N: write notes all the time"
+msgstr "jegyzet; N: mindig jegyzetet ír"
+
+#: src/screens.lua:428
+msgid "all the notes the rules allow"
+msgstr "minden, a szabályok szerint lehetséges jegyzet"
+
+#: src/screens.lua:429
+msgid "Backspace, 0"
+msgstr "Backspace, 0"
+
+#: src/screens.lua:429
+msgid "empty the cell"
+msgstr "a cella ürítése"
+
+#: src/screens.lua:430
+msgid "undo, redo"
+msgstr "visszavonás, újra"
+
+#: src/screens.lua:431
+msgid "a hint: what comes next and why; H or Enter again writes it"
+msgstr "segítség: mi jön és miért; újabb H vagy Enter beírja"
+
+#: src/screens.lua:432
+msgid "the next empty cell"
+msgstr "a következő üres cella"
+
+#: src/screens.lua:433
+msgid "pause; the menu (the game is kept)"
+msgstr "szünet; a menü (a játék megmarad)"
+
+#: src/screens.lua:441
+#, lua-format
+msgid ""
+"Points: up to twice as many when you are quick; a mistake costs a twentieth "
+"and a hint a tenth. With more than %d hints the puzzle is practice and does "
+"not count."
+msgstr ""
+"Pontok: gyorsan akár kétszer annyi; egy hiba a huszadába, egy segítség a "
+"tizedébe kerül. %d segítség fölött a rejtvény gyakorlás, nem számít."

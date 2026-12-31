@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "title": "Sudoku",
+  "description": "A new Sudoku every time, with a scoreboard and achievements, in Lua.",
+  "gives": "pack",
+  "on_leptos": true,
+  "needs": [
+    "make"
+  ],
+  "build": [
+    "make",
+    "DEVKIT=",
+    "lapp"
+  ],
+  "pack": "sudoku.lapp"
+}

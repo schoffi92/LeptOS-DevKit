@@ -1,0 +1,457 @@
+# Sudoku.
+msgid ""
+msgstr ""
+"Project-Id-Version: sudoku 1.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-31 06:07+0100\n"
+"Language: de\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#: main.lua:247
+msgid "The grid is full, but something in it is wrong."
+msgstr "Das Gitter ist voll, aber etwas darin ist falsch."
+
+#: src/screens.lua:14
+msgid "Mini 6x6"
+msgstr "Mini 6x6"
+
+#: src/screens.lua:14
+msgid "Easy"
+msgstr "Leicht"
+
+#: src/screens.lua:14
+msgid "Medium"
+msgstr "Mittel"
+
+#: src/screens.lua:14
+msgid "Hard"
+msgstr "Schwer"
+
+#: src/screens.lua:28 src/screens.lua:240
+msgid "Back"
+msgstr "Zurück"
+
+#: src/screens.lua:54
+msgid "A new puzzle every time"
+msgstr "Jedes Mal ein neues Rätsel"
+
+#: src/screens.lua:57
+msgid "Continue"
+msgstr "Fortsetzen"
+
+#: src/screens.lua:61 src/screens.lua:239
+msgid "New game"
+msgstr "Neues Spiel"
+
+#: src/screens.lua:70 src/screens.lua:277 src/screens.lua:291
+msgid "Scoreboard"
+msgstr "Bestenliste"
+
+#: src/screens.lua:70 src/screens.lua:322
+msgid "Achievements"
+msgstr "Erfolge"
+
+#: src/screens.lua:70 src/screens.lua:364
+msgid "Statistics"
+msgstr "Statistik"
+
+#: src/screens.lua:71 src/screens.lua:396
+msgid "Settings"
+msgstr "Einstellungen"
+
+#: src/screens.lua:71 src/screens.lua:420
+msgid "How to play"
+msgstr "Spielregeln"
+
+#: src/screens.lua:71
+msgid "Quit"
+msgstr "Beenden"
+
+#: src/screens.lua:76
+#, lua-format
+msgid "%d day in a row"
+msgid_plural "%d days in a row"
+msgstr[0] "%d Tag in Folge"
+msgstr[1] "%d Tage in Folge"
+
+#: src/screens.lua:147
+#, lua-format
+msgid "In this box, only one place is left for %d."
+msgstr "In diesem Block bleibt nur ein Platz für die %d."
+
+#: src/screens.lua:148
+#, lua-format
+msgid "In this row, only one place is left for %d."
+msgstr "In dieser Zeile bleibt nur ein Platz für die %d."
+
+#: src/screens.lua:149
+#, lua-format
+msgid "In this column, only one place is left for %d."
+msgstr "In dieser Spalte bleibt nur ein Platz für die %d."
+
+#: src/screens.lua:150
+#, lua-format
+msgid "Only %d can go here: every other digit is ruled out."
+msgstr "Hier passt nur die %d: alle anderen Ziffern scheiden aus."
+
+#: src/screens.lua:151
+#, lua-format
+msgid "Here goes %d."
+msgstr "Hierher gehört die %d."
+
+#. TRANSLATORS: these name what was used first, in "%s showed what cannot go where."
+#: src/screens.lua:155
+msgid "Locked digits"
+msgstr "Gebundene Ziffern"
+
+#: src/screens.lua:155
+msgid "A pair"
+msgstr "Ein Paar"
+
+#: src/screens.lua:155
+msgid "A hidden pair"
+msgstr "Ein verstecktes Paar"
+
+#: src/screens.lua:155
+msgid "A triple"
+msgstr "Ein Dreier"
+
+#: src/screens.lua:156
+msgid "An X-wing"
+msgstr "Ein X-Wing"
+
+#: src/screens.lua:156
+msgid "An XY-wing"
+msgstr "Ein XY-Wing"
+
+#: src/screens.lua:160
+msgid "This digit is wrong."
+msgstr "Diese Ziffer ist falsch."
+
+#: src/screens.lua:162
+#, lua-format
+msgid "%s showed what cannot go where."
+msgstr "%s: Das zeigt, was wohin nicht passt."
+
+#: src/screens.lua:174
+#, lua-format
+msgid "Mistakes: %d"
+msgstr "Fehler: %d"
+
+#: src/screens.lua:190
+msgid "Notes: on"
+msgstr "Notizen: an"
+
+#: src/screens.lua:190
+msgid "Notes: off"
+msgstr "Notizen: aus"
+
+#: src/screens.lua:191
+msgid "All notes"
+msgstr "Alle Notizen"
+
+#: src/screens.lua:192
+msgid "Undo"
+msgstr "Zurück"
+
+#: src/screens.lua:192
+msgid "Redo"
+msgstr "Wieder"
+
+#: src/screens.lua:193
+msgid "Erase"
+msgstr "Löschen"
+
+#: src/screens.lua:193
+msgid "Show it"
+msgstr "Zeigen"
+
+#: src/screens.lua:193
+msgid "Hint"
+msgstr "Tipp"
+
+#: src/screens.lua:194 src/screens.lua:228
+msgid "Pause"
+msgstr "Pause"
+
+#: src/screens.lua:194 src/screens.lua:232 src/screens.lua:278
+msgid "Menu"
+msgstr "Menü"
+
+#: src/screens.lua:209
+#, lua-format
+msgid "%d hint used"
+msgid_plural "%d hints used"
+msgstr[0] "%d Tipp benutzt"
+msgstr[1] "%d Tipps benutzt"
+
+#: src/screens.lua:210
+#, lua-format
+msgid "Practice: more than %d hints"
+msgstr "Übung: mehr als %d Tipps"
+
+#: src/screens.lua:231
+msgid "Go on"
+msgstr "Weiter"
+
+#: src/screens.lua:238
+msgid "There is an unfinished puzzle. A new game takes its place."
+msgstr "Es gibt ein unfertiges Rätsel. Ein neues Spiel ersetzt es."
+
+#: src/screens.lua:248
+msgid "Making a new puzzle..."
+msgstr "Ein neues Rätsel entsteht..."
+
+#: src/screens.lua:257
+msgid "Solved!"
+msgstr "Gelöst!"
+
+#: src/screens.lua:260
+#, lua-format
+msgid "%d point"
+msgid_plural "%d points"
+msgstr[0] "%d Punkt"
+msgstr[1] "%d Punkte"
+
+#: src/screens.lua:261
+msgid "No mistakes, no hints"
+msgstr "Ohne Fehler, ohne Tipps"
+
+#: src/screens.lua:262
+#, lua-format
+msgid "Mistakes: %d   Hints: %d"
+msgstr "Fehler: %d   Tipps: %d"
+
+#: src/screens.lua:264
+msgid "Your best time so far!"
+msgstr "Deine bisher beste Zeit!"
+
+#: src/screens.lua:266
+msgid "With so many hints this was practice: it is not on the scoreboard."
+msgstr ""
+"Mit so vielen Tipps war das eine Übung: Sie steht nicht auf der Bestenliste."
+
+#: src/screens.lua:269
+#, lua-format
+msgid "Place %d. Your name:"
+msgstr "Platz %d. Dein Name:"
+
+#: src/screens.lua:276
+msgid "Another one"
+msgstr "Noch eins"
+
+#. TRANSLATORS: short: the heads of the scoreboard's columns
+#: src/screens.lua:304
+msgid "Name"
+msgstr "Name"
+
+#: src/screens.lua:304
+msgid "Points"
+msgstr "Punkte"
+
+#: src/screens.lua:304
+msgid "Time"
+msgstr "Zeit"
+
+#: src/screens.lua:304
+msgid "Mistakes"
+msgstr "Fehler"
+
+#: src/screens.lua:304
+msgid "Hints"
+msgstr "Tipps"
+
+#: src/screens.lua:304
+msgid "Date"
+msgstr "Datum"
+
+#: src/screens.lua:324
+msgid ""
+"Achievements are kept when the game is installed and started from the "
+"desktop or the Games app."
+msgstr ""
+"Erfolge werden gespeichert, wenn das Spiel installiert ist und vom "
+"Schreibtisch oder aus der Spiele-App gestartet wird."
+
+#: src/screens.lua:344
+msgid "A secret"
+msgstr "Ein Geheimnis"
+
+#: src/screens.lua:345
+msgid "It shows itself when you find it."
+msgstr "Es zeigt sich, wenn du es findest."
+
+#: src/screens.lua:368
+msgid "Started"
+msgstr "Begonnen"
+
+#: src/screens.lua:369
+msgid "Solved"
+msgstr "Gelöst"
+
+#: src/screens.lua:370
+msgid "Without mistake or hint"
+msgstr "Ohne Fehler oder Tipp"
+
+#: src/screens.lua:371
+msgid "Best time"
+msgstr "Beste Zeit"
+
+#: src/screens.lua:372
+msgid "Average time"
+msgstr "Mittlere Zeit"
+
+#: src/screens.lua:376
+msgid "Most points"
+msgstr "Meiste Punkte"
+
+#: src/screens.lua:384
+msgid "Puzzles solved"
+msgstr "Gelöste Rätsel"
+
+#: src/screens.lua:384
+msgid "Days in a row"
+msgstr "Tage in Folge"
+
+#: src/screens.lua:384
+msgid "Most days in a row"
+msgstr "Längste Serie"
+
+#. TRANSLATORS: the colours of the game: as the user's windows, light, dark, like paper
+#: src/screens.lua:399
+msgid "As my windows"
+msgstr "Wie meine Fenster"
+
+#: src/screens.lua:399
+msgid "Light"
+msgstr "Hell"
+
+#: src/screens.lua:399
+msgid "Dark"
+msgstr "Dunkel"
+
+#: src/screens.lua:399
+msgid "Paper"
+msgstr "Papier"
+
+#: src/screens.lua:400
+msgid "on"
+msgstr "an"
+
+#: src/screens.lua:400
+msgid "off"
+msgstr "aus"
+
+#: src/screens.lua:403
+msgid "Colours"
+msgstr "Farben"
+
+#: src/screens.lua:404
+msgid "Sounds"
+msgstr "Töne"
+
+#: src/screens.lua:405
+msgid "Show mistakes at once"
+msgstr "Fehler sofort zeigen"
+
+#: src/screens.lua:406
+msgid "Light up the row, the column and equal digits"
+msgstr "Zeile, Spalte und gleiche Ziffern hervorheben"
+
+#: src/screens.lua:407
+msgid "Tidy the notes when a digit is written"
+msgstr "Notizen beim Eintragen aufräumen"
+
+#: src/screens.lua:408
+msgid "Show the clock"
+msgstr "Uhr zeigen"
+
+#: src/screens.lua:412
+msgid ""
+"\"Show mistakes at once\" holds from the next puzzle on. Without it only a "
+"full grid is checked."
+msgstr ""
+"„Fehler sofort zeigen“ gilt ab dem nächsten Rätsel. Ohne das wird nur ein "
+"volles Gitter geprüft."
+
+#: src/screens.lua:422
+msgid ""
+"Fill the grid so that each row, each column and each box holds every digit "
+"once: 1 to 9, or 1 to 6 in the mini one, whose boxes are two rows high and "
+"three columns wide. Every puzzle has exactly one solution, and none needs "
+"guessing."
+msgstr ""
+"Fülle das Gitter so, dass jede Zeile, jede Spalte und jeder Block jede "
+"Ziffer einmal enthält: 1 bis 9, im Mini-Rätsel 1 bis 6; dort sind die Blöcke "
+"zwei Zeilen hoch und drei Spalten breit. Jedes Rätsel hat genau eine Lösung, "
+"und keines verlangt Raten."
+
+#: src/screens.lua:425
+msgid "Arrows, mouse"
+msgstr "Pfeile, Maus"
+
+#: src/screens.lua:425
+msgid "choose a cell"
+msgstr "ein Feld wählen"
+
+#: src/screens.lua:425
+msgid "stick, D-pad"
+msgstr "Stick, Steuerkreuz"
+
+#: src/screens.lua:426
+msgid "write the digit; the same again takes it away"
+msgstr "Ziffer schreiben; noch einmal nimmt sie weg"
+
+#: src/screens.lua:426
+msgid "LB, RB choose it, A writes"
+msgstr "LB, RB wählen, A schreibt"
+
+#: src/screens.lua:427
+msgid "Shift + digit, N"
+msgstr "Umschalt + Ziffer, N"
+
+#: src/screens.lua:427
+msgid "a note; N: write notes all the time"
+msgstr "eine Notiz; N: immer Notizen schreiben"
+
+#: src/screens.lua:428
+msgid "all the notes the rules allow"
+msgstr "alle Notizen, die die Regeln erlauben"
+
+#: src/screens.lua:429
+msgid "Backspace, 0"
+msgstr "Rücktaste, 0"
+
+#: src/screens.lua:429
+msgid "empty the cell"
+msgstr "das Feld leeren"
+
+#: src/screens.lua:430
+msgid "undo, redo"
+msgstr "zurücknehmen, wiederholen"
+
+#: src/screens.lua:431
+msgid "a hint: what comes next and why; H or Enter again writes it"
+msgstr "ein Tipp: was kommt und warum; H oder Enter schreibt es"
+
+#: src/screens.lua:432
+msgid "the next empty cell"
+msgstr "das nächste leere Feld"
+
+#: src/screens.lua:433
+msgid "pause; the menu (the game is kept)"
+msgstr "Pause; das Menü (das Spiel bleibt)"
+
+#: src/screens.lua:441
+#, lua-format
+msgid ""
+"Points: up to twice as many when you are quick; a mistake costs a twentieth "
+"and a hint a tenth. With more than %d hints the puzzle is practice and does "
+"not count."
+msgstr ""
+"Punkte: bis zu doppelt so viele, wenn du schnell bist; ein Fehler kostet ein "
+"Zwanzigstel, ein Tipp ein Zehntel. Mit mehr als %d Tipps ist das Rätsel eine "
+"Übung und zählt nicht."

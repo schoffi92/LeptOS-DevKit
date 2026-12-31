@@ -1,0 +1,457 @@
+# Sudoku.
+msgid ""
+msgstr ""
+"Project-Id-Version: sudoku 1.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-31 06:07+0100\n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+#: main.lua:247
+msgid "The grid is full, but something in it is wrong."
+msgstr "La grille est pleine, mais il y a une erreur."
+
+#: src/screens.lua:14
+msgid "Mini 6x6"
+msgstr "Mini 6x6"
+
+#: src/screens.lua:14
+msgid "Easy"
+msgstr "Facile"
+
+#: src/screens.lua:14
+msgid "Medium"
+msgstr "Moyen"
+
+#: src/screens.lua:14
+msgid "Hard"
+msgstr "Difficile"
+
+#: src/screens.lua:28 src/screens.lua:240
+msgid "Back"
+msgstr "Retour"
+
+#: src/screens.lua:54
+msgid "A new puzzle every time"
+msgstr "Une nouvelle grille à chaque fois"
+
+#: src/screens.lua:57
+msgid "Continue"
+msgstr "Continuer"
+
+#: src/screens.lua:61 src/screens.lua:239
+msgid "New game"
+msgstr "Nouvelle partie"
+
+#: src/screens.lua:70 src/screens.lua:277 src/screens.lua:291
+msgid "Scoreboard"
+msgstr "Tableau des scores"
+
+#: src/screens.lua:70 src/screens.lua:322
+msgid "Achievements"
+msgstr "Succès"
+
+#: src/screens.lua:70 src/screens.lua:364
+msgid "Statistics"
+msgstr "Statistiques"
+
+#: src/screens.lua:71 src/screens.lua:396
+msgid "Settings"
+msgstr "Réglages"
+
+#: src/screens.lua:71 src/screens.lua:420
+msgid "How to play"
+msgstr "Comment jouer"
+
+#: src/screens.lua:71
+msgid "Quit"
+msgstr "Quitter"
+
+#: src/screens.lua:76
+#, lua-format
+msgid "%d day in a row"
+msgid_plural "%d days in a row"
+msgstr[0] "%d jour de suite"
+msgstr[1] "%d jours de suite"
+
+#: src/screens.lua:147
+#, lua-format
+msgid "In this box, only one place is left for %d."
+msgstr "Dans ce bloc, il ne reste qu'une place pour le %d."
+
+#: src/screens.lua:148
+#, lua-format
+msgid "In this row, only one place is left for %d."
+msgstr "Dans cette ligne, il ne reste qu'une place pour le %d."
+
+#: src/screens.lua:149
+#, lua-format
+msgid "In this column, only one place is left for %d."
+msgstr "Dans cette colonne, il ne reste qu'une place pour le %d."
+
+#: src/screens.lua:150
+#, lua-format
+msgid "Only %d can go here: every other digit is ruled out."
+msgstr "Seul le %d convient ici : tous les autres chiffres sont exclus."
+
+#: src/screens.lua:151
+#, lua-format
+msgid "Here goes %d."
+msgstr "Ici va le %d."
+
+#. TRANSLATORS: these name what was used first, in "%s showed what cannot go where."
+#: src/screens.lua:155
+msgid "Locked digits"
+msgstr "Des chiffres verrouillés"
+
+#: src/screens.lua:155
+msgid "A pair"
+msgstr "Une paire"
+
+#: src/screens.lua:155
+msgid "A hidden pair"
+msgstr "Une paire cachée"
+
+#: src/screens.lua:155
+msgid "A triple"
+msgstr "Un triplet"
+
+#: src/screens.lua:156
+msgid "An X-wing"
+msgstr "Un X-wing"
+
+#: src/screens.lua:156
+msgid "An XY-wing"
+msgstr "Un XY-wing"
+
+#: src/screens.lua:160
+msgid "This digit is wrong."
+msgstr "Ce chiffre est faux."
+
+#: src/screens.lua:162
+#, lua-format
+msgid "%s showed what cannot go where."
+msgstr "%s : cela montre ce qui ne va pas où."
+
+#: src/screens.lua:174
+#, lua-format
+msgid "Mistakes: %d"
+msgstr "Erreurs : %d"
+
+#: src/screens.lua:190
+msgid "Notes: on"
+msgstr "Notes : oui"
+
+#: src/screens.lua:190
+msgid "Notes: off"
+msgstr "Notes : non"
+
+#: src/screens.lua:191
+msgid "All notes"
+msgstr "Toutes les notes"
+
+#: src/screens.lua:192
+msgid "Undo"
+msgstr "Annuler"
+
+#: src/screens.lua:192
+msgid "Redo"
+msgstr "Rétablir"
+
+#: src/screens.lua:193
+msgid "Erase"
+msgstr "Effacer"
+
+#: src/screens.lua:193
+msgid "Show it"
+msgstr "Montrer"
+
+#: src/screens.lua:193
+msgid "Hint"
+msgstr "Indice"
+
+#: src/screens.lua:194 src/screens.lua:228
+msgid "Pause"
+msgstr "Pause"
+
+#: src/screens.lua:194 src/screens.lua:232 src/screens.lua:278
+msgid "Menu"
+msgstr "Menu"
+
+#: src/screens.lua:209
+#, lua-format
+msgid "%d hint used"
+msgid_plural "%d hints used"
+msgstr[0] "%d indice utilisé"
+msgstr[1] "%d indices utilisés"
+
+#: src/screens.lua:210
+#, lua-format
+msgid "Practice: more than %d hints"
+msgstr "Entraînement : plus de %d indices"
+
+#: src/screens.lua:231
+msgid "Go on"
+msgstr "Reprendre"
+
+#: src/screens.lua:238
+msgid "There is an unfinished puzzle. A new game takes its place."
+msgstr "Une grille est inachevée. Une nouvelle partie la remplace."
+
+#: src/screens.lua:248
+msgid "Making a new puzzle..."
+msgstr "Création d'une nouvelle grille..."
+
+#: src/screens.lua:257
+msgid "Solved!"
+msgstr "Résolu !"
+
+#: src/screens.lua:260
+#, lua-format
+msgid "%d point"
+msgid_plural "%d points"
+msgstr[0] "%d point"
+msgstr[1] "%d points"
+
+#: src/screens.lua:261
+msgid "No mistakes, no hints"
+msgstr "Sans erreur ni indice"
+
+#: src/screens.lua:262
+#, lua-format
+msgid "Mistakes: %d   Hints: %d"
+msgstr "Erreurs : %d   Indices : %d"
+
+#: src/screens.lua:264
+msgid "Your best time so far!"
+msgstr "Votre meilleur temps !"
+
+#: src/screens.lua:266
+msgid "With so many hints this was practice: it is not on the scoreboard."
+msgstr ""
+"Avec tant d'indices, c'était un entraînement : il ne compte pas au tableau."
+
+#: src/screens.lua:269
+#, lua-format
+msgid "Place %d. Your name:"
+msgstr "Place %d. Votre nom :"
+
+#: src/screens.lua:276
+msgid "Another one"
+msgstr "Encore une"
+
+#. TRANSLATORS: short: the heads of the scoreboard's columns
+#: src/screens.lua:304
+msgid "Name"
+msgstr "Nom"
+
+#: src/screens.lua:304
+msgid "Points"
+msgstr "Points"
+
+#: src/screens.lua:304
+msgid "Time"
+msgstr "Temps"
+
+#: src/screens.lua:304
+msgid "Mistakes"
+msgstr "Erreurs"
+
+#: src/screens.lua:304
+msgid "Hints"
+msgstr "Indices"
+
+#: src/screens.lua:304
+msgid "Date"
+msgstr "Date"
+
+#: src/screens.lua:324
+msgid ""
+"Achievements are kept when the game is installed and started from the "
+"desktop or the Games app."
+msgstr ""
+"Les succès sont conservés quand le jeu est installé et lancé depuis le "
+"bureau ou l'application Jeux."
+
+#: src/screens.lua:344
+msgid "A secret"
+msgstr "Un secret"
+
+#: src/screens.lua:345
+msgid "It shows itself when you find it."
+msgstr "Il se montrera quand vous le trouverez."
+
+#: src/screens.lua:368
+msgid "Started"
+msgstr "Commencées"
+
+#: src/screens.lua:369
+msgid "Solved"
+msgstr "Résolues"
+
+#: src/screens.lua:370
+msgid "Without mistake or hint"
+msgstr "Sans erreur ni indice"
+
+#: src/screens.lua:371
+msgid "Best time"
+msgstr "Meilleur temps"
+
+#: src/screens.lua:372
+msgid "Average time"
+msgstr "Temps moyen"
+
+#: src/screens.lua:376
+msgid "Most points"
+msgstr "Meilleur score"
+
+#: src/screens.lua:384
+msgid "Puzzles solved"
+msgstr "Grilles résolues"
+
+#: src/screens.lua:384
+msgid "Days in a row"
+msgstr "Jours de suite"
+
+#: src/screens.lua:384
+msgid "Most days in a row"
+msgstr "Plus longue série"
+
+#. TRANSLATORS: the colours of the game: as the user's windows, light, dark, like paper
+#: src/screens.lua:399
+msgid "As my windows"
+msgstr "Comme mes fenêtres"
+
+#: src/screens.lua:399
+msgid "Light"
+msgstr "Clair"
+
+#: src/screens.lua:399
+msgid "Dark"
+msgstr "Sombre"
+
+#: src/screens.lua:399
+msgid "Paper"
+msgstr "Papier"
+
+#: src/screens.lua:400
+msgid "on"
+msgstr "oui"
+
+#: src/screens.lua:400
+msgid "off"
+msgstr "non"
+
+#: src/screens.lua:403
+msgid "Colours"
+msgstr "Couleurs"
+
+#: src/screens.lua:404
+msgid "Sounds"
+msgstr "Sons"
+
+#: src/screens.lua:405
+msgid "Show mistakes at once"
+msgstr "Montrer tout de suite les erreurs"
+
+#: src/screens.lua:406
+msgid "Light up the row, the column and equal digits"
+msgstr "Éclairer la ligne, la colonne et les chiffres égaux"
+
+#: src/screens.lua:407
+msgid "Tidy the notes when a digit is written"
+msgstr "Ranger les notes quand un chiffre est écrit"
+
+#: src/screens.lua:408
+msgid "Show the clock"
+msgstr "Montrer le chronomètre"
+
+#: src/screens.lua:412
+msgid ""
+"\"Show mistakes at once\" holds from the next puzzle on. Without it only a "
+"full grid is checked."
+msgstr ""
+"« Montrer tout de suite les erreurs » vaut à partir de la prochaine grille. "
+"Sinon, seule une grille pleine est vérifiée."
+
+#: src/screens.lua:422
+msgid ""
+"Fill the grid so that each row, each column and each box holds every digit "
+"once: 1 to 9, or 1 to 6 in the mini one, whose boxes are two rows high and "
+"three columns wide. Every puzzle has exactly one solution, and none needs "
+"guessing."
+msgstr ""
+"Remplissez la grille pour que chaque ligne, chaque colonne et chaque bloc "
+"contienne chaque chiffre une fois : de 1 à 9, ou de 1 à 6 dans la mini, dont "
+"les blocs ont deux lignes et trois colonnes. Chaque grille a une seule "
+"solution, et aucune ne demande de deviner."
+
+#: src/screens.lua:425
+msgid "Arrows, mouse"
+msgstr "Flèches, souris"
+
+#: src/screens.lua:425
+msgid "choose a cell"
+msgstr "choisir une case"
+
+#: src/screens.lua:425
+msgid "stick, D-pad"
+msgstr "stick, croix"
+
+#: src/screens.lua:426
+msgid "write the digit; the same again takes it away"
+msgstr "écrire le chiffre ; encore une fois l'enlève"
+
+#: src/screens.lua:426
+msgid "LB, RB choose it, A writes"
+msgstr "LB, RB choisissent, A écrit"
+
+#: src/screens.lua:427
+msgid "Shift + digit, N"
+msgstr "Maj + chiffre, N"
+
+#: src/screens.lua:427
+msgid "a note; N: write notes all the time"
+msgstr "une note ; N : toujours écrire des notes"
+
+#: src/screens.lua:428
+msgid "all the notes the rules allow"
+msgstr "toutes les notes permises par les règles"
+
+#: src/screens.lua:429
+msgid "Backspace, 0"
+msgstr "Retour arrière, 0"
+
+#: src/screens.lua:429
+msgid "empty the cell"
+msgstr "vider la case"
+
+#: src/screens.lua:430
+msgid "undo, redo"
+msgstr "annuler, rétablir"
+
+#: src/screens.lua:431
+msgid "a hint: what comes next and why; H or Enter again writes it"
+msgstr "un indice : quoi et pourquoi ; H ou Entrée l'écrit"
+
+#: src/screens.lua:432
+msgid "the next empty cell"
+msgstr "la prochaine case vide"
+
+#: src/screens.lua:433
+msgid "pause; the menu (the game is kept)"
+msgstr "pause ; le menu (la partie est gardée)"
+
+#: src/screens.lua:441
+#, lua-format
+msgid ""
+"Points: up to twice as many when you are quick; a mistake costs a twentieth "
+"and a hint a tenth. With more than %d hints the puzzle is practice and does "
+"not count."
+msgstr ""
+"Points : jusqu'au double si vous êtes rapide ; une erreur coûte un "
+"vingtième, un indice un dixième. Au-delà de %d indices, la grille est un "
+"entraînement et ne compte pas."
