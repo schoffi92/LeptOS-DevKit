@@ -1,0 +1,10 @@
+-D_REENTRANT
+-DJACKDAW_VERSION=\"0.8.2\"
+-DINSTALL_DIR=\"/apps/jackdaw/share/jackdaw\"
+-DJDAW_LEPTOS
+-DLT_DEV_MODE=0
+-Dsem_open=jackdaw_sem_open
+-Dsem_close=jackdaw_sem_close
+-Dsem_unlink=jackdaw_sem_unlink
+-Dgetline=__getline
+-DCLOCK_THREAD_CPUTIME_ID=CLOCK_MONOTONIC

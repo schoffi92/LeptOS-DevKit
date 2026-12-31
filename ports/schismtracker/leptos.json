@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "title": "Schism Tracker",
+  "description": "Makes music from samples and patterns, like Impulse Tracker.",
+  "gives": "pack",
+  "on_leptos": true,
+  "needs": [],
+  "source": {
+    "url": "https://github.com/schismtracker/schismtracker/releases/download/20261217/schismtracker-20261217.source.tar.gz",
+    "sha256": "cf7976635c6476ae4d3a3384c4ba05c612789a8c0281af8638c02125c2e11c5d"
+  },
+  "build": [
+    "sh",
+    "build-leptos.sh"
+  ],
+  "pack": "schism.lapp"
+}

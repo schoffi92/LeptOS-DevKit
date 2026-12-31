@@ -19,6 +19,8 @@ folder builds it on Linux or in WSL; some also build on LeptOS itself.
 | `cpython-3.13` | Python | yes, needs `ncurses`; some 5 minutes |
 | `vnc`, `vncview` | a VNC server and a viewer (on the PC, `vnc/build.sh` makes both) | yes |
 | `pdfview` | a PDF reader, on MuPDF | yes; some 4 minutes |
+| `schismtracker` | Schism Tracker: makes music from samples and patterns, like Impulse Tracker | yes |
+| `jackdaw` | Jackdaw: a digital audio workstation | yes; about a minute |
 | `linux` | a small Linux (Alpine) in a virtual machine, in a terminal window | no: it builds a Linux kernel |
 | `libuv` | the event loop library | yes |
 | `clang`, `libcxx` | C and C++ compilers and the C++ library, for the PC | no: they make programs for LeptOS from there |
