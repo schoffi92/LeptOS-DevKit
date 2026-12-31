@@ -159,7 +159,7 @@ SDL_Swap16(Uint16 x)
   __asm__("xchgb %b0,%h0": "=q"(x):"0"(x));
     return x;
 }
-#elif defined(__x86_64__)
+#elif defined(__x86_64__) && !defined(__TINYC__) /* LeptOS: TinyCC has no "Q" */
 SDL_FORCE_INLINE Uint16
 SDL_Swap16(Uint16 x)
 {
