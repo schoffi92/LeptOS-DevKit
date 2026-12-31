@@ -4,7 +4,7 @@ The LeptOS Software Center finds, installs and updates apps, and LeptOS
 itself, from *sources* the user chose. It is a pack, `software`
 ([examples/software](../examples/software/README.md)), with a window and a
 command, `scpt` (software center package tool). Both do the same: the window
-runs `scpt`.
+runs `scpt`. It comes with LeptOS; the installer has a box to leave it out.
 
 - [Using it](#using-it)
 - [What is checked](#what-is-checked)
@@ -34,8 +34,8 @@ not ask; the system still asks for the password of a user in `wheel`.
 another app there, or one you made, is never replaced. A file in `etc/` that
 you changed stays; the new one is put beside it as `.new`.
 
-Once a day, `software-check` (if the session starts it: a line
-`/apps/software/bin/software-check` in `/etc/session` or `~/.session`) gets
+Once a day, `software-check` (the session starts it, `/etc/session`; one
+of your own, `~/.session`, needs the line `/apps/software/bin/software-check`) gets
 the lists anew and shows a notification if something is newer. It installs
 nothing. The box on the Sources page switches it off.
 

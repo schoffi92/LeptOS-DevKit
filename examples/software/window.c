@@ -31,7 +31,7 @@ extern char **environ;
 static MgfWidget *win, *tabs, *bar, *logview, *busy;
 static MgfWidget *search, *category, *apps, *about, *install, *local, *remove_b, *undo, *details;
 static MgfWidget *updates, *update_all, *update_os, *git_log;
-static MgfWidget *sources, *src_remove, *src_switch, *src_key, *daily;
+static MgfWidget *sources, *src_remove, *src_switch, *src_key, *src_build, *daily;
 static MgfWidget *refresh_b, *stop_b;
 
 /* ---- What there is ---------------------------------------------------------- */
@@ -232,6 +232,14 @@ static void fill_categories(void)
     filling = 0;
 }
 
+static void source_buttons(const struct source *s)
+{
+    mgf_set_enabled(src_remove, s != NULL);
+    mgf_set_enabled(src_switch, s != NULL);
+    mgf_set_enabled(src_key, s && !strcmp(s->type, "packs"));
+    mgf_set_enabled(src_build, s && !strcmp(s->type, "git"));
+}
+
 static void fill_sources(void)
 {
     char id[17], ids[60];
@@ -254,9 +262,7 @@ static void fill_sources(void)
     }
     filling = 0;
     struct source *s = mgf_list_current(sources) < 0 ? NULL : mgf_list_data(sources, mgf_list_current(sources));
-    mgf_set_enabled(src_remove, s != NULL);
-    mgf_set_enabled(src_switch, s != NULL);
-    mgf_set_enabled(src_key, s && !strcmp(s->type, "packs"));
+    source_buttons(s);
 }
 
 /* ---- Running scpt --------------------------------------------------------------- */
@@ -423,7 +429,7 @@ static void updates_done(void)
     char t[80];
     int n = mgf_list_count(updates);
     snprintf(t, sizeof t, n ? ngettext("There is %d update.", "There are %d updates.", (unsigned long)n) :
-             _("Everything is up to date."), n);
+             nsrc ? _("Everything is up to date.") : _("There are no sources yet: add one on the Sources page."), n);
     if (!had_error)
         mgf_statusbar_message(bar, t);
     set_busy(0);
@@ -660,9 +666,7 @@ static void on_source_row(MgfWidget *w, void *data)
     (void)w, (void)data;
     if (filling)
         return;
-    mgf_set_enabled(src_remove, s != NULL);
-    mgf_set_enabled(src_switch, s != NULL);
-    mgf_set_enabled(src_key, s && !strcmp(s->type, "packs"));
+    source_buttons(s);
 }
 
 static void on_close(MgfWidget *w, void *data)
@@ -760,7 +764,7 @@ static void build(void)
     src_remove = button(row, _("Re&move"), on_source, "remove");
     src_switch = button(row, _("&On / off"), on_source, "switch");
     src_key = button(row, _("New &key"), on_source, "new-key");
-    button(row, _("&Build"), on_build, NULL);
+    src_build = button(row, _("&Build"), on_build, NULL);
     daily = mgf_checkbox(p, _("Look for updates every &day, and tell me (nothing is installed by itself)"),
                          access(off_file(), F_OK) != 0);
 
