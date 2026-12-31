@@ -6,6 +6,14 @@ examples/meshview/meshview
 examples/linuxguest/linuxguest
 examples/linuxguest/initrd.gz
 examples/alleydemo/alleydemo
+examples/software/scpt
+examples/software/software
+examples/software/software-root
+examples/software/software-check
+examples/software/mkrepo
+examples/software/host-mkrepo
+examples/software/mo
+examples/software/build/
 examples/alleydemo/test/host_alleydemo
 examples/alleydemo/test/shots/
 examples/chess-teacher/lib/

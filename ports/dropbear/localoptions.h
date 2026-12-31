@@ -29,8 +29,8 @@
 
 /* Where the pack is: scp runs dbclient, and a login's PATH has scp. */
 #define DROPBEAR_PATH_SSH_PROGRAM "/apps/dropbear/bin/dbclient"
-#define DEFAULT_PATH "/bin:/apps/dropbear/bin"
-#define DEFAULT_ROOT_PATH "/bin:/apps/dropbear/bin"
+#define DEFAULT_PATH "/bin:/usr/local/bin:/apps/dropbear/bin"
+#define DEFAULT_ROOT_PATH "/bin:/usr/local/bin:/apps/dropbear/bin"
 
 /* No /etc/motd on LeptOS. */
 #define DO_MOTD 0

@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "title": "Software Center",
+  "description": "Finds, installs and updates apps and LeptOS itself, with the command scpt.",
+  "gives": "pack",
+  "on_leptos": true,
+  "needs": [
+    "make"
+  ],
+  "build": [
+    "make",
+    "DEVKIT=",
+    "lapp"
+  ],
+  "pack": "software.lapp"
+}

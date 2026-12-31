@@ -1,0 +1,522 @@
+/* store.c - see store.h. */
+#include "store.h"
+
+#include <dirent.h>
+#include <errno.h>
+#include <stdarg.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <time.h>
+#include <unistd.h>
+
+const char *sys_path(const char *fmt, ...)
+{
+    char p[512];
+    va_list ap;
+    va_start(ap, fmt);
+    int n = vsnprintf(p, sizeof p, fmt, ap);
+    va_end(ap);
+    if (n >= (int)sizeof p) {
+        say(NULL, "a path is too long");
+        exit(1);
+    }
+#ifdef SW_TEST
+    if (getenv("SW_ROOT"))
+        return path("%s%s", getenv("SW_ROOT"), p);
+#endif
+    return path("%s", p);
+}
+
+/* ---- Sources ------------------------------------------------------------- */
+
+int url_ok(const char *u)
+{
+    static const char *const starts[] = { "https://", "http://127.0.0.1:", "http://127.0.0.1/", "http://localhost:",
+                                          "http://localhost/" };
+    size_t ok = 0;
+    for (size_t i = 0; i < sizeof starts / sizeof *starts; i++)
+        ok |= !strncmp(u, starts[i], strlen(starts[i])) && u[strlen(starts[i])];
+    /* Whoever reads it should see where it goes: no user@, no odd characters. */
+    for (; *u; u++)
+        if (*u <= ' ' || *u > '~' || strchr("@\"'\\<>`", *u))
+            return 0;
+    return ok != 0;
+}
+
+static int text_ok(const char *s)
+{
+    for (; *s; s++)
+        if ((unsigned char)*s < ' ' || *s == 127)
+            return 0;
+    return 1;
+}
+
+static int ref_ok(const char *s)
+{
+    if (*s == '-' || strstr(s, "..") || strstr(s, "//"))
+        return 0;
+    for (; *s; s++)
+        if (!((*s >= 'a' && *s <= 'z') || (*s >= 'A' && *s <= 'Z') || (*s >= '0' && *s <= '9') || strchr("._+-/*", *s)))
+            return 0;
+    return 1;
+}
+
+int source_parse(const char *text, struct source *s, char *why, size_t size)
+{
+    struct { const char *key; char *to; size_t size; } f[] = {
+        { "name", s->name, sizeof s->name }, { "title", s->title, sizeof s->title },
+        { "url", s->url, sizeof s->url }, { "type", s->type, sizeof s->type },
+        { "app_key", s->app_key, sizeof s->app_key }, { "system_key", s->system_key, sizeof s->system_key },
+        { "branch", s->branch, sizeof s->branch }, { "tag", s->tag, sizeof s->tag },
+        { "tags", s->tags, sizeof s->tags }, { "ssh_key", s->ssh_key, sizeof s->ssh_key },
+    };
+    char id[17];
+    const size_t nf = sizeof f / sizeof *f;
+    memset(s, 0, sizeof *s);
+    s->on = 1;
+#define BAD(...) return snprintf(why, size, __VA_ARGS__), 1
+    for (const char *l = text; *l;) {
+        size_t n = strcspn(l, "\n"), k = strcspn(l, " =\n"), v = k, i;
+        v += strspn(l + v, " ");
+        if (n && *l != '#') {
+            if (l[v] != '=')
+                BAD("a line is not \"name = value\"");
+            v++;
+            v += strspn(l + v, " ");
+            if (k == 2 && !strncmp(l, "on", 2)) {
+                s->on = strncmp(l + v, "no", 2) != 0;
+            } else {
+                for (i = 0; i < nf; i++)
+                    if (strlen(f[i].key) == k && !strncmp(l, f[i].key, k))
+                        break;
+                if (i == nf)
+                    BAD("unknown line \"%.*s\"", (int)(k < 40 ? k : 40), l);
+                if (v > n || n - v >= f[i].size)
+                    BAD("%s is too long", f[i].key);
+                memcpy(f[i].to, l + v, n - v);
+                f[i].to[n - v] = '\0';
+            }
+        }
+        l += n + (l[n] == '\n');
+    }
+    if (!plain_name(s->name))
+        BAD("the name has to be one plain word");
+    if (!*s->title || !text_ok(s->title))
+        BAD("no title");
+    if (!url_ok(s->url))
+        BAD("the address has to begin with https://");
+    if (!strcmp(s->type, "packs")) {
+        if (!key_id(s->app_key, id))
+            BAD("no valid app key");
+        if (*s->system_key && !key_id(s->system_key, id))
+            BAD("the system key is not valid");
+        if (!strcmp(s->app_key, s->system_key))
+            BAD("apps and system updates need keys of their own");
+    } else if (!strcmp(s->type, "git")) {
+        if (!!*s->branch + !!*s->tag + !!*s->tags != 1 || !ref_ok(s->branch) || !ref_ok(s->tag) || !ref_ok(s->tags) ||
+            strchr(s->branch, '*') || strchr(s->tag, '*'))
+            BAD("a git source needs one valid branch, tag or tag pattern");
+        if (*s->app_key || *s->system_key)
+            BAD("a git source has no pack or system key");
+        if (*s->ssh_key && (strncmp(s->ssh_key, "ssh-", 4) || !text_ok(s->ssh_key)))
+            BAD("the SSH key is not valid");
+    } else {
+        BAD("the type has to be packs or git");
+    }
+#undef BAD
+    return 0;
+}
+
+char *source_text(const struct source *s)
+{
+    char *t = must(malloc(2048));
+    int n = snprintf(t, 2048, "name = %s\ntitle = %s\nurl = %s\ntype = %s\non = %s\n", s->name, s->title, s->url, s->type,
+                     s->on ? "yes" : "no");
+    const char *const more[][2] = { { "app_key", s->app_key }, { "system_key", s->system_key }, { "branch", s->branch },
+                                    { "tag", s->tag }, { "tags", s->tags }, { "ssh_key", s->ssh_key } };
+    for (int i = 0; i < 6; i++)
+        if (*more[i][1])
+            n += snprintf(t + n, 2048 - (size_t)n, "%s = %s\n", more[i][0], more[i][1]);
+    return t;
+}
+
+int source_read(const char *name, struct source *s)
+{
+    char why[200], *t;
+    if (!plain_name(name))
+        return say(name, "is no name of a source");
+    const char *p = sys_path(SOURCES "/%s.conf", name);
+    if (!(t = read_file(p, 4096, NULL)))
+        return say(name, errno == ENOENT ? "there is no such source (scpt source lists them)" : strerror(errno));
+    int bad = source_parse(t, s, why, sizeof why);
+    free(t);
+    if (!bad && strcmp(s->name, name)) {
+        bad = 1;
+        snprintf(why, sizeof why, "it names another source, %s", s->name);
+    }
+    return bad ? say(p, "%s", why) : 0;
+}
+
+static int by_text(const void *a, const void *b) { return strcmp(a, b); }
+
+/* The names in a folder with this ending, without it, sorted. */
+static int names_in(const char *dir, const char *end, char names[][32], int max)
+{
+    int n = 0;
+    DIR *d = opendir(dir);
+    for (struct dirent *e; d && (e = readdir(d));) {
+        size_t l = strlen(e->d_name), k = strlen(end);
+        if (n < max && l > k && l - k < 32 && !strcmp(e->d_name + l - k, end) && plain_name(e->d_name)) {
+            memcpy(names[n], e->d_name, l - k);
+            names[n++][l - k] = '\0';
+        }
+    }
+    if (d)
+        closedir(d);
+    qsort(names, (size_t)n, sizeof *names, by_text);
+    return n;
+}
+
+int source_list(struct source **v)
+{
+    static char names[200][32];
+    int n = names_in(sys_path(SOURCES), ".conf", names, 200), k = 0;
+    *v = must(calloc((size_t)n + 1, sizeof **v));
+    for (int i = 0; i < n; i++)
+        k += source_read(names[i], &(*v)[k]) == 0;
+    return k;
+}
+
+/* ---- The index ------------------------------------------------------------ */
+
+cJSON *index_load(const struct source *s, const char *file, int *late, char *why, size_t size)
+{
+    char comment[300], want[200], own[300];
+    cJSON *x = NULL;
+    double serial, now = (double)time(NULL);
+    if (!why) {
+        why = own;
+        size = sizeof own;
+    } else {
+        own[0] = '\0';
+    }
+    char *t = read_file(file, INDEX_MAX, NULL);
+    if (late)
+        *late = 0;
+    if (!t) {
+        snprintf(why, size, "its list is not here yet (scpt refresh gets it)");
+    } else if (!signed_by(file, NULL, s->app_key, comment, sizeof comment)) {
+        snprintf(why, size, "its list is not signed with the source's key");
+    } else if (!(x = cJSON_Parse(t)) || number_of(x, "format") != 1) {
+        snprintf(why, size, "its list is in a format this Software Center does not know");
+    } else {
+        serial = number_of(x, "serial");
+        snprintf(want, sizeof want, "leptos-index %s %.0f", s->name, serial);
+        if (strcmp(text_of(x, "id"), s->name) || strcmp(want, comment) || serial < 1) {
+            snprintf(why, size, "its list is another source's, or an altered one");
+        } else if (now > number_of(x, "expires")) {
+            snprintf(why, size, "its list is out of date: refresh it (or this computer's clock is wrong)");
+            if (late) {
+                *late = 1;
+                free(t);
+                return x;
+            }
+        } else if (now < number_of(x, "created") - 2 * 86400) {
+            snprintf(why, size, "its list is from the future: this computer's clock is wrong");
+        } else {
+            free(t);
+            return x;
+        }
+    }
+    free(t);
+    cJSON_Delete(x);
+    if (why == own)
+        say(s->name, "%s", why);
+    return NULL;
+}
+
+const cJSON *index_app(const cJSON *x, const char *name)
+{
+    const cJSON *a;
+    cJSON_ArrayForEach(a, cJSON_GetObjectItemCaseSensitive(x, "apps"))
+        if (!strcmp(text_of(a, "name"), name))
+            return a;
+    return NULL;
+}
+
+/* ---- What is installed ---------------------------------------------------- */
+
+cJSON *installed_read(const char *name)
+{
+    if (!plain_name(name))
+        return NULL;
+    char *t = read_file(sys_path(STATE "/installed/%s.json", name), 1 << 24, NULL);
+    cJSON *r = t ? cJSON_Parse(t) : NULL;
+    free(t);
+    return r;
+}
+
+int installed_list(char names[][32], int max) { return names_in(sys_path(STATE "/installed"), ".json", names, max); }
+
+int pack_version(const char *name, char *v, size_t size)
+{
+    char *t = zip_entry(sys_path(PKG_DIR "/%s.lapp", name), "manifest.json", 1 << 20, NULL);
+    cJSON *m = t ? cJSON_Parse(t) : NULL;
+    snprintf(v, size, "%s", text_of(m, "version"));
+    cJSON_Delete(m);
+    free(t);
+    return *v != '\0';
+}
+
+void os_version(char *v, size_t size)
+{
+    char *t = read_file(sys_path("/etc/os-release"), 65536, NULL), *s = t;
+    *v = '\0';
+    while (s && strncmp(s, "VERSION_ID=", 11))
+        if ((s = strchr(s, '\n')))
+            s++;
+    if (s) {
+        s += 11;
+        s += *s == '"';
+        snprintf(v, size, "%.*s", (int)strcspn(s, "\"\n"), s);
+    }
+    free(t);
+}
+
+/* ---- Files below PREFIX --------------------------------------------------- */
+
+struct item *items_add(struct items *l, const char *p)
+{
+    if (l->n == l->room)
+        l->v = must(realloc(l->v, sizeof *l->v * (size_t)(l->room = l->room * 2 + 32)));
+    struct item *i = &l->v[l->n++];
+    memset(i, 0, sizeof *i);
+    i->path = dup_text(p);
+    return i;
+}
+
+struct item *items_find(const struct items *l, const char *p)
+{
+    for (int i = 0; i < l->n; i++)
+        if (!strcmp(l->v[i].path, p))
+            return &l->v[i];
+    return NULL;
+}
+
+void items_free(struct items *l)
+{
+    for (int i = 0; i < l->n; i++) {
+        free(l->v[i].path);
+        free(l->v[i].link);
+    }
+    free(l->v);
+    memset(l, 0, sizeof *l);
+}
+
+int prefix_path(const char *p)
+{
+    static const char *const tops[] = { "bin/", "sbin/", "lib/", "libexec/", "include/", "share/", "etc/", "man/",
+                                        "games/" };
+    for (size_t i = 0; i < sizeof tops / sizeof *tops; i++)
+        if (!strncmp(p, tops[i], strlen(tops[i])))
+            return plain_path(p);
+    return 0;
+}
+
+int link_ok(const char *p, const char *t)
+{
+    int depth = 0;
+    if (strlen(t) > 250)
+        return 0;
+    if (*t == '/') {
+        if (strncmp(t, PREFIX "/", strlen(PREFIX) + 1))
+            return 0;
+        t += strlen(PREFIX) + 1;
+    } else {
+        for (; *p; p++)
+            depth += *p == '/';
+    }
+    /* Each part of it: never above PREFIX on the way. */
+    for (;;) {
+        size_t n = strcspn(t, "/");
+        if (!n)
+            return 0;
+        if (n == 2 && !strncmp(t, "..", 2))
+            depth--;
+        else if (!(n == 1 && *t == '.'))
+            depth++;
+        if (depth < 0)
+            return 0;
+        if (!t[n])
+            return depth > 0;
+        t += n + 1;
+    }
+}
+
+void items_of(const cJSON *rec, struct items *l)
+{
+    const cJSON *f;
+    memset(l, 0, sizeof *l);
+    cJSON_ArrayForEach(f, cJSON_GetObjectItemCaseSensitive(rec, "files")) {
+        const char *p = text_of(f, "path");
+        if (!prefix_path(p))
+            continue;
+        struct item *i = items_add(l, p);
+        snprintf(i->sha, sizeof i->sha, "%s", text_of(f, "sha256"));
+        i->mode = (unsigned)strtoul(text_of(f, "mode"), NULL, 8);
+        if (*text_of(f, "link"))
+            i->link = dup_text(text_of(f, "link"));
+    }
+}
+
+/* ---- A folder as one file -------------------------------------------------
+   "software-tree 1\n", then for each file "F 0755 SIZE PATH\n" and its bytes,
+   for each link "L PATH\n" and "TARGET\n"; at the end "E\n". */
+
+static int pack_dir(FILE *f, const char *dir, const char *sub, struct items *l)
+{
+    static char buf[65536];
+    int bad = 0, n = 0, room = 0;
+    char **names = NULL;
+    DIR *d = opendir(*sub ? path("%s/%s", dir, sub) : dir);
+    if (!d)
+        return say(dir, "%s", strerror(errno));
+    for (struct dirent *e; (e = readdir(d));) {
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, ".."))
+            continue;
+        if (n == room)
+            names = must(realloc(names, sizeof *names * (size_t)(room = room * 2 + 16)));
+        names[n++] = dup_text(e->d_name);
+    }
+    closedir(d);
+    for (int i = 0; i < n; i++) {
+        char p[512], full[512], target[256];
+        struct stat st;
+        snprintf(p, sizeof p, "%s%s%s", sub, *sub ? "/" : "", names[i]);
+        snprintf(full, sizeof full, "%s", path("%s/%s", dir, p));
+        if (bad)
+            break;
+        if (lstat(full, &st) != 0) {
+            bad = say(full, "%s", strerror(errno));
+        } else if (S_ISDIR(st.st_mode)) {
+            bad = pack_dir(f, dir, p, l);
+        } else if (!prefix_path(p)) {
+            bad = say(p, "is no file an app may put in " PREFIX);
+        } else if (l->n >= TREE_MAX) {
+            bad = say(dir, "has too many files");
+        } else if (S_ISLNK(st.st_mode)) {
+            ssize_t k = readlink(full, target, sizeof target - 1);
+            target[k < 0 ? 0 : k] = '\0';
+            if (!link_ok(p, target) || strchr(target, '\n')) {
+                bad = say(p, "is a link that leads out of " PREFIX ": %s", target);
+            } else {
+                items_add(l, p)->link = dup_text(target);
+                fprintf(f, "L %s\n%s\n", p, target);
+            }
+        } else if (!S_ISREG(st.st_mode)) {
+            bad = say(p, "is neither a file nor a link");
+        } else {
+            struct item *it = items_add(l, p);
+            unsigned long long left = (unsigned long long)st.st_size;
+            FILE *in = fopen(full, "rb");
+            it->mode = st.st_mode & 0111 ? 0755 : 0644;
+            fprintf(f, "F %04o %llu %s\n", it->mode, left, p);
+            while (in && left) {
+                size_t k = fread(buf, 1, left < sizeof buf ? (size_t)left : sizeof buf, in);
+                if (!k || fwrite(buf, 1, k, f) != k)
+                    break;
+                left -= k;
+            }
+            if (in)
+                fclose(in);
+            if (!in || left || hash_file(full, it->sha) != 0)
+                bad = say(full, "cannot be read, or the disk is full");
+        }
+    }
+    for (int i = 0; i < n; i++)
+        free(names[i]);
+    free(names);
+    return bad;
+}
+
+int tree_pack(const char *dir, const char *file, struct items *l)
+{
+    FILE *f = fopen(file, "wb");
+    if (!f)
+        return say(file, "%s", strerror(errno));
+    memset(l, 0, sizeof *l);
+    fprintf(f, "software-tree 1\n");
+    int bad = pack_dir(f, dir, "", l);
+    fprintf(f, "E\n");
+    if ((ferror(f) | (fclose(f) != 0)) && !bad)
+        bad = say(file, "cannot be written: is the disk full?");
+    if (!bad && !l->n)
+        bad = say(dir, "there are no files in it");
+    return bad;
+}
+
+static int get_line(FILE *f, char *s, int size)
+{
+    if (!fgets(s, size, f) || !strchr(s, '\n'))
+        return 0;
+    *strchr(s, '\n') = '\0';
+    return 1;
+}
+
+int tree_unpack(const char *file, const char *dir, struct items *l)
+{
+    static char buf[65536];
+    char line[600], target[300], to[512], p[300];
+    int bad = 0, end = 0;
+    FILE *f = fopen(file, "rb");
+    memset(l, 0, sizeof *l);
+    if (!f)
+        return say(file, "%s", strerror(errno));
+    if (!get_line(f, line, sizeof line) || strcmp(line, "software-tree 1"))
+        bad = 1;
+    while (!bad && !end && get_line(f, line, sizeof line)) {
+        unsigned mode = 0;
+        unsigned long long left = 0;
+        int at = 0;
+        if ((end = !strcmp(line, "E")))
+            break;
+        if (line[0] == 'L' && line[1] == ' ')
+            at = 2;
+        else if (sscanf(line, "F %o %llu %n", &mode, &left, &at) != 2)
+            at = 0;
+        if (!at || !prefix_path(line + at) || l->n >= TREE_MAX || items_find(l, line + at)) {
+            bad = 1;
+            break;
+        }
+        snprintf(p, sizeof p, "%s", line + at);
+        snprintf(to, sizeof to, "%s", path("%s/%s", dir, p));
+        *strrchr(to, '/') = '\0';
+        if ((bad = make_dirs(to, 0700)))
+            break;
+        to[strlen(to)] = '/';
+        if (line[0] == 'L') {
+            if (!get_line(f, target, sizeof target) || !link_ok(p, target) || symlink(target, to) != 0)
+                bad = 1;
+            else
+                items_add(l, p)->link = dup_text(target);
+            continue;
+        }
+        FILE *out = fopen(to, "wbx");
+        while (out && left) {
+            size_t k = fread(buf, 1, left < sizeof buf ? (size_t)left : sizeof buf, f);
+            if (!k || fwrite(buf, 1, k, out) != k)
+                break;
+            left -= k;
+        }
+        if (!out || (fclose(out) != 0) | (left != 0)) {
+            bad = 1;
+            break;
+        }
+        struct item *it = items_add(l, p);
+        it->mode = mode & 0111 ? 0755 : 0644;
+        bad = hash_file(to, it->sha) != 0;
+    }
+    fclose(f);
+    return bad || !end || !l->n ? say(file, "is damaged, or the disk is full") : 0;
+}

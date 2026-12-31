@@ -1,0 +1,105 @@
+/*
+ * software-check - started with the session (/etc/session): once a day it
+ * gets the sources' lists anew and, if there is something newer that was not
+ * told yet, shows a notification. It installs nothing. Off with the box on
+ * the Software Center's Sources page (~/.config/software-check-off).
+ */
+#include <fcntl.h>
+#include <libintl.h>
+#include <locale.h>
+#include <spawn.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <time.h>
+#include <unistd.h>
+
+#define _(s) gettext(s)
+#define SCPT "/apps/software/bin/scpt"
+#define DAY 86400
+
+extern char **environ;
+static char home[300];
+
+static int run(char *const argv[], const char *out)
+{
+    posix_spawn_file_actions_t fa;
+    pid_t pid;
+    int st = 1;
+    posix_spawn_file_actions_init(&fa);
+    posix_spawn_file_actions_addopen(&fa, 0, "/dev/null", O_RDONLY, 0);
+    posix_spawn_file_actions_addopen(&fa, 1, out, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    posix_spawn_file_actions_addopen(&fa, 2, "/dev/null", O_WRONLY, 0);
+    if (posix_spawnp(&pid, argv[0], &fa, NULL, argv, environ) == 0)
+        waitpid(pid, &st, 0);
+    posix_spawn_file_actions_destroy(&fa);
+    return st;
+}
+
+static void check(void)
+{
+    char now[340], told[340], line[400], old[400], title[120], body[300];
+    int apps = 0, security = 0, system = 0, fresh = 0;
+    snprintf(now, sizeof now, "%s/.cache/software/updates", home);
+    snprintf(told, sizeof told, "%s/.cache/software/told", home);
+    if (run((char *const[]){ SCPT, "--plain", "refresh", NULL }, "/dev/null") != 0)
+        ;                               /* offline, say; the lists of before still count */
+    if (run((char *const[]){ SCPT, "--plain", "updates", NULL }, now) != 0)
+        return;
+    FILE *f = fopen(now, "r"), *t = NULL;
+    while (f && fgets(line, sizeof line, f)) {
+        int known = 0;
+        if ((t = fopen(told, "r"))) {
+            while (fgets(old, sizeof old, t))
+                known |= !strcmp(old, line);
+            fclose(t);
+        }
+        fresh |= !known;
+        if (!strncmp(line, "system\t", 7)) {
+            system++;
+            security |= !known && strstr(line, "\tsecurity\n") != NULL;
+        } else {
+            apps++;
+        }
+    }
+    if (f)
+        fclose(f);
+    if (!fresh)
+        return;
+    if (security)
+        snprintf(title, sizeof title, "%s", _("A security update for LeptOS"));
+    else
+        snprintf(title, sizeof title, "%s", system ? _("An update for LeptOS") : _("Updates for your apps"));
+    snprintf(body, sizeof body, _("Updates of LeptOS: %d, of apps: %d.\nOpen the Software Center to install them."), system,
+             apps);
+    /* Told only once: remembered when it was really shown. */
+    if (run((char *const[]){ "notify", "-a", "Software Center", "-t", security ? "20000" : "8000", "-w", "30", title, body,
+                             NULL }, "/dev/null") == 0)
+        rename(now, told);
+}
+
+int main(void)
+{
+    char stamp[340], off[340];
+    struct stat st;
+    const char *h = getenv("HOME");
+    setlocale(LC_ALL, "");
+    bindtextdomain("software", "/apps/software/locale");
+    textdomain("software");
+    if (!h || *h != '/' || access(SCPT, X_OK) != 0)
+        return 0;
+    snprintf(home, sizeof home, "%s", h);
+    snprintf(off, sizeof off, "%s/.config/software-check-off", home);
+    snprintf(stamp, sizeof stamp, "%s/.cache/software/checked", home);
+    sleep(60);                          /* the network, and the user, first */
+    for (;; sleep(1800)) {
+        if (access(off, F_OK) == 0 || (stat(stamp, &st) == 0 && time(NULL) - st.st_mtime < DAY && time(NULL) >= st.st_mtime))
+            continue;
+        check();
+        FILE *f = fopen(stamp, "w");
+        if (f)
+            fclose(f);
+    }
+}

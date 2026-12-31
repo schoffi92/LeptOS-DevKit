@@ -1,0 +1,414 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: software\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-31 03:00+0100\n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+#: window.c:132
+msgid "not complete"
+msgstr "incomplet"
+
+#: window.c:134
+#, c-format
+msgid "installed: %.30s"
+msgstr "installé : %.30s"
+
+#: window.c:137
+msgid "in /usr/local"
+msgstr "dans /usr/local"
+
+#: window.c:137
+msgid "installed"
+msgstr "installé"
+
+#: window.c:159
+msgid "New:"
+msgstr "Nouveau :"
+
+#: window.c:161
+#, c-format
+msgid ""
+"\n"
+"From %s, %.0f KB"
+msgstr ""
+"\n"
+"De %s, %.0f Ko"
+
+#: window.c:163
+#, c-format
+msgid ""
+"\n"
+"From %.60s"
+msgstr ""
+"\n"
+"De %.60s"
+
+#: window.c:169
+msgid "&Update"
+msgstr "&Mettre à jour"
+
+#: window.c:169 window.c:727
+msgid "&Install as an app"
+msgstr "&Installer comme app"
+
+#: window.c:215
+msgid "All"
+msgstr "Toutes"
+
+#: window.c:216 window.c:738
+msgid "Installed"
+msgstr "Installées"
+
+#: window.c:242
+msgid "on"
+msgstr "oui"
+
+#: window.c:242
+msgid "off"
+msgstr "non"
+
+#: window.c:243
+msgid "packs"
+msgstr "paquets"
+
+#: window.c:250
+msgid "none"
+msgstr "aucune"
+
+#: window.c:312
+#, c-format
+msgid "LeptOS is %s after a restart. Restart it from the desktop's menu."
+msgstr ""
+"LeptOS sera en version %s après un redémarrage. Redémarrez depuis le menu du "
+"bureau."
+
+#: window.c:313
+#, c-format
+msgid "LeptOS is %s now."
+msgstr "LeptOS est maintenant en version %s."
+
+#: window.c:319
+msgid "SECURITY update"
+msgstr "Mise à jour de SÉCURITÉ"
+
+#: window.c:320
+msgid "repairs"
+msgstr "corrections"
+
+#: window.c:320
+msgid "new version"
+msgstr "nouvelle version"
+
+#: window.c:359
+msgid "Not done; the log says why."
+msgstr "Pas fait ; le journal dit pourquoi."
+
+#: window.c:359
+msgid "Ready."
+msgstr "Prêt."
+
+#: window.c:425
+#, c-format
+msgid "There is %d update."
+msgid_plural "There are %d updates."
+msgstr[0] "Il y a %d mise à jour."
+msgstr[1] "Il y a %d mises à jour."
+
+#: window.c:426
+#, c-format
+msgid "Everything is up to date."
+msgstr "Tout est à jour."
+
+#: window.c:436
+msgid "Looking for updates..."
+msgstr "Recherche de mises à jour..."
+
+#: window.c:458 window.c:534
+msgid "Installing..."
+msgstr "Installation..."
+
+#: window.c:468
+#, c-format
+msgid "Remove %s?"
+msgstr "Supprimer %s ?"
+
+#: window.c:468
+#, c-format
+msgid "Go back to the version of %s from before?"
+msgstr "Revenir à la version précédente de %s ?"
+
+#: window.c:471 window.c:571
+msgid "Working..."
+msgstr "En cours..."
+
+#: window.c:477
+msgid "Getting the lists..."
+msgstr "Récupération des listes..."
+
+#: window.c:522
+msgid "Getting the pictures..."
+msgstr "Récupération des images..."
+
+#: window.c:532 window.c:579
+msgid "Building..."
+msgstr "Compilation..."
+
+#: window.c:541 window.c:543
+msgid "Updating LeptOS..."
+msgstr "Mise à jour de LeptOS..."
+
+#: window.c:551
+msgid "Reading..."
+msgstr "Lecture..."
+
+#: window.c:569
+#, c-format
+msgid "Remove the source %s? What came from it stays, without updates."
+msgstr "Supprimer la source %s ? Ce qui en vient reste, sans mises à jour."
+
+#: window.c:585
+msgid "Add a source"
+msgstr "Ajouter une source"
+
+#: window.c:588
+msgid "only if it offers updates of LeptOS"
+msgstr "seulement si elle offre des mises à jour de LeptOS"
+
+#: window.c:589 window.c:621
+msgid "&Address:"
+msgstr "&Adresse :"
+
+#: window.c:590
+msgid "&Key for apps:"
+msgstr "&Clé des apps :"
+
+#: window.c:591
+msgid "Key for the &system:"
+msgstr "Clé du &système :"
+
+#: window.c:592
+msgid ""
+"Take the keys from a place you trust. Apps have all your rights: add only "
+"sources you trust."
+msgstr ""
+"Prenez les clés d'un endroit de confiance. Les apps ont tous vos droits : "
+"n'ajoutez que des sources de confiance."
+
+#: window.c:600 window.c:602 window.c:631 window.c:634
+msgid "Adding..."
+msgstr "Ajout..."
+
+#: window.c:611
+msgid "Add a git source"
+msgstr "Ajouter une source git"
+
+#: window.c:614
+msgid "a branch"
+msgstr "une branche"
+
+#: window.c:615
+msgid "one tag"
+msgstr "une étiquette"
+
+#: window.c:616
+msgid "the newest tag like (v*)"
+msgstr "la dernière étiquette du type (v*)"
+
+#: window.c:619
+msgid "a file, if its commits or tags are signed"
+msgstr "un fichier, si ses commits ou étiquettes sont signés"
+
+#: window.c:620
+msgid "&Name:"
+msgstr "&Nom :"
+
+#: window.c:622
+msgid "&Follows:"
+msgstr "&Suit :"
+
+#: window.c:624
+msgid "&SSH key:"
+msgstr "Clé SS&H :"
+
+#: window.c:671
+msgid "Something is still being done. Close anyway?"
+msgstr "Une opération est en cours. Fermer quand même ?"
+
+#: window.c:678
+msgid ""
+"LeptOS Software Center\n"
+"Apps and updates from sources you choose.\n"
+"The same in a terminal: scpt"
+msgstr ""
+"Logithèque LeptOS\n"
+"Apps et mises à jour des sources de votre choix.\n"
+"La même chose dans un terminal : scpt"
+
+#: window.c:695
+msgid "Software Center"
+msgstr "Logithèque"
+
+#: window.c:698 window.c:771
+msgid "&Refresh"
+msgstr "&Actualiser"
+
+#: window.c:700
+msgid "&Quit"
+msgstr "&Quitter"
+
+#: window.c:701
+msgid "&File"
+msgstr "&Fichier"
+
+#: window.c:703
+msgid "&About"
+msgstr "À &propos"
+
+#: window.c:704
+msgid "&Help"
+msgstr "&Aide"
+
+#: window.c:711
+msgid "A&pps"
+msgstr "A&pps"
+
+#: window.c:714
+msgid "Search..."
+msgstr "Rechercher..."
+
+#: window.c:720
+msgid "App"
+msgstr "App"
+
+#: window.c:721
+msgid "Version"
+msgstr "Version"
+
+#: window.c:722
+msgid "State"
+msgstr "État"
+
+#: window.c:723 window.c:741 window.c:752
+msgid "Source"
+msgstr "Source"
+
+#: window.c:728
+msgid "Install into /usr/&local"
+msgstr "Installer dans /usr/&local"
+
+#: window.c:729 window.c:760
+msgid "Re&move"
+msgstr "&Supprimer"
+
+#: window.c:730
+msgid "&Version before"
+msgstr "&Version précédente"
+
+#: window.c:732
+msgid "&Details"
+msgstr "&Détails"
+
+#: window.c:734
+msgid "&Updates"
+msgstr "Mises à jo&ur"
+
+#: window.c:737
+msgid "What"
+msgstr "Quoi"
+
+#: window.c:739
+msgid "New"
+msgstr "Nouvelle"
+
+#: window.c:740
+msgid "Kind"
+msgstr "Type"
+
+#: window.c:743
+msgid "&Install the apps' updates"
+msgstr "&Installer celles des apps"
+
+#: window.c:744
+msgid "Update &LeptOS"
+msgstr "Mettre à jour &LeptOS"
+
+#: window.c:745
+msgid "Only &patches"
+msgstr "&Correctifs seuls"
+
+#: window.c:747
+msgid "&What changed"
+msgstr "&Changements"
+
+#: window.c:749
+msgid "&Sources"
+msgstr "S&ources"
+
+#: window.c:754
+msgid "Type"
+msgstr "Type"
+
+#: window.c:755
+msgid "Keys"
+msgstr "Clés"
+
+#: window.c:756
+msgid "Address"
+msgstr "Adresse"
+
+#: window.c:758
+msgid "&Add..."
+msgstr "&Ajouter..."
+
+#: window.c:759
+msgid "Add &git..."
+msgstr "Ajouter &git..."
+
+#: window.c:761
+msgid "&On / off"
+msgstr "&Oui / non"
+
+#: window.c:762
+msgid "New &key"
+msgstr "Nouvelle &clé"
+
+#: window.c:763
+msgid "&Build"
+msgstr "Com&piler"
+
+#: window.c:764
+msgid ""
+"Look for updates every &day, and tell me (nothing is installed by itself)"
+msgstr ""
+"Chercher des mises à jour chaque &jour et m'avertir (rien ne s'installe tout "
+"seul)"
+
+#: window.c:774
+msgid "S&top"
+msgstr "A&rrêter"
+
+#: check.c:72
+msgid "A security update for LeptOS"
+msgstr "Une mise à jour de sécurité pour LeptOS"
+
+#: check.c:74
+msgid "An update for LeptOS"
+msgstr "Une mise à jour pour LeptOS"
+
+#: check.c:74
+msgid "Updates for your apps"
+msgstr "Des mises à jour pour vos apps"
+
+#: check.c:75
+#, c-format
+msgid ""
+"Updates of LeptOS: %d, of apps: %d.\n"
+"Open the Software Center to install them."
+msgstr ""
+"Mises à jour de LeptOS : %d, d'apps : %d.\n"
+"Ouvrez la Logithèque pour les installer."

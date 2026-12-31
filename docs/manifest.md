@@ -82,6 +82,7 @@ A Lua script, which runs on the system's `/bin/lua`:
 | `file_arg` | no | `"url"`: hand the file over as a `file://` URL (`file_types.md`). |
 | `files` | yes | Every file in the pack, with its `mode` (`"0755"` for a program, `"0644"` otherwise). Write bits are dropped: a pack is read-only. `uid` and `gid` are written as `0` and not used. |
 | `needs` | yes | The libraries in `/lib` it needs, which library packs provide: `[{ "lib": "libfoo.so.1", "min": "1.2" }, "lua/vec.so"]`, or `[]`. Each `lib` is a path under `/lib`; `min`, if given, the oldest release that will do. See "Library packs" below. |
+| `system` | no | `true`: its files work in `/usr/local` too (`bin/x` as `/usr/local/bin/x`), not only as an app in `/apps/<name>`; the DevKit's Software Center then offers both. For a native-app only. `pkg` always installs it as an app. |
 | `permissions` | yes | Written as `[]`. Reserved for later; nothing reads it yet. |
 
 In arguments, `${pack}` becomes the pack's mount point (`/apps/<name>`),
@@ -212,13 +213,15 @@ name worked out at run time is not looked at.
 
 ## Limits
 
-- `pkg` and `applaunch` read only the first 4 KiB of the manifest, and look
-  for a key by its quoted name anywhere in the text. Keep the file short,
+- A manifest is at most 128 KiB. `applaunch` reads only its first 4 KiB,
+  and it and `pkg` look for a key by its quoted name anywhere in the text:
   put `name`, `version`, `type` and `entry` near the top, and do not use
   those names as keys elsewhere in it.
-- A pack holds at most 256 entries, counting the manifest, `SHA256SUMS` and
-  its signature.
-- Paths in a pack are relative, use `/`, and contain no `..`.
+- A pack holds at most 1024 entries, counting the manifest, `SHA256SUMS` and
+  its signature (256 before LeptOS 2027.1). For more files than a command
+  holds, give `mkpack` a list: `@files.txt`, with one `path=file` on a line.
+- Paths in a pack are relative, use `/`, contain no `..` and are at most 95
+  characters long.
 - A file name is at most 123 characters (RatFS).
 
 ## Building and installing

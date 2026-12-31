@@ -1,0 +1,411 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: software\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-31 03:00+0100\n"
+"Language: hu\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#: window.c:132
+msgid "not complete"
+msgstr "nem teljes"
+
+#: window.c:134
+#, c-format
+msgid "installed: %.30s"
+msgstr "telepítve: %.30s"
+
+#: window.c:137
+msgid "in /usr/local"
+msgstr "a /usr/local alatt"
+
+#: window.c:137
+msgid "installed"
+msgstr "telepítve"
+
+#: window.c:159
+msgid "New:"
+msgstr "Újdonság:"
+
+#: window.c:161
+#, c-format
+msgid ""
+"\n"
+"From %s, %.0f KB"
+msgstr ""
+"\n"
+"Forrás: %s, %.0f KB"
+
+#: window.c:163
+#, c-format
+msgid ""
+"\n"
+"From %.60s"
+msgstr ""
+"\n"
+"Forrás: %.60s"
+
+#: window.c:169
+msgid "&Update"
+msgstr "&Frissítés"
+
+#: window.c:169 window.c:727
+msgid "&Install as an app"
+msgstr "&Telepítés appként"
+
+#: window.c:215
+msgid "All"
+msgstr "Mind"
+
+#: window.c:216 window.c:738
+msgid "Installed"
+msgstr "Telepített"
+
+#: window.c:242
+msgid "on"
+msgstr "be"
+
+#: window.c:242
+msgid "off"
+msgstr "ki"
+
+#: window.c:243
+msgid "packs"
+msgstr "csomagok"
+
+#: window.c:250
+msgid "none"
+msgstr "nincs"
+
+#: window.c:312
+#, c-format
+msgid "LeptOS is %s after a restart. Restart it from the desktop's menu."
+msgstr "A LeptOS újraindítás után %s lesz. Indítsa újra az asztal menüjéből."
+
+#: window.c:313
+#, c-format
+msgid "LeptOS is %s now."
+msgstr "A LeptOS most már %s."
+
+#: window.c:319
+msgid "SECURITY update"
+msgstr "BIZTONSÁGI frissítés"
+
+#: window.c:320
+msgid "repairs"
+msgstr "javítások"
+
+#: window.c:320
+msgid "new version"
+msgstr "új verzió"
+
+#: window.c:359
+msgid "Not done; the log says why."
+msgstr "Nem sikerült; a napló megmondja, miért."
+
+#: window.c:359
+msgid "Ready."
+msgstr "Kész."
+
+#: window.c:425
+#, c-format
+msgid "There is %d update."
+msgid_plural "There are %d updates."
+msgstr[0] "%d frissítés van."
+msgstr[1] "%d frissítés van."
+
+#: window.c:426
+#, c-format
+msgid "Everything is up to date."
+msgstr "Minden naprakész."
+
+#: window.c:436
+msgid "Looking for updates..."
+msgstr "Frissítések keresése..."
+
+#: window.c:458 window.c:534
+msgid "Installing..."
+msgstr "Telepítés..."
+
+#: window.c:468
+#, c-format
+msgid "Remove %s?"
+msgstr "Eltávolítja ezt: %s?"
+
+#: window.c:468
+#, c-format
+msgid "Go back to the version of %s from before?"
+msgstr "Visszaállítja a korábbi verziót: %s?"
+
+#: window.c:471 window.c:571
+msgid "Working..."
+msgstr "Dolgozom..."
+
+#: window.c:477
+msgid "Getting the lists..."
+msgstr "A listák letöltése..."
+
+#: window.c:522
+msgid "Getting the pictures..."
+msgstr "A képek letöltése..."
+
+#: window.c:532 window.c:579
+msgid "Building..."
+msgstr "Fordítás..."
+
+#: window.c:541 window.c:543
+msgid "Updating LeptOS..."
+msgstr "A LeptOS frissítése..."
+
+#: window.c:551
+msgid "Reading..."
+msgstr "Olvasás..."
+
+#: window.c:569
+#, c-format
+msgid "Remove the source %s? What came from it stays, without updates."
+msgstr ""
+"Eltávolítja a forrást: %s? Ami onnan jött, megmarad, frissítések nélkül."
+
+#: window.c:585
+msgid "Add a source"
+msgstr "Forrás hozzáadása"
+
+#: window.c:588
+msgid "only if it offers updates of LeptOS"
+msgstr "csak ha a LeptOS-hez is ad frissítést"
+
+#: window.c:589 window.c:621
+msgid "&Address:"
+msgstr "&Cím:"
+
+#: window.c:590
+msgid "&Key for apps:"
+msgstr "Az &appok kulcsa:"
+
+#: window.c:591
+msgid "Key for the &system:"
+msgstr "A &rendszer kulcsa:"
+
+#: window.c:592
+msgid ""
+"Take the keys from a place you trust. Apps have all your rights: add only "
+"sources you trust."
+msgstr ""
+"A kulcsokat megbízható helyről vegye. Az appok az Ön minden jogával futnak: "
+"csak olyan forrást adjon hozzá, amelyben megbízik."
+
+#: window.c:600 window.c:602 window.c:631 window.c:634
+msgid "Adding..."
+msgstr "Hozzáadás..."
+
+#: window.c:611
+msgid "Add a git source"
+msgstr "Git-forrás hozzáadása"
+
+#: window.c:614
+msgid "a branch"
+msgstr "egy ág"
+
+#: window.c:615
+msgid "one tag"
+msgstr "egy címke"
+
+#: window.c:616
+msgid "the newest tag like (v*)"
+msgstr "a legújabb ilyen címke (v*)"
+
+#: window.c:619
+msgid "a file, if its commits or tags are signed"
+msgstr "fájl, ha a commitjai vagy címkéi aláírtak"
+
+#: window.c:620
+msgid "&Name:"
+msgstr "&Név:"
+
+#: window.c:622
+msgid "&Follows:"
+msgstr "&Követi:"
+
+#: window.c:624
+msgid "&SSH key:"
+msgstr "&SSH-kulcs:"
+
+#: window.c:671
+msgid "Something is still being done. Close anyway?"
+msgstr "Még folyamatban van valami. Mégis bezárja?"
+
+#: window.c:678
+msgid ""
+"LeptOS Software Center\n"
+"Apps and updates from sources you choose.\n"
+"The same in a terminal: scpt"
+msgstr ""
+"LeptOS Szoftverközpont\n"
+"Appok és frissítések az Ön által választott forrásokból.\n"
+"Ugyanez terminálban: scpt"
+
+#: window.c:695
+msgid "Software Center"
+msgstr "Szoftverközpont"
+
+#: window.c:698 window.c:771
+msgid "&Refresh"
+msgstr "&Frissítés"
+
+#: window.c:700
+msgid "&Quit"
+msgstr "&Kilépés"
+
+#: window.c:701
+msgid "&File"
+msgstr "&Fájl"
+
+#: window.c:703
+msgid "&About"
+msgstr "&Névjegy"
+
+#: window.c:704
+msgid "&Help"
+msgstr "&Súgó"
+
+#: window.c:711
+msgid "A&pps"
+msgstr "A&ppok"
+
+#: window.c:714
+msgid "Search..."
+msgstr "Keresés..."
+
+#: window.c:720
+msgid "App"
+msgstr "App"
+
+#: window.c:721
+msgid "Version"
+msgstr "Verzió"
+
+#: window.c:722
+msgid "State"
+msgstr "Állapot"
+
+#: window.c:723 window.c:741 window.c:752
+msgid "Source"
+msgstr "Forrás"
+
+#: window.c:728
+msgid "Install into /usr/&local"
+msgstr "Telepítés a /usr/&local alá"
+
+#: window.c:729 window.c:760
+msgid "Re&move"
+msgstr "&Eltávolítás"
+
+#: window.c:730
+msgid "&Version before"
+msgstr "Előző &verzió"
+
+#: window.c:732
+msgid "&Details"
+msgstr "&Részletek"
+
+#: window.c:734
+msgid "&Updates"
+msgstr "Fr&issítések"
+
+#: window.c:737
+msgid "What"
+msgstr "Mi"
+
+#: window.c:739
+msgid "New"
+msgstr "Új"
+
+#: window.c:740
+msgid "Kind"
+msgstr "Fajta"
+
+#: window.c:743
+msgid "&Install the apps' updates"
+msgstr "Az appok fr&issítése"
+
+#: window.c:744
+msgid "Update &LeptOS"
+msgstr "A &LeptOS frissítése"
+
+#: window.c:745
+msgid "Only &patches"
+msgstr "Csak &javítások"
+
+#: window.c:747
+msgid "&What changed"
+msgstr "&Mi változott"
+
+#: window.c:749
+msgid "&Sources"
+msgstr "F&orrások"
+
+#: window.c:754
+msgid "Type"
+msgstr "Típus"
+
+#: window.c:755
+msgid "Keys"
+msgstr "Kulcsok"
+
+#: window.c:756
+msgid "Address"
+msgstr "Cím"
+
+#: window.c:758
+msgid "&Add..."
+msgstr "&Hozzáadás..."
+
+#: window.c:759
+msgid "Add &git..."
+msgstr "&Git hozzáadása..."
+
+#: window.c:761
+msgid "&On / off"
+msgstr "&Be / ki"
+
+#: window.c:762
+msgid "New &key"
+msgstr "Új &kulcs"
+
+#: window.c:763
+msgid "&Build"
+msgstr "For&dítás"
+
+#: window.c:764
+msgid ""
+"Look for updates every &day, and tell me (nothing is installed by itself)"
+msgstr "&Naponta keressen frissítést, és szóljon (magától semmit sem telepít)"
+
+#: window.c:774
+msgid "S&top"
+msgstr "&Leállítás"
+
+#: check.c:72
+msgid "A security update for LeptOS"
+msgstr "Biztonsági frissítés a LeptOS-hez"
+
+#: check.c:74
+msgid "An update for LeptOS"
+msgstr "Frissítés a LeptOS-hez"
+
+#: check.c:74
+msgid "Updates for your apps"
+msgstr "Frissítések az appjaihoz"
+
+#: check.c:75
+#, c-format
+msgid ""
+"Updates of LeptOS: %d, of apps: %d.\n"
+"Open the Software Center to install them."
+msgstr ""
+"LeptOS-frissítés: %d, appfrissítés: %d.\n"
+"Telepítésükhöz nyissa meg a Szoftverközpontot."

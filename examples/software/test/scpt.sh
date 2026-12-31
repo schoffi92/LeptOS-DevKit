@@ -1,0 +1,262 @@
+#!/bin/sh
+# scpt.sh - tests scpt and software-root on another system than LeptOS, or on
+# LeptOS without touching it: both built with -DSW_TEST, below $SW_ROOT.
+#   sh test/scpt.sh [folder of the devkit's bin/] ; needs python3 and git
+bin=$(cd "${1:-../../bin}" && pwd); w=/tmp/scpt-test-$$; mkdir $w || exit 1
+export SW_ROOT=$w/root HOME=$w/home GIT_CONFIG_NOSYSTEM=1 PYTHONDONTWRITEBYTECODE=1
+fails=0; r=$w/repo; port=${PORT:-$((20000 + $$ % 20000))}
+mkdir -p $HOME $SW_ROOT/etc $SW_ROOT/lib $SW_ROOT/var/lib/pkg $SW_ROOT/usr/local $w/fake $r/packs $r/patches
+printf 'NAME=LeptOS\nVERSION_ID="2027.1"\n' > $SW_ROOT/etc/os-release; : > $SW_ROOT/lib/libz.so.1
+ok() { echo "PASS $1"; }
+bad() { echo "FAIL $1"; fails=$((fails + 1)); sed 's/^/     /' $w/log; }
+good() { what=$1; shift; if "$@" > $w/log 2>&1; then ok "$what"; else bad "$what"; fi; }
+no() { what=$1; text=$2; shift 2; if "$@" > $w/log 2>&1; then bad "$what (accepted)"; elif grep -q "$text" $w/log; then ok "$what"; else bad "$what"; fi; }
+says() { what=$1; text=$2; shift 2; "$@" > $w/log 2>&1; if grep -q -- "$text" $w/log; then ok "$what"; else bad "$what"; fi; }
+is() { if [ "$2" = "$3" ]; then ok "$1"; else echo "got $2, not $3" > $w/log; bad "$1"; fi; }
+here() { if [ -e "$SW_ROOT$2" ]; then ok "$1"; else ls -lR $SW_ROOT/usr $SW_ROOT/var > $w/log; bad "$1"; fi; }
+gone() { if [ ! -e "$SW_ROOT$2" ]; then ok "$1"; else echo "$2 is there" > $w/log; bad "$1"; fi; }
+
+# Stand-ins for pkg and lpatch, which have tests of their own in LeptOS.
+cat > $w/fake/pkg <<'X'
+#!/bin/sh
+echo "pkg $*" >> $SW_ROOT/calls
+case $1 in
+install) [ "$2" = --key ] && grep -q "$(cat $SW_ROOT/../want.key)" "$3" || exit 4
+  n=$(python3 -c "import zipfile,json,sys;print(json.loads(zipfile.ZipFile(sys.argv[1]).read('manifest.json'))['name'])" $4)
+  cp $4 $SW_ROOT/var/lib/pkg/$n.lapp;;
+remove) rm $SW_ROOT/var/lib/pkg/$2.lapp;;
+esac
+X
+cat > $w/fake/lpatch <<'X'
+#!/bin/sh
+echo "lpatch $*" >> $SW_ROOT/calls
+grep -q "$(cat $SW_ROOT/../system.want)" "$4" || exit 4
+v=$(python3 -c "import zipfile,json,sys;print(json.loads(zipfile.ZipFile(sys.argv[1]).read('manifest.json'))['to'])" $2)
+sed "s/VERSION_ID=.*/VERSION_ID=\"$v\"/" $SW_ROOT/etc/os-release > $SW_ROOT/etc/os && mv $SW_ROOT/etc/os $SW_ROOT/etc/os-release
+X
+chmod 755 $w/fake/*; export PATH=$w/fake:$PATH
+for k in app system other next; do minisign -G -W -s $w/$k.key -p $w/$k.pub > /dev/null 2>\&1 || exit 1; done
+key() { grep -v comment $w/$1.pub; }
+key app > $w/want.key; key system > $w/system.want
+
+(cd $w && exec python3 -m http.server --bind 127.0.0.1 $port > $w/server.log 2>&1) & server=$!
+trap 'kill $server 2>/dev/null; rm -rf $w' EXIT
+sleep 1
+
+repo() { cat > $r/repo.json <<X
+{ "id": "${1:-test}", "title": "Test apps", "app_key": "$w/app.key", "app_pub": "$w/app.pub",
+  "system_key": "$w/system.key", "system_pub": "$w/system.pub" }
+X
+}
+# pack DIR NAME VERSION [KEY [MORE MANIFEST [EXTRA FILES]]]
+pack() {
+    n=$2; d=$1; v=$3; k=${4:-app}; shift 3; more=$2; extra=$3
+    printf '{ "format": 1, "name": "%s", "version": "%s", "type": "native-app", "title": "The %s", "description": "Does it.", "entry": { "exec": "bin/%s", "args": [] }, "permissions": [], "needs": [ "libz.so.1" ]%s, "files": [ { "path": "bin/%s", "mode": "4755", "uid": 0, "gid": 0 }' $n $v $n $n "$more" $n > $w/m.json
+    set --; for x in $extra; do echo "$x of $v" > $w/$(basename $x); set -- "$@" "$x=$w/$(basename $x)"; printf ', { "path": "%s", "mode": "0644", "uid": 0, "gid": 0 }' $x >> $w/m.json; done
+    echo ' ] }' >> $w/m.json; echo "$n $v" > $w/prog
+    PACK_KEY=$w/$k.key $bin/mkpack $d/packs/$n.lapp $w/m.json bin/$n=$w/prog "$@" > $w/log 2>&1 || { cat $w/log; exit 1; }
+}
+index() { ./mkrepo ${1:-$r} > $w/mk.log 2>&1 || { cat $w/mk.log; exit 1; }; }
+S=', "system": true'; url=http://127.0.0.1:$port
+repo; pack $r one 1.0 app "$S" "etc/one.conf share/one/data"; pack $r two 1.0; pack $r three 1.0; index
+./scpt --plain source > $w/log 2>&1; is "no source at first" "$(cat $w/log)" ""
+no "a source over http" "https" ./scpt -y source add http://example.org/x/ $(key app)
+no "an address with a user" "https" ./scpt -y source add https://good.org@evil.org/ $(key app)
+no "the wrong key" "not signed with this key" ./scpt -y source add $url/repo $(key other)
+no "one key for both" "keys of their own" ./scpt -y source add $url/repo $(key app) $(key app)
+if echo n | ./scpt source add $url/repo $w/app.pub > $w/log 2>&1; then bad "no is no"; else ok "no is no"; fi
+gone "nothing was added" /etc/software/sources/test.conf
+good "a source" ./scpt -y source add $url/repo $w/app.pub $w/system.pub
+says "it is listed" "^test.*on.*packs" ./scpt --plain source
+no "added twice" "already" ./scpt -y source add $url/repo $w/app.pub
+says "search" "test/two 1.0" ./scpt search TWO
+says "info" "Does it" ./scpt info one
+
+good "install as an app" ./scpt -y install two
+here "it is there" /var/lib/pkg/two.lapp
+says "it is listed" "two.*1.0.*test.*app" ./scpt list
+no "into /usr/local without \"system\"" "not made for" ./scpt -y install --local three
+good "install into /usr/local" ./scpt -y install --local one
+is "its program" "$(cat $SW_ROOT/usr/local/bin/one)" "one 1.0"
+is "no setuid bit" "$(stat -c %a $SW_ROOT/usr/local/bin/one)" 755
+gone "not as an app too" /var/lib/pkg/one.lapp
+
+pack $r one 1.1 app "$S" "etc/one.conf share/one/new"; pack $r two 1.0a; index
+says "nothing new before refresh" '^$' sh -c './scpt updates; echo'
+good "refresh" ./scpt refresh
+says "updates" "one 1.0 -> 1.1" ./scpt updates
+says "1.0 -> 1.0a" "two 1.0 -> 1.0a" ./scpt updates
+echo mine >> $SW_ROOT/usr/local/etc/one.conf
+good "upgrade" ./scpt -y upgrade
+is "the new program" "$(cat $SW_ROOT/usr/local/bin/one)" "one 1.1"
+gone "an old file goes" /usr/local/share/one/data
+here "a new one comes" /usr/local/share/one/new
+is "a changed setting stays" "$(tail -1 $SW_ROOT/usr/local/etc/one.conf)" mine
+here "the new one is beside it" /usr/local/etc/one.conf.new
+good "undo" ./scpt undo one
+is "the old program" "$(cat $SW_ROOT/usr/local/bin/one)" "one 1.0"
+here "its file is back" /usr/local/share/one/data
+no "undo twice" "no version before" ./scpt undo one
+good "undo an app" ./scpt undo two
+says "it is 1.0 again" "two  *1.0 " ./scpt list
+good "from /usr/local to an app" ./scpt -y install --app one
+gone "the files are gone" /usr/local/bin/one; here "the app is there" /var/lib/pkg/one.lapp
+good "and back" ./scpt -y install --local one
+here "the files are there" /usr/local/bin/one; gone "the app is gone" /var/lib/pkg/one.lapp
+good "remove" ./scpt remove one
+gone "nothing beside it" /usr/local/etc/one.conf.new; gone "all gone" /usr/local/bin/one; here "but the changed setting" /usr/local/etc/one.conf
+gone "no empty folder" /usr/local/share/one; rm -f $SW_ROOT/usr/local/etc/one.conf*
+
+# What has to be refused.
+mkdir -p $SW_ROOT/usr/local/bin; echo theirs > $SW_ROOT/usr/local/bin/one
+no "a file that is there" "not this app" ./scpt -y install --local one
+is "it is as it was" "$(cat $SW_ROOT/usr/local/bin/one)" theirs; rm $SW_ROOT/usr/local/bin/one
+rmdir $SW_ROOT/usr/local/bin; ln -s $w/home $SW_ROOT/usr/local/bin
+no "a link in the way" "no folder" ./scpt -y install --local one
+rm $SW_ROOT/usr/local/bin
+cp $r/packs/three.lapp $w/keep; echo x >> $r/packs/three.lapp
+no "a longer pack" "not installed" ./scpt -y install three
+python3 -c "import sys;d=bytearray(open(sys.argv[1],'rb').read());d[60]^=1;open(sys.argv[2],'wb').write(d)" $w/keep $r/packs/three.lapp
+no "a changed pack" "another file" ./scpt -y install three
+head -c 100 $w/keep > $r/packs/three.lapp; no "half a pack" "not installed" ./scpt -y install three
+cp $w/keep $r/packs/three.lapp; good "the right one, then" ./scpt -y install three
+c=$HOME/.cache/software/test
+root() { ./software-root t1 "$@"; e=$?; cat $SW_ROOT/var/lib/software/log; return $e; }
+sed 's/Does it/Does IT/' $c/index.json > $w/index.json; cp $c/index.json.minisig $w/
+no "a changed index, at root" "not signed" root pack test $w/index.json $w/keep app
+mkdir -p $w/alt/packs; pack $w/alt three 1.0 app "" share/three/odd
+no "another pack with its name, at root" "not the file" root pack test $c/index.json $w/alt/packs/three.lapp app
+cp $r/index.json $w/old.json; cp $r/index.json.minisig $w/old.json.minisig; index; good "refresh" ./scpt refresh
+good "install with it" ./scpt -y install three
+no "an older index, at root" "older than" root pack test $w/old.json $w/keep app
+cp $r/index.json $w/new.json; cp $r/index.json.minisig $w/new.json.minisig
+cp $w/old.json $r/index.json; cp $w/old.json.minisig $r/index.json.minisig
+no "an older index from the server" "older list" ./scpt refresh
+python3 - $w/new.json $w/late.json <<'X'
+import json, sys
+j = json.load(open(sys.argv[1])); j["expires"] = 1000000000; j["serial"] += 5; json.dump(j, open(sys.argv[2], "w"))
+X
+minisign -S -s $w/app.key -m $w/late.json -t "leptos-index test $(python3 -c "import json;print(json.load(open('$w/late.json'))['serial'])")" > /dev/null
+cp $w/late.json $r/index.json; cp $w/late.json.minisig $r/index.json.minisig
+no "an index out of date" "out of date" ./scpt refresh
+no "the same at root" "out of date" root pack test $w/late.json $w/keep app
+cp $w/new.json $r/index.json; cp $w/new.json.minisig $r/index.json.minisig
+r2=$w/repo2; mkdir -p $r2/packs; r1=$r; r=$r2; repo second; sed 's/app\./other./g; s/, *$/,/' $r/repo.json | grep -v system_ | sed 's/other.pub",/other.pub" }/' > $w/x; cp $w/x $r/repo.json
+pack $r2 two 9.0 other; index $r2; r=$r1
+good "a second source" ./scpt -y source add $url/repo2 $w/other.pub
+says "it does not update the first one's app" '^$' sh -c './scpt updates | grep second; echo'
+no "nor can it take its name" "installed from test" ./scpt -y install second/two
+no "nor sign for it" "not signed" root pack test $HOME/.cache/software/second/index.json $r2/packs/two.lapp app
+echo x > $SW_ROOT/x; cp $w/keep $SW_ROOT/var/lib/pkg/three.lapp; cp $r2/packs/two.lapp $SW_ROOT/var/lib/pkg/one.lapp
+no "an app that pkg installed" "not by the Software Center" ./scpt -y install one
+rm $SW_ROOT/var/lib/pkg/one.lapp
+no "a path out of the state" "not installed" ./scpt remove ../../etc/passwd
+good "remove the second source" ./scpt source remove second
+mkdir -p $r/info; echo '{ "needs_os": "2027.1c", "category": "Tools" }' > $r/info/one.json; index; ./scpt refresh > /dev/null
+no "an app that needs a newer LeptOS" "needs LeptOS 2027.1c" ./scpt -y install one; rm $r/info/one.json
+
+# LeptOS itself.
+patch() {
+    python3 - "$r/patches/$1.lpatch" $2 $3 "$w/$4.key" $5 "$w" <<'P'
+import sys, zipfile, hashlib, json, subprocess
+out, a, b, key, kind, w = sys.argv[1:]
+m = json.dumps({"id": "p" + b, "from": a, "to": b, "kind": kind, "title": "LeptOS " + b, "description": "For " + b, "reboot": kind == "security"}).encode()
+sums = ("%s  manifest.json\n" % hashlib.sha256(m).hexdigest()).encode()
+open(w + "/SUMS", "wb").write(sums)
+subprocess.run(["minisign", "-S", "-s", key, "-m", w + "/SUMS", "-t", "leptos-patch p%s %s %s" % (b, a, b)], check=True, stdout=subprocess.DEVNULL)
+z = zipfile.ZipFile(out, "w"); z.writestr("manifest.json", m); z.writestr("SHA256SUMS", sums); z.write(w + "/SUMS.minisig", "SHA256SUMS.minisig"); z.close()
+P
+}
+patch a 2027.1 2027.1a system fix; patch b 2027.1a 2027.1b system security; patch c 2027.1b 2027.2 system other
+patch d 2027.1 2027.2 system other; index; good "refresh" ./scpt refresh
+says "a new release, the short way" "2027.1 -> 2027.2" ./scpt updates
+good "only the patches" ./scpt -y system --patches
+is "a, b, no further" "$(grep VERSION $SW_ROOT/etc/os-release)" 'VERSION_ID="2027.1b"'
+says "2027.1b has no newer patch" "no newer patch" ./scpt -y system --patches
+no "no way back" "no source has a way" ./scpt -y system 2027.1
+no "a patch for another version, at root" "is for LeptOS" root update test $c/index.json $r/patches/a.lpatch
+says "to the release" "2027.2 now" ./scpt -y system
+is "there" "$(grep VERSION $SW_ROOT/etc/os-release)" 'VERSION_ID="2027.2"'
+
+# A new key.
+./mkrepo --new-key app $w/next.key $w/next.pub $r > /dev/null 2>&1
+pack $r one 2.0 next "$S"; pack $r two 2.0 next; pack $r three 2.0 next; index
+no "a new key is not just taken" "new key" ./scpt refresh
+good "but on request" ./scpt -y source new-key test
+key next > $w/want.key; good "upgrade with it" ./scpt -y upgrade
+says "two 2.0" "two  *2.0 " ./scpt list
+good "off" ./scpt source off test
+no "nothing from it then" "no source has it" ./scpt -y install one
+good "on" ./scpt source on test
+
+# Git sources.
+# Cut off in the middle: a folder that cannot be written to (not as root).
+if [ "$(id -u)" != 0 ]; then
+pack $r cut 1.0 next "$S" "share/cut/a"; index $r; ./scpt refresh > /dev/null 2>&1
+good "one to cut off" ./scpt -y install --local cut
+pack $r cut 1.1 next "$S" "share/cut/a share/cut/b"; index $r; ./scpt refresh > /dev/null 2>&1
+chmod 500 $SW_ROOT/usr/local/share/cut
+no "cut off" "not completely installed" ./scpt -y install --local cut
+says "listed so" "cut.*not complete" ./scpt list
+gone "no work left behind" /var/lib/software/work
+chmod 755 $SW_ROOT/usr/local/share/cut
+good "again: whole" ./scpt -y install --local cut
+is "all of it" "$(cat $SW_ROOT/usr/local/share/cut/a $SW_ROOT/usr/local/share/cut/b $SW_ROOT/usr/local/bin/cut)" "share/cut/a of 1.1
+share/cut/b of 1.1
+cut 1.1"
+says "listed as whole" "cut  *1.1  *test" ./scpt list
+pack $r cut 1.2 next "$S" "share/cut/c"; index $r; ./scpt refresh > /dev/null 2>&1
+chmod 500 $SW_ROOT/usr/local/share/cut; ./scpt -y install --local cut > /dev/null 2>&1; chmod 755 $SW_ROOT/usr/local/share/cut
+good "cut off, then removed" ./scpt -y remove cut
+gone "nothing of it stays" /usr/local/share/cut; gone "nor its program" /usr/local/bin/cut
+fi
+
+# (making the repositories needs more of git than LeptOS's has; scpt does not)
+if ! git -c a.b=c --version > /dev/null 2>&1; then echo "SKIP the git sources: this git has no -c"
+else
+g=$w/gitrepo; mkdir $g; G() { git -C $g -c user.name=T -c user.email=t@example.org -c commit.gpgsign=false "$@" > $w/git.log 2>&1 || { cat $w/git.log; exit 1; }; }
+serve() { git -C $g update-server-info; }
+printf 'all:\n\techo built > prog\ninstall:\n\tinstall -D prog $(DESTDIR)$(PREFIX)/bin/tool\n\tln -s tool $(DESTDIR)$(PREFIX)/bin/t\n' > $g/Makefile
+git init -q -b main $g; G add .; G commit -m first; G tag v1.0; serve
+# (over http, the plain way; LeptOS's git speaks the same)
+good "a git source" ./scpt -y source add-git tool $url/gitrepo/.git --branch main
+good "build" ./scpt -y build tool
+is "it is installed" "$(cat $SW_ROOT/usr/local/bin/t)" built
+says "listed" "tool.*tool.*/usr/local" ./scpt list
+says "nothing new" "installed already" ./scpt -y build tool
+sed -i 's/echo built/echo better/' $g/Makefile; G commit -am "make it better"; serve
+good "refresh" ./scpt refresh tool
+says "a new commit" "1 new commits" ./scpt updates
+says "its message" "make it better" ./scpt log tool
+good "build it" ./scpt -y build tool
+is "the new one" "$(cat $SW_ROOT/usr/local/bin/tool)" better
+good "undo" ./scpt undo tool; is "the old one" "$(cat $SW_ROOT/usr/local/bin/t)" built
+sed -i 's/echo better.*/false/' $g/Makefile; G commit -am broken; serve; ./scpt refresh tool > /dev/null 2>&1
+no "a build that fails" "nothing changed" ./scpt -y build tool
+is "nothing changed" "$(cat $SW_ROOT/usr/local/bin/tool)" built
+printf 'all:\ninstall:\n\tmkdir -p $(DESTDIR)/etc $(DESTDIR)$(PREFIX)/bin; echo x > $(DESTDIR)/etc/x; echo x > $(DESTDIR)$(PREFIX)/bin/tool\n' > $g/Makefile
+G commit -am outside; serve; ./scpt refresh tool > /dev/null 2>&1; no "files outside" "outside of" ./scpt -y build tool
+printf 'all:\ninstall:\n\tmkdir -p $(DESTDIR)$(PREFIX)/bin; ln -s ../../../etc/passwd $(DESTDIR)$(PREFIX)/bin/tool\n' > $g/Makefile
+G commit -am link; serve; ./scpt refresh tool > /dev/null 2>&1; no "a link outside" "leads out of" ./scpt -y build tool
+G reset --hard v1.0; echo > $g/new; G add .; G commit -m "another history"; serve; ./scpt refresh tool > /dev/null 2>&1
+G tag -f v0; good "same history is fine" ./scpt -y build tool
+G checkout --orphan fresh; G commit -m "rewritten"; G branch -M main; serve; ./scpt refresh tool > /dev/null 2>&1
+no "a rewritten branch" "rewritten" ./scpt -y build tool
+good "remove" ./scpt remove tool; gone "gone" /usr/local/bin/tool
+G tag v1.9; G tag v1.10; serve
+good "by tag pattern" ./scpt -y source add-git tags $url/gitrepo/.git --tags 'v*'
+says "the newest tag" "Tag v1.10" ./scpt log tags
+good "a fixed tag" ./scpt -y source add-git fixed $url/gitrepo/.git --tag v1.9
+good "build it" ./scpt -y build fixed
+echo 2 > $g/new; G add .; G commit -m moved; G tag -f v1.9; serve; ./scpt refresh fixed > /dev/null 2>&1
+no "a moved tag" "moved" ./scpt -y build fixed
+if command -v ssh-keygen > /dev/null; then
+ssh-keygen -q -t ed25519 -N '' -C '' -f $w/ssh; ssh-keygen -q -t ed25519 -N '' -C '' -f $w/ssh2
+good "with an SSH key" ./scpt -y source add-git signed $url/gitrepo/.git --branch main --ssh-key $w/ssh.pub
+no "not signed" "is not signed" ./scpt -y build signed
+s() { G -c gpg.format=ssh -c user.signingkey=$1 -c commit.gpgsign=true commit --allow-empty -S -m "signed"; serve; ./scpt refresh signed > /dev/null 2>&1; }
+s $w/ssh2.pub; no "signed by another" "is not signed" ./scpt -y build signed
+./scpt remove fixed > /dev/null 2>&1; s $w/ssh.pub; good "signed" ./scpt -y build signed
+fi
+fi
+echo "scpt: $fails failed"; [ $fails = 0 ]

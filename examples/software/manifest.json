@@ -1,0 +1,19 @@
+{
+  "format": 1,
+  "name": "software",
+  "version": "1.0",
+  "type": "native-app",
+  "entry": { "exec": "bin/software", "args": [] },
+  "title": "Software Center",
+  "description": "Finds, installs and updates apps, and LeptOS itself, from sources you choose. In a terminal: scpt.",
+  "company": "LeptOS project",
+  "files": [
+    { "path": "bin/software", "mode": "0755", "uid": 0, "gid": 0 },
+    { "path": "bin/scpt", "mode": "0755", "uid": 0, "gid": 0 },
+    { "path": "bin/software-root", "mode": "0755", "uid": 0, "gid": 0 },
+    { "path": "bin/software-check", "mode": "0755", "uid": 0, "gid": 0 },
+    { "path": "bin/mkrepo", "mode": "0755", "uid": 0, "gid": 0 }
+  ],
+  "permissions": [],
+  "needs": []
+}
