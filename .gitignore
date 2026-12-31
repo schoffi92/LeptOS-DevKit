@@ -6,6 +6,7 @@ examples/meshview/meshview
 examples/linuxguest/linuxguest
 examples/linuxguest/initrd.gz
 examples/alleydemo/alleydemo
+examples/testd/testd
 examples/software/scpt
 examples/software/software
 examples/software/software-root

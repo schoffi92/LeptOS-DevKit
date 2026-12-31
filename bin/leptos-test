@@ -1,0 +1,777 @@
+#!/usr/bin/env python3
+"""leptos-test - drive a LeptOS test machine (a VirtualBox VM) from this PC.
+
+    leptos-test [-m MACHINE] COMMAND ...        (or LEPTOS_TEST_MACHINE)
+
+In the machine, testd (devkit examples/testd) does the work, over the VM's
+second serial port: no network, no password. See docs/testing.md.
+
+Machines:
+  new NAME ISO [--disk MB] [--memory MB] [--testd testd.lapp]
+                           a new one that boots a LeptOS disc, with testd's
+                           pack on a second disc
+  setup NAME [--password P]   puts testd in: types the command into the
+                           Terminal, which you have opened there (jack)
+  clone FROM NAME [--snapshot S]           a copy; FROM is not touched
+  attach NAME              give a VM of yours (switched off) the serial port
+  start NAME, stop NAME    without a window; stop is pulling the plug
+  remove NAME              only what `new` or `clone` made, with its disks
+  list                     the machines that leptos-test can drive
+
+In a machine:
+  info                     its system, who is at the screen, the screen's size
+  run [-u USER] [-d FOLDER] [-t SECONDS] COMMAND...   as root if no -u; its
+                           output, and its exit status (124: out of time)
+  put FILE PATH [-u OWNER] [--mode 755]    get PATH [FILE]
+  install PACK...          pkg install, as root
+  wait ready               until a user is at the screen
+  wait window TITLE        until there is such a window; `wait gone TITLE`
+  wait tests               until the boot tests of a test disc are over: how
+                           many passed, which failed; status 1 if any did
+  windows [-j]             the windows, the frontmost first
+  shot FILE.png [--window]   a picture of the screen, or of the window in front
+  click [WINDOW] X Y [--right] [--double]    in a window: from its content's
+                           corner. Refused if another window is in the way
+  drag [WINDOW] X Y X2 Y2, wheel [WINDOW] X Y NOTCHES
+  type TEXT                as on a US keyboard
+  key KEY...               enter, esc, f5, ctrl+s, alt+tab, super+d ...
+  log                      what the kernel wrote (machines made here)
+
+WINDOW is a title, a part of one that only one window has, or a window's
+number. `-t SECONDS` goes with every `wait` (default 120; status 124 after that).
+"""
+import argparse
+import json
+import os
+import re
+import shlex
+import shutil
+import socket
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+import zlib
+
+WINDOWS = os.name == "nt"
+MARK = "leptos-test/made"               # in a VM's extra data: made here, so ours to remove
+
+
+class Failed(Exception):
+    pass
+
+
+class TimedOut(Failed):
+    """A `wait` that waited in vain: status 124."""
+
+
+# ---- VirtualBox -----------------------------------------------------------
+
+def vbox(*args, check=True):
+    exe = os.environ.get("VBOXMANAGE") or shutil.which("VBoxManage")
+    if not exe and WINDOWS:
+        exe = r"C:\Program Files\Oracle\VirtualBox\VBoxManage.exe"
+    if not exe or not (os.path.exists(exe) or shutil.which(exe)):
+        raise Failed("no VBoxManage: install VirtualBox, or set VBOXMANAGE")
+    for left in range(9, -1, -1):
+        r = subprocess.run([exe, *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL,
+                           encoding="utf-8", errors="replace")
+        if r.returncode == 0 or not check:
+            return r.stdout
+        # A VM is locked for a moment after each change.
+        if left == 0 or not re.search("lock|LOCK|being|E_ACCESSDENIED", r.stderr):
+            why = [l for l in r.stderr.splitlines() if "error:" in l][:1] or r.stderr.splitlines()[-1:]
+            raise Failed("VirtualBox: " + " ".join(why).replace("VBoxManage.exe: error: ", ""))
+        time.sleep(0.5)
+
+
+def vm_info(name):
+    out = {}
+    for line in vbox("showvminfo", name, "--machinereadable").splitlines():
+        k, _, v = line.partition("=")
+        v = v.strip('"')
+        out[k.strip('"')] = v.replace("\\\\", "\\") if WINDOWS and k == "CfgFile" else v   # (only this one is escaped)
+    return out
+
+
+def pipe_name(name):
+    safe = re.sub(r"[^\w.-]", "_", name)
+    if WINDOWS:
+        return r"\\.\pipe\leptos-test-" + safe
+    return os.path.join(os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir(), "leptos-test-%d-%s" % (os.getuid(), safe))
+
+
+def set_ports(name):
+    """COM1: the kernel's log, to a file; COM2: testd."""
+    folder = os.path.dirname(vm_info(name)["CfgFile"])
+    vbox("modifyvm", name, "--uart1", "0x3F8", "4", "--uartmode1", "file", os.path.join(folder, "kernel.log"),
+         "--uart2", "0x2F8", "3", "--uartmode2", "server", pipe_name(name))
+
+
+def disc_image(label, files):
+    """An ISO 9660 image: {name: bytes} in its root folder."""
+    def both16(n):
+        return struct.pack("<H", n) + struct.pack(">H", n)
+
+    def both32(n):
+        return struct.pack("<I", n) + struct.pack(">I", n)
+
+    def record(name, at, size, folder):
+        body = both32(at) + both32(size) + bytes([126, 1, 1, 0, 0, 0, 0, 2 if folder else 0, 0, 0]) + both16(1) + \
+            bytes([len(name)]) + name
+        body += b"\0" * (len(body) % 2)
+        return bytes([len(body) + 2, 0]) + body
+
+    def sectors(b):
+        return b + b"\0" * (-len(b) % 2048)
+    root_at, at = 20, 21
+    names, data = b"", b""
+    for name, content in sorted(files.items()):
+        names += record(name.upper().encode() + b";1", at, len(content), False)
+        data += sectors(content)
+        at += len(sectors(content)) // 2048
+    root = sectors(record(b"\0", root_at, 2048, True) + record(b"\1", root_at, 2048, True) + names)
+    if len(root) != 2048:
+        raise Failed("too many files for a disc")
+    path = b"\1\0" + struct.pack("<I", root_at) + b"\1\0" + b"\0\0"
+    path_big = b"\1\0" + struct.pack(">I", root_at) + b"\0\1" + b"\0\0"
+    never = b"0" * 16 + b"\0"
+    volume = b"\1CD001\1\0" + b" " * 32 + label.upper().encode().ljust(32) + b"\0" * 8 + both32(at) + b"\0" * 32 + \
+        both16(1) + both16(1) + both16(2048) + both32(len(path)) + struct.pack("<II", 18, 0) + struct.pack(">II", 19, 0) + \
+        record(b"\0", root_at, 2048, True) + b" " * (128 * 4 + 37 * 3) + never * 4 + b"\1\0"
+    return b"\0" * 32768 + sectors(volume) + sectors(b"\xffCD001\1") + sectors(path) + sectors(path_big) + root + data
+
+
+def no_such_vm(name):
+    if ('"%s" {' % name) in vbox("list", "vms"):
+        raise Failed("there is a VM '%s' already" % name)
+
+
+def is_off(info):
+    return info.get("VMState") in ("poweroff", "aborted", "saved")
+
+
+# ---- The line to testd -----------------------------------------------------
+
+class Line:
+    HEAD = 17
+
+    def __init__(self, name):
+        info = vm_info(name)
+        m = re.match(r"server,(.*)$", info.get("uartmode2", ""))
+        if not m:
+            raise Failed("'%s' has no serial port for leptos-test: switch it off, then `leptos-test attach`" % name)
+        if info.get("VMState") != "running":
+            raise Failed("'%s' is not running (%s)" % (name, info.get("VMState")))
+        self.vm, self.path = name, m.group(1)
+        self.buf, self.id = b"", int.from_bytes(os.urandom(3), "big")
+        end = time.time() + 5
+        while True:
+            try:
+                if WINDOWS:
+                    self.file = open(self.path, "r+b", buffering=0)
+                else:
+                    self.file = socket.socket(socket.AF_UNIX)
+                    self.file.connect(self.path)
+                break
+            except OSError as e:        # someone else is on it, or VirtualBox is not back from the last one
+                if time.time() > end:
+                    raise Failed("cannot reach '%s' (is another leptos-test at work with it?): %s" % (name, e))
+                time.sleep(0.1)
+
+    def waiting(self):                  # how many bytes there are (Windows)
+        import ctypes
+        import msvcrt
+        n = ctypes.c_ulong(0)
+        ok = ctypes.windll.kernel32.PeekNamedPipe(ctypes.c_void_p(msvcrt.get_osfhandle(self.file.fileno())),
+                                                  None, 0, None, ctypes.byref(n), None)
+        if not ok:
+            raise Failed("'%s' has gone" % self.vm)
+        return n.value
+
+    def read(self, seconds):
+        end = time.time() + seconds
+        if WINDOWS:
+            while True:
+                n = self.waiting()
+                if n:
+                    return self.file.read(n)
+                if time.time() >= end:
+                    return b""
+                time.sleep(0.004)
+        self.file.settimeout(max(0.001, seconds))
+        try:
+            data = self.file.recv(65536)
+        except socket.timeout:
+            return b""
+        if not data:
+            raise Failed("'%s' has gone" % self.vm)
+        return data
+
+    def send(self, kind, payload=b""):
+        flags = 0
+        if len(payload) > 128:
+            packed = zlib.compress(payload, 9)
+            if len(packed) + 4 < len(payload):
+                flags, payload = 1, struct.pack("<I", len(payload)) + packed
+        self.id = (self.id + 1) & 0xFFFFFFFF
+        head = struct.pack("<cBII", kind.encode(), flags, self.id, len(payload))
+        data = b"\x02TD" + head + struct.pack("<I", zlib.crc32(head + payload)) + payload
+        if WINDOWS:
+            while data:
+                data = data[self.file.write(data):]
+        else:
+            self.file.settimeout(60)
+            self.file.sendall(data)
+        return self.id
+
+    def take(self):
+        while True:
+            at = self.buf.find(b"\x02TD")
+            if at < 0:
+                self.buf = self.buf[-2:]
+                return None
+            self.buf = self.buf[at:]
+            if len(self.buf) < self.HEAD:
+                return None
+            kind, flags, ident, n = struct.unpack("<cBII", self.buf[3:13])
+            crc, = struct.unpack("<I", self.buf[13:17])
+            if n <= 65536 and len(self.buf) < self.HEAD + n:
+                return None
+            body = self.buf[17:17 + n]
+            if n > 65536 or zlib.crc32(self.buf[3:13] + body) != crc:
+                self.buf = self.buf[1:]     # damaged, or not a frame
+                continue
+            self.buf = self.buf[17 + n:]
+            return kind.decode("latin-1"), ident, zlib.decompress(body[4:]) if flags & 1 else body
+
+    def frames(self, ident, quiet):
+        """The answers to a request, until nothing came for `quiet` seconds."""
+        end = time.time() + quiet
+        while True:
+            f = self.take()
+            if f:
+                if f[1] == ident:
+                    end = time.time() + quiet
+                    if f[0] == "!":
+                        raise Failed(f[2].decode("utf-8", "replace"))
+                    yield f[0], f[2]
+                continue
+            data = self.read(max(0, min(1, end - time.time())))
+            self.buf += data
+            if data:
+                end = time.time() + quiet   # a long frame on its way
+            elif time.time() >= end:
+                raise Failed("testd does not answer")
+
+    def hello(self, seconds=5):
+        end = time.time() + seconds
+        while True:
+            try:
+                for kind, data in self.frames(self.send("H"), 1.0):
+                    if kind == "h":
+                        return dict(l.split("=", 1) for l in data.decode().splitlines() if "=" in l)
+            except Failed as e:
+                if "does not answer" not in str(e):
+                    raise
+            if time.time() >= end:
+                raise Failed("no testd answers in '%s': is it installed there, and has the system started? "
+                             "(docs/testing.md)" % self.vm)
+
+    def ask(self, kind, payload=b"", quiet=30):
+        """One that is answered by k; what came before it."""
+        out = []
+        for k, data in self.frames(self.send(kind, payload), quiet):
+            if k == "k":
+                return b"".join(out)
+            out.append(data)
+
+    def run(self, command, user="", folder="", seconds=0, out=None, err=None):
+        """(status, stdout, stderr); with out and err, functions, passes them on instead."""
+        parts = {"o": [], "e": []}
+        ident = self.send("R", struct.pack("<I", int(seconds * 1000)) +
+                          b"".join(s.encode() + b"\0" for s in (user, folder, command)))
+        try:
+            for kind, data in self.frames(ident, 10 ** 9):
+                if kind == "x":
+                    how, code = struct.unpack("<BI", data)
+                    status = code if how == 0 else 128 + code if how == 1 else 124
+                    return status, b"".join(parts["o"]), b"".join(parts["e"])
+                to = {"o": out, "e": err}[kind]
+                to(data) if to else parts[kind].append(data)
+        except KeyboardInterrupt:
+            self.send("C")
+            raise
+
+    def must(self, command, **kw):
+        status, out, err = self.run(command, **kw)
+        if status:
+            raise Failed("%s: %s" % (command, (err or out).decode("utf-8", "replace").strip() or "status %d" % status))
+        return out
+
+    def put(self, data, path, owner="", mode=0o644):
+        self.ask("P", struct.pack("<I", mode) + owner.encode() + b"\0" + path.encode() + b"\0")
+        at = 0
+        while at < len(data):           # the machine has room for 4 KB on its way
+            n = 32768
+            while n > 3000 and len(zlib.compress(data[at:at + n], 9)) > 3000:
+                n = n // 2 if n > 6000 else 3000
+            self.ask("D", data[at:at + n])
+            at += n
+        self.ask("F")
+
+    def get(self, path):
+        return self.ask("G", path.encode())
+
+    def windows(self):
+        status, out, err = self.run("wndls -j", seconds=20)
+        if status:
+            text = err.decode("utf-8", "replace").strip()
+            if status == 127 or "not found" in text:
+                text = "this LeptOS has no wndls yet"
+            raise Failed(text or "wndls: status %d" % status)
+        return json.loads(out.decode("utf-8", "replace"))
+
+
+# ---- Windows, keys, the mouse ------------------------------------------------
+
+def states(w):
+    return w.get("state") or w.get("states") or []
+
+
+def find_window(windows, which):
+    seen = [w for w in windows if "desktop" not in states(w)]
+    for match in (lambda w: str(w["id"]) == which, lambda w: w["title"] == which,
+                  lambda w: which.lower() in w["title"].lower()):
+        hits = [w for w in seen if match(w)]
+        if len(hits) > 1:
+            raise Failed("%d windows match '%s': %s" % (len(hits), which,
+                         ", ".join("%s (%s)" % (w["title"], w["id"]) for w in hits)))
+        if hits:
+            return hits[0]
+    return None
+
+
+def place(line, window, x, y):
+    """Where on the screen; for a window, only if nothing covers it there."""
+    if window is None:
+        return x, y
+    windows = line.windows()
+    w = find_window(windows, window)
+    if not w:
+        raise Failed("no window '%s'; there are: %s" % (window, ", ".join(
+            repr(v["title"]) for v in windows if "desktop" not in v["state"])))
+    if "minimised" in states(w) or "hidden" in states(w):
+        raise Failed("'%s' is %s" % (w["title"], " and ".join(states(w))))
+    if not (0 <= x < w["content_width"] and 0 <= y < w["content_height"]):
+        raise Failed("%d, %d is outside '%s', which is %d x %d" % (x, y, w["title"], w["content_width"], w["content_height"]))
+    x, y = x + w["content_x"], y + w["content_y"]
+    for v in windows:
+        if v["id"] == w["id"]:
+            break
+        if "minimised" not in states(v) and "hidden" not in states(v) and \
+           v["x"] <= x < v["x"] + v["width"] and v["y"] <= y < v["y"] + v["height"]:
+            raise Failed("'%s' is over '%s' there" % (v["title"], w["title"]))
+    return x, y
+
+
+def mouse(line, steps):
+    """steps: ("place", x, y), ("buttons", bits), ("wheel", n)"""
+    info = line.hello()
+    if "width" not in info:
+        raise Failed("the password prompt is up" if info.get("prompt") else "the machine has no screen yet")
+    w, h = int(info["width"]), int(info["height"])
+    out = b""
+    for s in steps:
+        if s[0] == "place":
+            if not (0 <= s[1] < w and 0 <= s[2] < h):
+                raise Failed("%d, %d is outside the screen, %d x %d" % (s[1], s[2], w, h))
+            # as fractions of the screen, rounded up: the display rounds down
+            out += struct.pack("<BBHHH", 1, 0, -(-s[1] * 65535 // (w - 1)), -(-s[2] * 65535 // (h - 1)), 30)
+        elif s[0] == "buttons":
+            out += struct.pack("<BBHHH", 2, s[1], 0, 0, 60)
+        else:
+            out += struct.pack("<BbHHH", 3, s[1], 0, 0, 30)
+    line.ask("M", out)
+
+
+PLAIN = "`1234567890-=", "qwertyuiop[]", "asdfghjkl;'", "\\zxcvbnm,./"
+SHIFTED = "~!@#$%^&*()_+", "QWERTYUIOP{}", 'ASDFGHJKL:"', "|ZXCVBNM<>?"
+CODES = {" ": (0x39, 0), "\n": (0x1C, 0), "\t": (0x0F, 0)}
+for first, low, high in zip((0x02, 0x10, 0x1E, 0x2B), PLAIN, SHIFTED):
+    if low[0] == "`":
+        CODES["`"], CODES["~"], low, high = (0x29, 0), (0x29, 1), low[1:], high[1:]
+    for i in range(len(low)):
+        CODES[low[i]], CODES[high[i]] = (first + i, 0), (first + i, 1)
+NAMED = {"enter": 0x1C, "esc": 0x01, "escape": 0x01, "tab": 0x0F, "space": 0x39, "backspace": 0x0E, "capslock": 0x3A,
+         "up": 0xE048, "down": 0xE050, "left": 0xE04B, "right": 0xE04D, "home": 0xE047, "end": 0xE04F, "pageup": 0xE049,
+         "pagedown": 0xE051, "insert": 0xE052, "delete": 0xE053, "del": 0xE053, "printscreen": 0xE037, "menu": 0xE05D,
+         "f11": 0x57, "f12": 0x58, "plus": 0x0D, **{"f%d" % n: 0x3A + n for n in range(1, 11)}}
+HOLD = {"ctrl": 0x1D, "shift": 0x2A, "alt": 0x38, "altgr": 0xE038, "super": 0xE05B, "win": 0xE05B}
+
+
+def stroke(code, held=()):
+    def one(c, down, ms):
+        return struct.pack("<BBH", c & 0xFF, down | (2 if c > 0xFF else 0), ms)
+    return b"".join(one(c, 1, 10) for c in held) + one(code, 1, 15) + one(code, 0, 10) + \
+        b"".join(one(c, 0, 5) for c in reversed(held))
+
+
+def typed(text):
+    out = b""
+    for c in text:
+        if c not in CODES:
+            raise Failed("a US keyboard has no %r" % c)
+        out += stroke(CODES[c][0], (0x2A,) if CODES[c][1] else ())
+    return out
+
+
+def named(key):
+    parts = key.lower().split("+") if key != "+" else ["plus"]
+    held = []
+    for p in parts[:-1]:
+        if p not in HOLD:
+            raise Failed("'%s' is not a key to hold: %s" % (p, ", ".join(HOLD)))
+        held.append(HOLD[p])
+    k = parts[-1]
+    code = NAMED.get(k) or HOLD.get(k) or (CODES[k][0] if k in CODES else None)
+    if code is None:
+        raise Failed("no key '%s'; there are: %s, and the characters of a US keyboard" % (k, ", ".join(NAMED)))
+    return stroke(code, held)
+
+
+# ---- Waiting ----------------------------------------------------------------
+
+def wait_until(seconds, what, done, end=None):
+    end = end or time.time() + seconds
+    while True:
+        r = done()
+        if r:
+            return r
+        if time.time() >= end:
+            raise TimedOut("not in %g seconds: %s" % (seconds, what))
+        time.sleep(0.3)
+
+
+def kernel_log(name):
+    m = re.match("file,(.*)$", vm_info(name).get("uartmode1", ""))
+    if not m or not os.path.exists(m.group(1)):
+        raise Failed("'%s' keeps no kernel log" % name)
+    with open(m.group(1), encoding="utf-8", errors="replace") as f:
+        return f.read().replace("\r", "")
+
+
+def wait_tests(name, seconds):
+    over = "init: the boot tests are over"
+    log = wait_until(seconds, "the boot tests are over (does this disc have them?)",
+                     lambda: (lambda s: s if over in s else None)(kernel_log(name)))
+    log = log[:log.index(over)]
+    # "name: PASS what", or "PASS what"
+    lines = [l.strip() for l in log.splitlines()]
+    passed = sum(1 for l in lines if re.search(r"(^|: |\] )PASS\b", l))
+    failed = [l for l in lines if re.search(r"(^|: |\] )FAIL\b", l)]
+    print("%d passed, %d failed" % (passed, len(failed)))
+    for l in failed:
+        print("  " + l)
+    return 1 if failed or not passed else 0
+
+
+# ---- The commands -------------------------------------------------------------
+
+def arguments():
+    p = argparse.ArgumentParser(prog="leptos-test", usage="leptos-test [-m MACHINE] COMMAND ...  (--help: all of them)",
+                                add_help=False)
+    p.add_argument("-h", "--help", action="store_true")
+    p.add_argument("-m", dest="machine", default=os.environ.get("LEPTOS_TEST_MACHINE"))
+    sub = p.add_subparsers(dest="command", metavar="COMMAND")
+
+    def add(name, *args):
+        q = sub.add_parser(name)
+        for a in args:
+            q.add_argument(a[0], **a[1]) if isinstance(a[0], str) else q.add_argument(*a[0], **a[1])
+        return q
+    add("new", ("name", {}), ("iso", {}), ("--disk", dict(type=int)), ("--memory", dict(type=int, default=2048)),
+        ("--testd", {}))
+    add("setup", ("name", {}), ("--password", dict(default="jack")))
+    add("clone", ("source", {}), ("name", {}), ("--snapshot", {}))
+    for c in ("attach", "start", "stop", "remove"):
+        add(c, ("name", {}))
+    add("list")
+    add("info")
+    add("run", ("-u", dict(default="")), ("-d", dict(default="")), ("-t", dict(type=float, default=0)),
+        ("words", dict(nargs=argparse.REMAINDER)))
+    add("put", ("file", {}), ("path", {}), ("-u", dict(default="")), ("--mode", {}))
+    add("get", ("path", {}), ("file", dict(nargs="?")))
+    add("install", ("packs", dict(nargs="+")))
+    add("wait", ("what", dict(choices=["ready", "window", "gone", "tests"])), ("title", dict(nargs="?")),
+        ("-t", dict(type=float, default=120)))
+    add("windows", ("-j", dict(action="store_true")))
+    add("shot", ("file", {}), ("--window", dict(action="store_true")))
+    for c in ("click", "drag", "wheel"):
+        add(c, ("words", dict(nargs="+")), ("--right", dict(action="store_true")), ("--double", dict(action="store_true")))
+    add("type", ("text", {}))
+    add("key", ("keys", dict(nargs="+")))
+    add("log")
+    a = p.parse_args()
+    if a.help or not a.command:
+        print(__doc__)
+        sys.exit(0 if a.help else 2)
+    return a
+
+
+def make_machine(a):
+    no_such_vm(a.name)
+    if a.command == "new":
+        here = os.path.dirname(os.path.abspath(__file__))
+        pack = a.testd or os.path.join(here, "..", "examples", "testd", "testd.lapp")
+        if not os.path.isfile(pack):
+            raise Failed("no testd.lapp: make it (`make lapp` in examples/testd), or name one with --testd")
+    if a.command == "clone":
+        extra = ["--snapshot", a.snapshot] if a.snapshot else []
+        if not a.snapshot and not is_off(vm_info(a.source)):
+            raise Failed("'%s' is running: name one of its snapshots with --snapshot" % a.source)
+        if a.snapshot:
+            extra += ["--options", "link"]
+        vbox("clonevm", a.source, *extra, "--name", a.name, "--register")
+        vbox("setextradata", a.name, MARK, "yes")
+        # Its original's ports on this PC would clash with the original's.
+        for k, v in vm_info(a.name).items():
+            if k.startswith("Forwarding("):
+                vbox("modifyvm", a.name, "--natpf1", "delete", v.split(",")[0])
+    else:
+        iso = os.path.abspath(a.iso)
+        if not os.path.isfile(iso):
+            raise Failed("no file %s" % a.iso)
+        vbox("createvm", "--name", a.name, "--ostype", "Other_64", "--register")
+        vbox("setextradata", a.name, MARK, "yes")
+        vbox("modifyvm", a.name, "--memory", str(a.memory), "--cpus", "2", "--ioapic", "on", "--nic1", "nat",
+             "--nictype1", "82540EM", "--graphicscontroller", "vboxvga", "--vram", "32", "--mouse", "ps2")
+        vbox("storagectl", a.name, "--name", "sata", "--add", "sata", "--controller", "IntelAhci")
+        vbox("storageattach", a.name, "--storagectl", "sata", "--port", "0", "--device", "0", "--type", "dvddrive",
+             "--medium", iso)
+        disc = os.path.join(os.path.dirname(vm_info(a.name)["CfgFile"]), "testd.iso")
+        with open(pack, "rb") as f:
+            image = disc_image("TESTD", {"testd.lapp": f.read()})
+        with open(disc, "wb") as f:
+            f.write(image)
+        vbox("storageattach", a.name, "--storagectl", "sata", "--port", "2", "--device", "0", "--type", "dvddrive",
+             "--medium", disc)
+        if a.disk:
+            disk = os.path.join(os.path.dirname(vm_info(a.name)["CfgFile"]), "disk.vdi")
+            vbox("createmedium", "disk", "--filename", disk, "--size", str(a.disk))
+            vbox("storageattach", a.name, "--storagectl", "sata", "--port", "1", "--device", "0", "--type", "hdd",
+                 "--medium", disk)
+    set_ports(a.name)
+
+
+def machines(a):
+    """The commands about machines; None if it is not one of them."""
+    c = a.command
+    if c in ("new", "clone"):
+        make_machine(a)
+    elif c == "attach":
+        info = vm_info(a.name)
+        if not is_off(info):
+            raise Failed("'%s' is running: switch it off first" % a.name)
+        if info.get("uart2", "off") != "off" and "leptos-test" not in info.get("uartmode2", ""):
+            raise Failed("'%s' uses its second serial port for something else" % a.name)
+        vbox("modifyvm", a.name, "--uart2", "0x2F8", "3", "--uartmode2", "server", pipe_name(a.name))
+    elif c == "start":
+        vbox("startvm", a.name, "--type", "headless")
+    elif c == "setup":
+        def enter(text):
+            vbox("controlvm", a.name, "keyboardputstring", text)
+            vbox("controlvm", a.name, "keyboardputscancode", "1c", "9c")
+        enter("sudo pkg install --allow-untrusted /mnt/TESTD/testd.lapp")
+        time.sleep(3)                   # the password prompt has the whole keyboard
+        enter(a.password)
+        try:
+            Line(a.name).hello(20)
+        except Failed as e:
+            raise Failed("%s\nWas a Terminal in front, and is the password right? By hand: "
+                         "sudo pkg install --allow-untrusted /mnt/TESTD/testd.lapp" % e)
+        print("testd is in '%s'. A snapshot now keeps it: VBoxManage snapshot \"%s\" take testd" % (a.name, a.name))
+    elif c in ("stop", "remove"):
+        if c == "remove" and "yes" not in vbox("getextradata", a.name, MARK):
+            raise Failed("'%s' was not made by leptos-test: it is not removed" % a.name)
+        if not is_off(vm_info(a.name)):
+            vbox("controlvm", a.name, "poweroff")
+            wait_until(20, "it is off", lambda: is_off(vm_info(a.name)))
+        if c == "remove":
+            info = vm_info(a.name)
+            own = os.path.join(os.path.dirname(info["CfgFile"]), "testd.iso")
+            for k, v in info.items():   # a LeptOS disc belongs to whoever made it
+                if v.lower().endswith(".iso"):
+                    ctl, port, dev = k.rsplit("-", 2)
+                    vbox("storageattach", a.name, "--storagectl", ctl, "--port", port, "--device", dev, "--medium", "none",
+                         check=False)
+            vbox("unregistervm", a.name, "--delete")
+            for left in (own, os.path.join(os.path.dirname(own), "kernel.log")):
+                if os.path.exists(left):
+                    os.remove(left)
+            try:
+                os.rmdir(os.path.dirname(own))
+            except OSError:
+                pass                    # VirtualBox did it, or something of yours is in there
+    elif c == "list":
+        for name in re.findall(r'^"(.*)" \{', vbox("list", "vms"), re.M):
+            info = vm_info(name)
+            if "leptos-test" in info.get("uartmode2", ""):
+                made = "yes" in vbox("getextradata", name, MARK)
+                print("%-24s %-10s %s" % (name, info.get("VMState"), "made here" if made else "yours"))
+    else:
+        return None
+    return 0
+
+
+def on_leptos(path):
+    """A path in the machine, as it was meant."""
+    if WINDOWS and os.environ.get("MSYSTEM") and re.match("[A-Za-z]:[/\\\\]", path):
+        raise Failed("Git Bash has made %s of the path on LeptOS. Put this before the command: MSYS_NO_PATHCONV=1" % path)
+    if not path.startswith("/"):
+        raise Failed("'%s': a path on LeptOS begins with /" % path)
+    return path
+
+
+def split_window(words, numbers):
+    """[WINDOW] N N ...: the window (or None) and the numbers."""
+    if len(words) not in (numbers, numbers + 1):
+        raise Failed("needs %d numbers, and before them a window if it is meant" % numbers)
+    try:
+        return (words[0] if len(words) > numbers else None), [int(w) for w in words[-numbers:]]
+    except ValueError:
+        raise Failed("not a number among: %s" % " ".join(words[-numbers:]))
+
+
+def main():
+    a = arguments()
+    r = machines(a)
+    if r is not None:
+        return r
+    c = a.command
+    if not a.machine:
+        raise Failed("which machine? leptos-test -m NAME, or LEPTOS_TEST_MACHINE")
+    if c == "log":
+        sys.stdout.write(kernel_log(a.machine))
+        return 0
+    if c == "wait" and a.what == "tests":
+        return wait_tests(a.machine, a.t)
+    if c in ("put", "get"):
+        on_leptos(a.path)
+    line = Line(a.machine)
+
+    if c == "wait":
+        end = time.time() + a.t
+        try:
+            line.hello(a.t)
+        except Failed as e:
+            raise TimedOut(str(e))
+        if a.what == "ready":
+            wait_until(a.t, "a user is at the screen", lambda: line.hello().get("user"), end)
+            return 0
+        if not a.title:
+            raise Failed("wait %s needs a title" % a.what)
+
+        def there():
+            try:
+                return find_window(line.windows(), a.title)
+            except Failed as e:
+                if "match" in str(e):
+                    return {"id": "several"}
+                raise
+        if a.what == "window":
+            wait_until(a.t, "a window '%s'" % a.title, there, end)
+        else:
+            wait_until(a.t, "no window '%s'" % a.title, lambda: not there(), end)
+        return 0
+
+    info = line.hello()
+    if c == "info":
+        print("system   %s\ntestd    %s\nup       %d s\nuser     %s\nscreen   %s" % (
+            info.get("os"), info.get("testd"), int(info.get("up_ms", 0)) // 1000, info.get("user") or "nobody",
+            "%s x %s" % (info["width"], info["height"]) if "width" in info
+            else "the password prompt is up" if info.get("prompt") else "none"))
+    elif c == "run":
+        words = a.words[1:] if a.words[:1] == ["--"] else a.words
+        if not words:
+            raise Failed("run what?")
+
+        def to(stream):
+            def write(data):
+                stream.buffer.write(data)
+                stream.buffer.flush()
+            return write
+        # One word is a line for the shell; several are a program and its arguments.
+        text = words[0] if len(words) == 1 else " ".join(shlex.quote(w) for w in words)
+        return line.run(text, a.u, on_leptos(a.d) if a.d else "", a.t, to(sys.stdout), to(sys.stderr))[0]
+    elif c == "put":
+        with open(a.file, "rb") as f:
+            data = f.read()
+        mode = int(a.mode, 8) if a.mode else 0o755 if data[:4] == b"\x7fELF" or data[:2] == b"#!" else 0o644
+        line.put(data, on_leptos(a.path), a.u, mode)
+    elif c == "get":
+        data = line.get(on_leptos(a.path))
+        name = a.file or a.path.rsplit("/", 1)[-1]
+        with open(name, "wb") as f:
+            f.write(data)
+    elif c == "install":
+        for p in a.packs:
+            there = "/tmp/leptos-test-" + os.path.basename(p)
+            with open(p, "rb") as f:
+                line.put(f.read(), there)
+            try:
+                sys.stdout.write(line.must("pkg install --allow-untrusted " + shlex.quote(there)).decode("utf-8", "replace"))
+            finally:
+                line.run("rm -f " + shlex.quote(there))
+    elif c == "windows":
+        windows = line.windows()
+        if a.j:
+            print(json.dumps(windows, ensure_ascii=False, indent=1))
+        else:
+            for w in windows:
+                print("%4s  %-34s %4d x %-4d at %4d, %-4d %s" % (w["id"], w["title"], w["content_width"], w["content_height"],
+                      w["content_x"], w["content_y"], " ".join(states(w))))
+    elif c == "shot":
+        there = "/tmp/leptos-test-shot.png"
+        line.must("rm -f %s; screenshot -q %s %s" % (there, "-w" if a.window else "", there), seconds=30)
+        data = line.get(there)
+        line.run("rm -f " + there)
+        with open(a.file, "wb") as f:
+            f.write(data)
+    elif c in ("click", "drag", "wheel"):
+        window, n = split_window(a.words, {"click": 2, "drag": 4, "wheel": 3}[c])
+        x, y = place(line, window, n[0], n[1])
+        button = 2 if a.right else 1
+        steps = [("place", x, y)]
+        if c == "click":
+            steps += [("buttons", button), ("buttons", 0)] * (2 if a.double else 1)
+        elif c == "wheel":
+            step = 1 if n[2] > 0 else -1
+            steps += [("wheel", step)] * abs(n[2])
+        else:
+            tx, ty = x + n[2] - n[0], y + n[3] - n[1]
+            steps.append(("buttons", button))
+            steps += [("place", x + (tx - x) * i // 8, y + (ty - y) * i // 8) for i in range(1, 9)]
+            steps.append(("buttons", 0))
+        mouse(line, steps)
+    elif c == "type":
+        line.ask("K", typed(a.text), 60)
+    elif c == "key":
+        line.ask("K", b"".join(named(k) for k in a.keys))
+    return 0
+
+
+if __name__ == "__main__":
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace", newline="\n")
+    try:
+        sys.exit(main())
+    except Failed as e:
+        print("leptos-test: %s" % e, file=sys.stderr)
+        sys.exit(124 if isinstance(e, TimedOut) else 125)
+    except OSError as e:
+        print("leptos-test: %s" % e, file=sys.stderr)
+        sys.exit(125)
+    except KeyboardInterrupt:
+        sys.exit(130)

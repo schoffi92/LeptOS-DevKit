@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "name": "testd",
+  "version": "1.0",
+  "type": "native-daemon",
+  "entry": { "exec": "bin/testd", "args": [] },
+  "service": { "user": "root", "enable": true, "restart": "on-failure" },
+  "title": "Test service",
+  "description": "For test machines only: whoever holds this virtual machine's second serial port is root. The devkit's leptos-test drives it.",
+  "company": "",
+  "files": [
+    { "path": "bin/testd", "mode": "0755", "uid": 0, "gid": 0 }
+  ],
+  "permissions": [],
+  "needs": []
+}

@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "title": "Test service",
+  "description": "Drives a LeptOS test machine from the PC. Not for a computer you use.",
+  "gives": "pack",
+  "on_leptos": true,
+  "needs": [
+    "make"
+  ],
+  "build": [
+    "make",
+    "DEVKIT=",
+    "lapp"
+  ],
+  "pack": "testd.lapp"
+}
