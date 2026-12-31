@@ -34,10 +34,13 @@ not ask; the system still asks for the password of a user in `wheel`.
 another app there, or one you made, is never replaced. A file in `etc/` that
 you changed stays; the new one is put beside it as `.new`.
 
-Once a day, `software-check` (the session starts it, `/etc/session`; one
-of your own, `~/.session`, needs the line `/apps/software/bin/software-check`) gets
-the lists anew and shows a notification if something is newer. It installs
-nothing. The box on the Sources page switches it off.
+By itself it never looks for updates, unless you choose so on the Sources
+page: never, every day, or every Monday (if the computer was off then, when it
+is on again). `software-check` then gets the lists anew and shows a
+notification if something is newer; it installs nothing. The choice is the word
+`daily` or `monday` in `~/.config/software-check`. The session starts it
+(`/etc/session`); a session of your own, `~/.session`, needs the line
+`/apps/software/bin/software-check`.
 
 ## What is checked
 

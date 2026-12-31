@@ -22,7 +22,7 @@ in `/tmp` in place of the system, and stand-ins for `pkg` and `lpatch`.
 | `scpt.c`, `gitsrc.c` | the command; git sources |
 | `window.c` | the window; it runs `scpt --plain` for everything it does |
 | `root.c` | `software-root`: the only part that runs as root; checks all again, then installs |
-| `check.c` | `software-check`: the daily look for updates; only notifies |
+| `check.c` | `software-check`: looks for updates every day or every Monday, if the user wants that; only notifies |
 | `store.c`, `common.c` | sources, lists, keys, installed records; shared by the others |
 | `mkrepo.c` | makes and signs a source's list |
 | `mo.c` | compiles the translations where there is no `msgfmt` |

@@ -60,6 +60,7 @@ test:
 	cp -r test build/
 	$(HOSTCC) -g -DSW_TEST -o build/scpt scpt.c gitsrc.c store.c common.c $(CURL) $(CJSON) -lz
 	$(HOSTCC) -g -DSW_TEST -o build/software-root root.c store.c common.c $(CJSON) -lz
+	$(HOSTCC) -g -DSW_TEST -o build/software-check check.c
 	$(HOSTCC) -g -DSW_TEST -o build/mkrepo mkrepo.c common.c $(CJSON) -lz
 	cd build && sh test/mkrepo.sh $(abspath $(DEVKIT)/bin) && sh test/scpt.sh $(abspath $(DEVKIT)/bin)
 

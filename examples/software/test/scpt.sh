@@ -259,4 +259,20 @@ s $w/ssh2.pub; no "signed by another" "is not signed" ./scpt -y build signed
 ./scpt remove fixed > /dev/null 2>&1; s $w/ssh.pub; good "signed" ./scpt -y build signed
 fi
 fi
+
+# When software-check looks: by the word in its file. 1798416000 is Monday, 28 December 2026, 0:00 UTC.
+if [ -x ./software-check ]; then
+m=1798416000; export TZ=UTC0
+due() { is "$1" "$(./software-check $w/when $3 $4)" "$2"; }
+rm -f $w/when; due "no file: never" no $m 0
+echo never > $w/when; due "never" no $m 0
+echo weekly > $w/when; due "an unknown word: never" no $m 0
+: > $w/when; due "an empty file: never" no $m 0
+echo daily > $w/when; due "daily, the first time" yes $m 0
+due "daily, an hour later" no $((m + 3600)) $m; due "daily, the next day" yes $((m + 86400)) $m
+due "daily, last time lies ahead" yes $m $((m + 9999999))
+echo monday > $w/when; due "Mondays, on Monday" yes $((m + 60)) $((m - 60)); due "Mondays, once" no $((m + 80000)) $((m + 60))
+due "Mondays, on Sunday" no $((m + 604799)) $((m + 60)); due "Mondays, the next Monday" yes $((m + 604800)) $((m + 60))
+due "Mondays, off on Monday: on Wednesday" yes $((m + 200000)) $((m - 60))
+fi
 echo "scpt: $fails failed"; [ $fails = 0 ]

@@ -1,8 +1,10 @@
 /*
- * software-check - started with the session (/etc/session): once a day it
- * gets the sources' lists anew and, if there is something newer that was not
- * told yet, shows a notification. It installs nothing. Off with the box on
- * the Software Center's Sources page (~/.config/software-check-off).
+ * software-check - started with the session (/etc/session): if the user
+ * wants it, it gets the sources' lists anew every day or every Monday and, if
+ * there is something newer that was not told yet, shows a notification. It
+ * installs nothing. When is chosen on the Software Center's Sources page:
+ * ~/.config/software-check holds "daily" or "monday"; without that file, or
+ * with anything else in it, it never looks.
  */
 #include <fcntl.h>
 #include <libintl.h>
@@ -80,10 +82,47 @@ static void check(void)
         rename(now, told);
 }
 
-int main(void)
+/* Is it time to look? last: when it did, 0 for never. A time that lies ahead
+   (the clock was wrong) does not count. */
+static int due(const char *when, time_t now, time_t last)
 {
-    char stamp[340], off[340];
+    if (last > now)
+        last = 0;
+    if (!strcmp(when, "daily"))
+        return now - last >= DAY;
+    if (strcmp(when, "monday"))
+        return 0;
+    struct tm t = *localtime(&now);     /* back to Monday, 0:00: a computer that was */
+    t.tm_mday -= (t.tm_wday + 6) % 7;   /* off then looks when it is on again */
+    t.tm_hour = t.tm_min = t.tm_sec = 0;
+    t.tm_isdst = -1;
+    return last < mktime(&t);
+}
+
+static void chosen(const char *file, char when[16])
+{
+    FILE *f = fopen(file, "r");
+    when[0] = '\0';
+    if (f) {
+        if (!fgets(when, 16, f))
+            when[0] = '\0';
+        fclose(f);
+    }
+    when[strcspn(when, "\n")] = '\0';
+}
+
+int main(int argc, char **argv)
+{
+    char stamp[340], file[340], when[16];
     struct stat st;
+    (void)argc, (void)argv;
+#ifdef SW_TEST                          /* software-check FILE NOW LAST: due? */
+    if (argc == 4) {
+        chosen(argv[1], when);
+        puts(due(when, atoll(argv[2]), atoll(argv[3])) ? "yes" : "no");
+        return 0;
+    }
+#endif
     const char *h = getenv("HOME");
     setlocale(LC_ALL, "");
     bindtextdomain("software", "/apps/software/locale");
@@ -91,11 +130,12 @@ int main(void)
     if (!h || *h != '/' || access(SCPT, X_OK) != 0)
         return 0;
     snprintf(home, sizeof home, "%s", h);
-    snprintf(off, sizeof off, "%s/.config/software-check-off", home);
+    snprintf(file, sizeof file, "%s/.config/software-check", home);
     snprintf(stamp, sizeof stamp, "%s/.cache/software/checked", home);
     sleep(60);                          /* the network, and the user, first */
     for (;; sleep(1800)) {
-        if (access(off, F_OK) == 0 || (stat(stamp, &st) == 0 && time(NULL) - st.st_mtime < DAY && time(NULL) >= st.st_mtime))
+        chosen(file, when);
+        if (!due(when, time(NULL), stat(stamp, &st) == 0 ? st.st_mtime : 0))
             continue;
         check();
         FILE *f = fopen(stamp, "w");

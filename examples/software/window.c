@@ -31,7 +31,7 @@ extern char **environ;
 static MgfWidget *win, *tabs, *bar, *logview, *busy;
 static MgfWidget *search, *category, *apps, *about, *install, *local, *remove_b, *undo, *details;
 static MgfWidget *updates, *update_all, *update_os, *git_log;
-static MgfWidget *sources, *src_remove, *src_switch, *src_key, *src_build, *daily;
+static MgfWidget *sources, *src_remove, *src_switch, *src_key, *src_build, *checking;
 static MgfWidget *refresh_b, *stop_b;
 
 /* ---- What there is ---------------------------------------------------------- */
@@ -642,20 +642,35 @@ static void on_add_git(MgfWidget *w, void *data)
     mgf_close(d);
 }
 
-static const char *off_file(void)
+/* When software-check looks for updates: check.c reads the file. */
+static const char *const check_when[] = { "never", "daily", "monday" };
+static const char *check_file(void)
 {
-    return path("%s/.config/software-check-off", getenv("HOME") ? getenv("HOME") : "");
+    return path("%s/.config/software-check", getenv("HOME") ? getenv("HOME") : "");
 }
 
-static void on_daily(MgfWidget *w, void *data)
+static int check_now(void)
 {
-    (void)data;
-    if (mgf_checked(w)) {
-        unlink(off_file());
-    } else {
-        make_dirs(path("%s/.config", getenv("HOME") ? getenv("HOME") : ""), 0700);
-        write_file(off_file(), "", 0, 0600);
+    char when[16] = "";
+    FILE *f = fopen(check_file(), "r");
+    if (f) {
+        if (fgets(when, sizeof when, f))
+            when[strcspn(when, "\n")] = '\0';
+        fclose(f);
     }
+    return !strcmp(when, "daily") ? 1 : !strcmp(when, "monday") ? 2 : 0;
+}
+
+static void on_check(MgfWidget *w, void *data)
+{
+    int i = mgf_combo_current(w);
+    char text[16];
+    (void)data;
+    if (i < 0 || i > 2)
+        return;
+    make_dirs(path("%s/.config", getenv("HOME") ? getenv("HOME") : ""), 0700);
+    snprintf(text, sizeof text, "%s\n", check_when[i]);
+    write_file(check_file(), text, strlen(text), 0600);
 }
 
 static void on_filter(MgfWidget *w, void *data) { (void)w, (void)data; if (!filling) fill_apps(); }
@@ -765,8 +780,15 @@ static void build(void)
     src_switch = button(row, _("&On / off"), on_source, "switch");
     src_key = button(row, _("New &key"), on_source, "new-key");
     src_build = button(row, _("&Build"), on_build, NULL);
-    daily = mgf_checkbox(p, _("Look for updates every &day, and tell me (nothing is installed by itself)"),
-                         access(off_file(), F_OK) != 0);
+    row = mgf_hbox(p);
+    mgf_label(row, _("Look for updates by itself:"));
+    checking = mgf_combobox(row);
+    mgf_combo_add(checking, _("Never"));
+    mgf_combo_add(checking, _("Every day"));
+    mgf_combo_add(checking, _("Every Monday"));
+    mgf_combo_set_current(checking, check_now());
+    mgf_label(row, _("It only tells you: nothing is installed by itself."));
+    mgf_spacer(row);
 
     logview = mgf_textedit(all, "");
     mgf_textedit_set_readonly(logview, 1);
@@ -785,7 +807,7 @@ static void build(void)
     mgf_on(apps, MGF_ACTIVATED, on_details, NULL);
     mgf_on(updates, MGF_ACTIVATED, on_git_log, NULL);
     mgf_on(sources, MGF_CHANGED, on_source_row, NULL);
-    mgf_on(daily, MGF_CHANGED, on_daily, NULL);
+    mgf_on(checking, MGF_CHANGED, on_check, NULL);
     mgf_on(win, MGF_CLOSE, on_close, NULL);
     mgf_set_focus(search);
 }

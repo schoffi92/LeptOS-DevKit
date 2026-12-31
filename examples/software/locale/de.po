@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: software\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-31 04:21+0100\n"
+"POT-Creation-Date: 2026-12-31 04:51+0100\n"
 "Language: de\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
@@ -52,7 +52,7 @@ msgstr ""
 msgid "&Update"
 msgstr "&Aktualisieren"
 
-#: window.c:169 window.c:731
+#: window.c:169 window.c:746
 msgid "&Install as an app"
 msgstr "Als App &installieren"
 
@@ -60,7 +60,7 @@ msgstr "Als App &installieren"
 msgid "All"
 msgstr "Alle"
 
-#: window.c:216 window.c:742
+#: window.c:216 window.c:757
 msgid "Installed"
 msgstr "Installiert"
 
@@ -240,11 +240,11 @@ msgstr "&Folgt:"
 msgid "&SSH key:"
 msgstr "&SSH-Schlüssel:"
 
-#: window.c:675
+#: window.c:690
 msgid "Something is still being done. Close anyway?"
 msgstr "Es läuft noch etwas. Trotzdem schließen?"
 
-#: window.c:682
+#: window.c:697
 msgid ""
 "LeptOS Software Center\n"
 "Apps and updates from sources you choose.\n"
@@ -254,161 +254,175 @@ msgstr ""
 "Apps und Updates aus Quellen Ihrer Wahl.\n"
 "Dasselbe im Terminal: scpt"
 
-#: window.c:699
+#: window.c:714
 msgid "Software Center"
 msgstr "Software Center"
 
-#: window.c:702 window.c:775
+#: window.c:717 window.c:797
 msgid "&Refresh"
 msgstr "&Neu laden"
 
-#: window.c:704
+#: window.c:719
 msgid "&Quit"
 msgstr "&Beenden"
 
-#: window.c:705
+#: window.c:720
 msgid "&File"
 msgstr "&Datei"
 
-#: window.c:707
+#: window.c:722
 msgid "&About"
 msgstr "Ü&ber"
 
-#: window.c:708
+#: window.c:723
 msgid "&Help"
 msgstr "&Hilfe"
 
-#: window.c:715
+#: window.c:730
 msgid "A&pps"
 msgstr "A&pps"
 
-#: window.c:718
+#: window.c:733
 msgid "Search..."
 msgstr "Suchen..."
 
-#: window.c:724
+#: window.c:739
 msgid "App"
 msgstr "App"
 
-#: window.c:725
+#: window.c:740
 msgid "Version"
 msgstr "Version"
 
-#: window.c:726
+#: window.c:741
 msgid "State"
 msgstr "Zustand"
 
-#: window.c:727 window.c:745 window.c:756
+#: window.c:742 window.c:760 window.c:771
 msgid "Source"
 msgstr "Quelle"
 
-#: window.c:732
+#: window.c:747
 msgid "Install into /usr/&local"
 msgstr "Nach /usr/&local installieren"
 
-#: window.c:733 window.c:764
+#: window.c:748 window.c:779
 msgid "Re&move"
 msgstr "&Entfernen"
 
-#: window.c:734
+#: window.c:749
 msgid "&Version before"
 msgstr "&Vorige Version"
 
-#: window.c:736
+#: window.c:751
 msgid "&Details"
 msgstr "&Details"
 
-#: window.c:738
+#: window.c:753
 msgid "&Updates"
 msgstr "&Updates"
 
-#: window.c:741
+#: window.c:756
 msgid "What"
 msgstr "Was"
 
-#: window.c:743
+#: window.c:758
 msgid "New"
 msgstr "Neu"
 
-#: window.c:744
+#: window.c:759
 msgid "Kind"
 msgstr "Art"
 
-#: window.c:747
+#: window.c:762
 msgid "&Install the apps' updates"
 msgstr "Updates der Apps &installieren"
 
-#: window.c:748
+#: window.c:763
 msgid "Update &LeptOS"
 msgstr "&LeptOS aktualisieren"
 
-#: window.c:749
+#: window.c:764
 msgid "Only &patches"
 msgstr "Nur &Patches"
 
-#: window.c:751
+#: window.c:766
 msgid "&What changed"
 msgstr "&Was ist neu"
 
-#: window.c:753
+#: window.c:768
 msgid "&Sources"
 msgstr "&Quellen"
 
-#: window.c:758
+#: window.c:773
 msgid "Type"
 msgstr "Typ"
 
-#: window.c:759
+#: window.c:774
 msgid "Keys"
 msgstr "Schlüssel"
 
-#: window.c:760
+#: window.c:775
 msgid "Address"
 msgstr "Adresse"
 
-#: window.c:762
+#: window.c:777
 msgid "&Add..."
 msgstr "&Hinzufügen..."
 
-#: window.c:763
+#: window.c:778
 msgid "Add &git..."
 msgstr "&Git hinzufügen..."
 
-#: window.c:765
+#: window.c:780
 msgid "&On / off"
 msgstr "&An / aus"
 
-#: window.c:766
+#: window.c:781
 msgid "New &key"
 msgstr "Neuer &Schlüssel"
 
-#: window.c:767
+#: window.c:782
 msgid "&Build"
 msgstr "&Bauen"
 
-#: window.c:768
-msgid ""
-"Look for updates every &day, and tell me (nothing is installed by itself)"
-msgstr ""
-"&Täglich nach Updates suchen und melden (nichts wird von selbst installiert)"
+#: window.c:784
+msgid "Look for updates by itself:"
+msgstr "Von selbst nach Updates suchen:"
 
-#: window.c:778
+#: window.c:786
+msgid "Never"
+msgstr "Nie"
+
+#: window.c:787
+msgid "Every day"
+msgstr "Jeden Tag"
+
+#: window.c:788
+msgid "Every Monday"
+msgstr "Jeden Montag"
+
+#: window.c:790
+msgid "It only tells you: nothing is installed by itself."
+msgstr "Es wird nur gemeldet, nichts wird von selbst installiert."
+
+#: window.c:800
 msgid "S&top"
 msgstr "S&topp"
 
-#: check.c:72
+#: check.c:74
 msgid "A security update for LeptOS"
 msgstr "Ein Sicherheitsupdate für LeptOS"
 
-#: check.c:74
+#: check.c:76
 msgid "An update for LeptOS"
 msgstr "Ein Update für LeptOS"
 
-#: check.c:74
+#: check.c:76
 msgid "Updates for your apps"
 msgstr "Updates für Ihre Apps"
 
-#: check.c:75
+#: check.c:77
 #, c-format
 msgid ""
 "Updates of LeptOS: %d, of apps: %d.\n"
