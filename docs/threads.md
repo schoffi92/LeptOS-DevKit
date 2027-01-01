@@ -111,12 +111,12 @@ A server answers with `reply(id)`. If `id` is the pid that `accept`
 returned, the kernel picks **the call from that process accepted last**.
 That is always right for a server that replies before it accepts the next
 call, which most do. A server that defers replies (it accepts several
-calls and answers them later, as `ptyd`, `netd` and `audiod` do for
-blocking reads) could answer the wrong call if two threads of one client
-both wait in it at once. `reply` also takes a tid, which names one call
-exactly, but `accept` does not hand out the caller's tid yet. Until it
-does: in a threaded program, keep blocking calls to one such service to
-one thread at a time. libc.so's own client code does not serialise them.
+calls and answers them later, as `ptyd`, `netd`, `audiod`, `lockd` and
+`xhcid` do) could answer the wrong call that way if two threads of one
+client both wait in it at once. So it accepts with `RAT_ACCEPT_TID`, which
+also gives the calling thread's tid, and replies to
+`RAT_REPLY_TO_THREAD | tid`: exactly that call (`rat/abi.h`). Several
+threads of a program may wait in one such service at the same time.
 
 ---
 
@@ -196,9 +196,10 @@ starts with its creator's), `pthread_kill` sends to one thread, `raise`
 to the calling one, and `sigwait` lets one thread take signals that every
 thread blocks (`docs/signals.md`, "Threads").
 
-After changing newlib's build, delete the user build directory: `-MMD`
-does not track headers found through `-isystem` (newlib's, and
-`src/user/posix/include`'s), so nothing would be recompiled.
+When `tools/build-newlib.sh` changes, `make` builds newlib again and
+deletes what was compiled with the old one. The user programs' dependency
+lists (`-MD`) name the headers found through `-isystem` too (newlib's, and
+`src/user/posix/include`'s), so a change in one recompiles what uses it.
 
 ### The POSIX layer and the clients
 

@@ -49,7 +49,7 @@ sh_free(b);</code></pre>
 <ul><li><code>CEILING</code> and <code>FLOOR</code> with signs that differ round as Excel 2010 does.</li><li>Results of several values are not spilled into the cells beside.</li><li><code>SUBTOTAL</code> passes over other <code>SUBTOTAL</code>s in its range and over rows a filter hides; its codes from 101 on pass over rows hidden by hand too.</li></ul>
 <p>A formula in a file with functions we do not know keeps its text and gives <code>#NAME?</code>.</p>
 <h2 id="recalculation">Recalculation</h2>
-<p>Each range a formula names knows who listens to it, so a change calculates only what depends on it: 40 000 formulas in a chain take well under a second. <code>sh_hold(b, 1)</code> puts that off while much is changed. <code>RAND</code>, <code>NOW</code>, <code>TODAY</code>, <code>OFFSET</code> and <code>INDIRECT</code> are calculated at every change.</p>
+<p>Each range a formula names knows who listens to it, so a change calculates only what depends on it: 40 000 formulas in a chain take well under a second. <code>sh_hold(b, 1)</code> puts that off while much is changed. <code>RAND</code>, <code>RANDBETWEEN</code>, <code>NOW</code>, <code>TODAY</code>, <code>OFFSET</code>, <code>INDIRECT</code> and <code>SUBTOTAL</code> are calculated at every change.</p>
 <h2 id="undo">Undo</h2>
 <p>Every call is one step; those between <code>sh_begin</code> and <code>sh_end</code> are one together. The last 200 steps are kept.</p>
 <h2 id="xlsx-and-ods">XLSX and ODS</h2>

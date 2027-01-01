@@ -1,7 +1,8 @@
 # TinyCC: a C compiler on LeptOS
 
 `/bin/tcc` is [TinyCC](https://repo.or.cz/tinycc.git) (0.9.28rc, the
-`mob` branch: `third_party/tinycc`, unmodified): a C compiler, assembler
+`mob` branch: `third_party/tinycc`, with two small changes of ours, marked
+"LeptOS" in `tccgen.c` and `lib/alloca.S`): a C compiler, assembler
 and linker in one small program. It runs on LeptOS and makes LeptOS
 programs, the same kind as the apps we build with gcc on the build
 machine: x86-64 ELF, dynamically linked against `/lib/libc.so`, started by
@@ -35,7 +36,7 @@ written for one runs with the other.
 What it adds to `tcc` (`src/user/apps/leptos-cc`):
 
 - **As needed.** TinyCC has no `--as-needed`: named all, a program would
-  need all 38 libraries. `leptos-cc` reads the symbols of the objects,
+  need all 48 libraries. `leptos-cc` reads the symbols of the objects,
   the archives and the libraries in `/lib` itself, and names the ones that
   are used, in the order of `SHLIB_LINK_ORDER` (`mk/libversions.mk`).
 - **RUNPATH and soname** as the devkit's: `$ORIGIN/../lib` for a program
@@ -71,7 +72,7 @@ the paths; `mk/drive.mk` gathers the files into the drive:
 |---|---|
 | `/usr/lib/tcc/include` | TinyCC's own headers (`stdarg.h`, `stddef.h`, `float.h`, ...) |
 | `/usr/include/leptos` | our POSIX headers (`src/user/posix/include`): searched before newlib's, which some wrap with `#include_next` |
-| `/usr/include` | newlib's C library headers; LeptOS's `gfx.h`, `image.h`, `audiodec.h`, `audio.h`, `libintl.h`, `rat/` and `lept/`; the OpenSSL subset (`openssl/`); and every other library's: zlib, libpng, libjpeg, WebP, FreeType (`freetype2/`: `tcc -I/usr/include/freetype2`), curl, Ogg and Vorbis, Lua, cJSON, libffi, Monocypher, libtcc, SDL 2, OpenGL, FFmpeg, dav1d |
+| `/usr/include` | newlib's C library headers; LeptOS's `gfx.h`, `mgf.h`, `image.h`, `audiodec.h`, `audio.h`, `libintl.h`, `lgame.h`, ..., `rat/` and `lept/`; the OpenSSL subset (`openssl/`); and every other library's: zlib, libpng, libjpeg, WebP, FreeType (`freetype2/`: `tcc -I/usr/include/freetype2`), expat, curl, Ogg and Vorbis, Lua, cJSON, libffi, Monocypher, libtcc, SDL 2, OpenGL, FFmpeg, dav1d |
 | `/usr/lib/crt1.o` | a program's start code: `crt0_dyn`, the one our own apps start with |
 | `/usr/lib/crti.o`, `crtn.o` | empty: TinyCC links them around every program, as on Linux |
 | `/usr/lib/tcc/libtcc1.a` | TinyCC's helpers, linked into every program (long double and 64-bit conversions, `alloca`, atomics), and ours: `__builtin_bswap16/32/64` and `__builtin_signbit`, which GCC has built in (`lib/tcc/leptos_rt.c`, declared by `leptos_defs.h`) |
@@ -89,7 +90,7 @@ and the OpenSSL subset instead.
 not a BSD. newlib's `<sys/config.h>` then switches to Linux settings
 (`__DYNAMIC_REENT__`, `__LARGE64_FILES`) that change how `errno` is found
 and how big a `FILE` is: a program compiled so would disagree with
-`libc.so`. TinyCC stays unmodified; libtcc is built with
+`libc.so`. TinyCC's own code is not changed for it; libtcc is built with
 `-Dtcc_new=tcc_new_upstream`, and `src/user/lib/tcc/leptos_tcc.c` is the
 real `tcc_new()`: upstream's, then `#undef __linux__`, `#undef __linux`
 and `#define __LeptOS__ 1`, applied right after the built-in macros as a
@@ -136,8 +137,9 @@ loads `libgfx.so` with `dlopen` (`docs/shared_libraries.md`, "dlopen").
 ## Off
 
 Stack backtraces (`-bt`) and bounds checking (`-b`) need signals and
-`ucontext`, and the lock that lets threads share libtcc needs pthreads:
-LeptOS has none of them, so they are configured out. Thread-local
+`ucontext`, and the lock that lets threads share libtcc needs pthreads.
+LeptOS had none of them when TinyCC came, so they were configured out, and
+still are (`src/user/lib/tcc/config.h`). Thread-local
 variables do not work with `-run`.
 
 ## Tests

@@ -62,7 +62,7 @@ addresses of the local network only, elsewhere the certificate must be good.
 ## libprint
 
 ```c
-#include <print.h>          /* pkg-config: libprint */
+#include <print.h>          /* pkg-config: leptos-print */
 
 static int draw(void *data, PrintJob *j)
 {

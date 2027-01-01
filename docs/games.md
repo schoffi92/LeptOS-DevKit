@@ -11,7 +11,8 @@ Making a game, or porting one: [porting-games.md](porting-games.md).
 ## What a game is
 
 A pack whose manifest says `"game": true` ([manifest.md](manifest.md)).
-LeptOS GP and Doom are games, and so are the devkit's game templates.
+LeptOS GP, Doom and Gears (the OpenGL demo) are marked so, and so are the
+devkit's game templates.
 Install one as any pack (`pkg install`, or the App Manager), and it shows
 up in the Games app.
 
@@ -136,6 +137,7 @@ Everything is kept in the player's home, one folder per game:
 | `~/.local/share/games/<name>/achievements` | `id unlocked progress` lines: when it unlocked (0: not yet), and how far towards it |
 | `~/.local/share/games/<name>/stats` | the game's own counters: `name value` lines |
 | `~/.local/share/games/<name>/save/` | the game's saves |
+| `~/.local/share/games/<name>/lock` | empty: locked while the game writes its record, so two copies of it do not undo each other's |
 | `~/.local/share/games/<name>/post` | the game's own graphics effects, one line (empty: none); without it, the default |
 | `~/.config/games/post` | the graphics effects for every game, one line |
 

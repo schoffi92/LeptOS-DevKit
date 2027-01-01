@@ -100,7 +100,7 @@ own and anyone can make it again.
 
 ## Tests
 
-- `screenshot --test`, at boot. It checks:
+- `screenshot --test`, a boot test. It checks:
   - PNG files written and read back identical: RGB, RGBA, and a noisy
     picture big enough to need many IDAT chunks;
   - the PNG writer's errors;

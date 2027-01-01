@@ -179,13 +179,14 @@ In the simulator `hvm_info` says that there is no such processor.
 
 ## Testing
 
-`vmtest` runs at boot. It runs small guests in real and in 64-bit mode
-and checks each reason to stop, interrupts, NMIs and exceptions, the
-clock, that the program's own registers stay its own, four processors
-counting together, guests that spin, step through themselves, have
-registers that make no sense, or are killed. It checks the memory from the
-program's side, that all of it comes back, and, with an account it makes and removes, who may
-have a guest and the limits of the file (yours is put aside meanwhile).
+`vmtest` is one of the boot tests (GRUB: Tests > Boot tests). It runs
+small guests in real and in 64-bit mode and checks each reason to stop,
+interrupts, NMIs and exceptions, the clock, that the program's own
+registers stay its own, four processors counting together, guests that
+spin, step through themselves, have registers that make no sense, or are
+killed. It checks the memory from the program's side, that all of it
+comes back, and, with an account it makes and removes, who may have a
+guest and the limits of the file (yours is put aside meanwhile).
 
 QEMU offers SVM in its software mode with `-cpu max`, so no AMD processor
 is needed for it. That is all it was tested on so far: no real AMD

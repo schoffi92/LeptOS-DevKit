@@ -33,6 +33,7 @@ The keys are ffplay's own:
 | s | step a frame at a time |
 | a, v, t | the next audio, video or subtitle stream |
 | w | cycle the display: video, audio waveform, spectrum |
+| l | the list of chapters, if there are any (the wheel moves in it) |
 
 The pack is `ffplay.lapp` (`src/packs/ffplay`). Its entry is `videoplay`,
 a small wrapper (`src/user/apps/videoplay`):
@@ -196,8 +197,6 @@ In a VirtualBox VM the 720p clip plays without dropping a frame, and the
   `wget` can fetch the file first.
 - Text subtitles (SubRip, ASS) are decoded, but ffplay draws only picture
   subtitles (DVD, PGS, DVB). Drawing text would need libass.
-- The mouse wheel does nothing, because the window protocol has no wheel
-  events.
 
 ## Files
 

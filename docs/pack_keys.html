@@ -25,7 +25,7 @@ nav { font-size: 14px; color: #6a7180; }
 <h1 id="pack-keys">Pack keys</h1>
 <p>Every <code>.lapp</code> the build makes is signed, and <code>pkg install</code> takes only packs signed by a key the system trusts. This page covers the keys: where they are, how to use your own, and how to trust more. How the signature works is in <code>signing.md</code>, "Signed packages".</p>
 <h2 id="the-two-halves">The two halves</h2>
-<table><thead><tr><th></th><th>Where</th><th>What it does</th></tr></thead><tbody><tr><td>Secret key</td><td><code>~/.config/leptos/pack.key</code> on the build machine (WSL home), mode 600</td><td><code>mkpack</code> signs each pack with it</td></tr><tr><td>Public key</td><td><code>/etc/pkg/keys/build.pub</code> on the LeptOS drive</td><td><code>pkg install</code> checks signatures with it</td></tr></tbody></table>
+<table><thead><tr><th></th><th>Where</th><th>What it does</th></tr></thead><tbody><tr><td>Secret key</td><td><code>~/.config/leptos/pack.key</code> on the build machine, mode 600</td><td><code>mkpack</code> signs each pack with it</td></tr><tr><td>Public key</td><td><code>/etc/pkg/keys/build.pub</code> on the LeptOS drive</td><td><code>pkg install</code> checks signatures with it</td></tr></tbody></table>
 <p>Both are ordinary minisign keys. The first build that finds no secret key makes one (<code>tools/mkpack/packkey.c</code>), and every build puts the matching public key on the drive. Nothing needs setting up.</p>
 <p>The secret key has no password, because the build cannot stop to ask for one. Keep it out of the repository and back it up.</p>
 <h2 id="using-your-own-key">Using your own key</h2>

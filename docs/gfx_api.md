@@ -22,9 +22,9 @@ with TinyCC (`tcc -o app main.c -lgfx`, `tinycc.md`).
 | `-lgfx` | `<lept/utf8.h>`, `<lept/uitheme.h>`, `<lept/uifont.h>`, `<lept/textfield.h>`, `<lept/xml.h>`, `<lept/uiform.h>`, `<lept/padcfg.h>`, ... | the rest of libgfx: UTF-8, the user's theme and font, a text field's editing, XML and Qt Designer forms, settings files |
 | `-ltls` | `<lept/tls.h>`, `<lept/httpc.h>`, `<openssl/ssl.h>` | TLS and HTTP clients; a subset of OpenSSL 3's client API |
 
-Every other library of `/lib` (libcurl, libpng, libjpeg, FreeType, Ogg
-and Vorbis, SDL 2, OpenGL, FFmpeg, dav1d, libtcc) has its headers in the
-devkit too, and a pkg-config file: the devkit's `docs/libraries.md`. The
+Every other library of `/lib` (MGF's widgets, liblept2d, libsound,
+libcurl, libpng, libjpeg, FreeType, expat, Ogg and Vorbis, SDL 2, OpenGL,
+FFmpeg, dav1d, libtcc, ...) has its headers in the devkit too, and a pkg-config file: the devkit's `docs/libraries.md`. The
 libraries' versions are in `shared_libraries.md`.
 
 **The theme and the font.** `ui_theme_load(&t)` reads the user's theme
@@ -41,7 +41,7 @@ needs:
 const size_t posix_stack_size = 256 * 1024;
 ```
 
-Keep large things (a `struct gfx_font` is about 73 KB) static or on the
+Keep large things (a `struct gfx_font` is about 520 KB) static or on the
 heap.
 
 ## A window
@@ -118,6 +118,8 @@ pixels per line) for the program to use.
 | `int gfx_text_width(w, s, scale)` | the width `gfx_text` would draw |
 | `int gfx_font_scale(w)` | the scale for ordinary UI text in the current font: 1 for an anti-aliased font, 2 for the built-in one |
 | `void gfx_blit(w, dx, dy, dw, dh, rgba, sw, sh)` | an RGBA image (`sw`×`sh`, 4 bytes a pixel, R G B A) scaled into the rectangle, alpha-blended |
+| `void gfx_scale(w, clip, dx, dy, dw, dh, src, sw, sh, stride, smooth)` | a picture that changes all the time (a game's or a film's frames; `0x00RRGGBB` pixels, `stride` of them a row) at any size, smoothed or with sharp edges, only inside the box `clip` (`NULL`: the whole window) (2.10) |
+| `int gfx_fit(sw, sh, w, h, mode, &x, &y, &fw, &fh)` | where such a picture goes in a box of `w` x `h`: `GFX_FIT_NONE` (its own size), `GFX_FIT_KEEP` (as big as fits, proportions kept), `GFX_FIT_FILL` (2.10) |
 | `void gfx_damage(w, x, y, width, height)` | after writing `w.pixels` directly: mark the rectangle changed |
 | `void gfx_show(w)` | send everything changed since the last call to the screen |
 

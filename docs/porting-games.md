@@ -203,7 +203,7 @@ mouse mode against the display server, `gltest` the extensions below,
 | A software renderer | an SDL streaming texture (`SDL_PIXELFORMAT_ARGB8888`) and the software renderer: an 8-bit engine's palette converted per frame |
 | Game code as libraries | `dlopen`, `dlsym` ([shared_libraries.md](shared_libraries.md)) |
 | A bytecode JIT | `mmap` and `mprotect` (`PROT_EXEC`); or the engine's interpreter |
-| Network play | UDP and TCP sockets, `select`, `poll`; LAN server search by broadcast; `getifaddrs` ([networking.md](networking.md)). IPv4 only, no multicast |
+| Network play | UDP and TCP sockets, `select`, `poll`; LAN server search by broadcast; `getifaddrs` ([networking.md](networking.md)). IPv4 only; multicast can be sent, but a group cannot be joined |
 | Downloads | libcurl (`-lcurl`), HTTPS included |
 | Files | POSIX files; a per-user folder from `SDL_GetPrefPath` (`~/.config/<org>/<app>/`) |
 | Threads | pthreads, SDL threads, on every core ([threads.md](threads.md)) |
@@ -248,8 +248,9 @@ With the DevKit on Linux or WSL: a port's `build.sh` fetches the engine's
 sources, applies the port's patches, builds with `leptos-cc` (or the CMake
 toolchain file) and packs a `.lapp`. Things engines usually need patched:
 
-- the platform `#if` blocks: `leptos-cc` defines `__LeptOS__`; LeptOS is
-  close to Linux, but `__linux__` is not defined;
+- the platform `#if` blocks: `leptos-cc` defines `__LeptOS__`. LeptOS is
+  close to Linux, and the devkit's gcc defines `__linux__` too (TinyCC on
+  LeptOS does not): test `__LeptOS__` first;
 - OpenAL, if the engine cannot do without it: switch to SDL audio;
 - a GL version check, as above.
 

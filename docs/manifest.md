@@ -65,6 +65,7 @@ A Lua script, which runs on the system's `/bin/lua`:
 | `version` | yes | At most 15 characters, e.g. `"1.0"`. The signature names it (trusted comment `leptos-pack <name> <version>`). |
 | `title` | yes | The name people see: the App Manager, the Terminal window's title, the "open with" dialog. |
 | `description`, `company` | yes | Shown by the App Manager. |
+| `title[xx]`, `description[xx]` | no | The same in the language `xx`: `"title[de]"`, `"description[hu]"` (`localization.md`). |
 | `type` | yes | `"native-app"` (a program in the pack) or `"lua-app"` (a script for `/bin/lua`); for a daemon, `"native-daemon"` or `"lua-daemon"` (`daemons.md`); `"library"` for a library pack, whose `lib/` files `pkg install` puts in `/lib` ("Library packs" below). `applaunch` refuses any other type, daemons and libraries included: the daemon manager runs daemons. |
 | `entry.exec` | native-app, native-daemon | The program to run, as a path in the pack (`bin/myapp`). |
 | `entry.script` | lua-app, lua-daemon | The script to run, as a path in the pack (`share/myapp/main.lua`). `mkpack` checks that it is in the pack. |
@@ -171,7 +172,8 @@ A lua-app's pack holds only its script and data; it must not bundle
 compares the manifest's `lua` block with the system:
 
 - `lua.version` must match the system Lua's leading parts: `"5.5"` matches 5.5.x.
-- A LeptOS module (`term`, `gfx`, `zip`, `sys`, `audio`) must have the same
+- A LeptOS module (`term`, `gfx`, `zip`, `sys`, `audio`, `mgf`, `game`,
+  `app`, `test`, `daemon`) must have the same
   major version and an equal or newer minor one: an app asking for gfx
   `"1.1"` runs with gfx 1.3. Standard libraries (`string`, `table`, ...)
   are checked against the Lua version.

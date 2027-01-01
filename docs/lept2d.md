@@ -70,10 +70,13 @@ and may be called again with another.
 - **Alignment:** left, right, centred, justified; indents; tab stops (left,
   right, centred, on the decimal point) with leaders; line height as a
   factor, at least, or exactly.
-- **Fonts:** a family that is not there is replaced by one like it (Arial by
-  DejaVu Sans, Times New Roman by DejaVu Serif, Courier New by DejaVu Sans
-  Mono), and a character the font has not got comes from one that has it. A
-  missing bold or italic is made up.
+- **Fonts:** those of `/usr/share/font` and of the installed packs. A family
+  that is not there is replaced by one like it, first by one whose letters
+  are as wide (Arial by Liberation Sans, Times New Roman by Liberation Serif,
+  Courier New by Liberation Mono, Calibri by Carlito, Cambria by Caladea:
+  the office packs bring them), else by DejaVu Sans, Serif or Sans Mono. A
+  character the font has not got comes from one that has it. A missing bold
+  or italic is made up.
 - **The way back:** `tl_hit` gives the character at a place, `tl_caret` the
   place of a character, `tl_boxes` the boxes of a selection, `tl_link_at` the
   link.

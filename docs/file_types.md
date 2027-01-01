@@ -28,7 +28,8 @@ installed app opens that kind of file.
 
 ## When several apps open the same type
 
-`.html` opens in NetSurf and Links, and `.md` in Markdown Editor and Edit.
+`.html` opens in NetSurf and Links, `.md` in Markdown Editor and Edit, and
+`.png` in Image Viewer and NetSurf.
 The first time you open such a file, the **Open With** dialog lists the
 apps. Pick one with Up/Down. Tick **Always use this app for .html files**
 (Tab, then Space) and press OK, and the choice is remembered: those files
@@ -73,11 +74,18 @@ any launch. Two related fields:
 | NetSurf | `.html .htm .xhtml .png .jpg .jpeg .gif .bmp` |
 | Links | `.html .htm` |
 | EPUB Reader | `.epub` |
+| Image Viewer | `.png .jpg .jpeg .jpe .gif .bmp .tga .ppm .pgm .pnm .pbm .webp` |
 | Documents | `.docx .odt` |
+| Spreadsheet | `.xlsx .ods .csv .tsv` |
+| Mail | `.eml` |
+| Calendar | `.ics` |
+| Contacts | `.vcf` |
+| Archives | `.zip .tar .tgz .gz` |
 | Jukebox | `.mp3 .flac .ogg .oga .wav .m3u .m3u8` |
+| Video Player | `.mkv .webm .mp4 .m4v .mov .avi .mpg .mpeg .ts .ogv .flv .wmv .3gp` |
 | Markdown Editor | `.md .markdown` |
-| Edit | `.txt .md .lua .c .h .json .xml .ui .css .conf .ini .cfg .log .csv .sh .desktop` |
-| play | `.wav .mp3 .flac` (in a Terminal window: closing it stops the sound) |
+| Edit | `.txt .md .lua .c .h .json .xml .ui .css .conf .ini .cfg .log .csv .sh .desktop .py .js .mk .yml .yaml .toml .po .pot` |
+| play | `.wav .mp3 .flac .ogg .oga` (in a Terminal window: closing it stops the sound) |
 
 ## How it works
 
@@ -107,6 +115,6 @@ declared `0755` is served as `0555`, and a document declared `0644` as
 `0444`. The `packtest` boot check verifies this on Doom's pack.
 
 The boot tests (`src/packs/tests/tests.list`) have these lines, with `open -n`.
-They check that a `.jpg` resolves to NetSurf (as a `file://` URL), that
+They show that a `.jpg` would ask between Image Viewer and NetSurf, that
 `.html` would ask between Links and NetSurf, that a file with no
 extension finds no app, and that a `.lpatch` goes to `/bin/sysupdate`.

@@ -74,8 +74,9 @@ A formula in a file with functions we do not know keeps its text and gives
 
 Each range a formula names knows who listens to it, so a change calculates
 only what depends on it: 40 000 formulas in a chain take well under a
-second. `sh_hold(b, 1)` puts that off while much is changed. `RAND`, `NOW`,
-`TODAY`, `OFFSET` and `INDIRECT` are calculated at every change.
+second. `sh_hold(b, 1)` puts that off while much is changed. `RAND`,
+`RANDBETWEEN`, `NOW`, `TODAY`, `OFFSET`, `INDIRECT` and `SUBTOTAL` are
+calculated at every change.
 
 ## Undo
 

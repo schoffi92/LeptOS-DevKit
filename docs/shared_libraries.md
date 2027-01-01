@@ -16,7 +16,7 @@ This document has two parts:
    delete the body, write it again, run the test.
 
 Status: **complete** (5 steps, then more libraries). The kernel half and
-the loader work; forty-five libraries are shared (`libc.so`, `libgfx.so`,
+the loader work; forty-eight libraries are shared (`libc.so`, `libgfx.so`,
 `libtls.so`, `libcurl.so`, `libz.so`, `libpng.so`, `libjpeg.so`,
 `libcjson.so`, `libexpat.so`, `liblua.so`, `libfreetype.so`,
 `liblept2d.so`, `libtextlayout.so`, `libpdfout.so`, `liboffice.so`, `libsheet.so`, `libmail.so`, `libpim.so`,
@@ -70,7 +70,7 @@ like any other.
 
 ### How ld.so starts
 
-The kernel starts every program with four registers set, the first four
+The kernel starts every program with six registers set, the first six
 arguments of a C function (`src/kernel/asm/usermode.asm`):
 
 | Register | Static program        | Dynamic program (ld.so runs) |
@@ -79,9 +79,12 @@ arguments of a C function (`src/kernel/asm/usermode.asm`):
 | `rsi`    | arg1 (argv)           | the program's arg1           |
 | `rdx`    | 0                     | the program's entry point    |
 | `rcx`    | 0                     | the program's `_DYNAMIC`     |
+| `r8`     | 0                     | the program's ELF program headers |
+| `r9`     | 0                     | how many there are           |
 
-So `ld.so`'s main is `main(arg0, arg1, prog_entry, prog_dynamic)`, and
-when it is done it starts the program with `ldso_jump(prog_entry, arg0,
+So `ld.so`'s main is `main(arg0, arg1, prog_entry, prog_dynamic,
+prog_phdr, prog_phnum)` (the headers tell it the program's thread-locals,
+and whether `RAT_EXE`, below, is true), and when it is done it starts the program with `ldso_jump(prog_entry, arg0,
 arg1, &api)` (`src/user/ldso/jump.asm`): rdi/rsi as the kernel would have
 set them, rdx a pointer to `ld.so`'s services (for `dlopen`, below), rcx
 cleared, on a 16-byte aligned stack. A static program finds 0 in rdx.
@@ -92,7 +95,8 @@ cleared, on a 16-byte aligned stack. A static program finds 0 in rdx.
 
 1. **Find the libraries.** The program's dynamic table lists the
    libraries it needs (`DT_NEEDED`). Each is read from `/lib/<name>`
-   (or from the program's own pack: "A pack's own libraries" below), and
+   (or from the program's own pack: "A pack's own libraries" below; or,
+   if `/lib` has none of that name, from `/usr/local/lib`), and
    the libraries *they* need in turn: breadth first, each library once.
 2. **Place each library.** A library's code is position-independent, so
    it can go anywhere: one `mmap` region holds all its segments (their
@@ -106,8 +110,7 @@ cleared, on a 16-byte aligned stack. A static program finds 0 in rdx.
 4. **Protect.** Each library segment gets its final permissions: code
    read+execute, constants read-only, data read+write, and the RELRO part
    (the GOT, pointer tables written only by relocation) read-only. The
-   program's own RELRO stays writable for now: the kernel does not tell
-   the loader where the program's headers are.
+   program's own RELRO stays writable for now ("Not done", below).
 5. **Construct.** The libraries' constructors (`DT_INIT_ARRAY`) run, the
    most deeply needed library first. The program's own constructors are
    its start code's job.
@@ -127,7 +130,7 @@ where **`$ORIGIN`** is the folder the file itself is in. `leptos-cc`
 writes `$ORIGIN/../lib` for a program that names a library of its own,
 so `/apps/<name>/bin/x` looks in `/apps/<name>/lib`. For each library a
 file needs, `ld.so` tries that file's `$ORIGIN` folders first, then
-`/lib`.
+`/lib`, then `/usr/local/lib`.
 
 Only `$ORIGIN` folders are used, and only when the folder, made plain
 (no `.` or `..` left), is **inside the program's own pack**,
@@ -145,7 +148,7 @@ kernel tells it where they are); otherwise the program simply gets no
 `$ORIGIN`, as a program outside a pack.
 
 `dlopen("libx.so")`, a bare name, looks the same way, through the
-program's RUNPATH, then `/lib`.
+program's RUNPATH, then `/lib` and `/usr/local/lib`.
 
 `mkpack` checks a pack the same way: every `DT_NEEDED` of every ELF file
 in it must be a system library (`mk/libversions.mk`'s sonames, or their
@@ -185,6 +188,7 @@ symbol indices, followed through `chains[]` until 0.
 | `GLOB_DAT`    | symbol                  | a GOT entry: code reaching a global through the GOT       |
 | `JUMP_SLOT`   | symbol                  | a PLT's GOT entry: a call to a function in another file   |
 | `COPY`        | the symbol's bytes      | the program's own copy of a library variable              |
+| `DTPMOD64`, `DTPOFF64`, `TPOFF64` | the thread-local's library, its offset in the library's block, or from the thread pointer | thread-local variables (`docs/threads.md`) |
 
 **Why COPY:** the program is ordinary (non-PIC) code: it reaches a
 variable at a fixed address, so the variable must live in the program.
@@ -235,13 +239,14 @@ for `PROT_WRITE | PROT_EXEC` is `EACCES`. `tcc -run` is its user
 `ld.so` stays mapped while the program runs, with its list of loaded
 objects. `dlopen`, `dlsym`, `dlerror` and `dlclose` (`<dlfcn.h>`,
 `posix/dlfcn.c`) call back into it: it hands the program a small table
-of three functions (`struct ldso_api`, `src/user/lib/ldso_api.h`) in rdx;
+of functions (`struct ldso_api`, `src/user/lib/ldso_api.h`: three for
+`dlopen`, two for a new thread's thread-locals) in rdx;
 `crt0_dyn` passes it to `posix_start_dyn` as a seventh argument, and libc
 keeps it.
 
 - **`dlopen(name)`**: a name without a slash is looked for in the
-  program's `$ORIGIN` RUNPATH folders inside its pack, then `/lib`; one
-  with a slash is opened as it is (the program asks for it itself: it
+  program's `$ORIGIN` RUNPATH folders inside its pack, then `/lib`, then
+  `/usr/local/lib`; one with a slash is opened as it is (the program asks for it itself: it
   could as well read the code in by hand), a relative one from the
   current folder, which `libc.so` puts before it. Then `ld.so` does what it does
   at start, for the new objects only: loads what the library needs,
@@ -297,6 +302,10 @@ The libraries POSIX apps share (`src/user/mk/sharedlibs.mk`):
 |--------------|-------|-------|
 | `libc.so`    | newlib (the C library and libm), the POSIX layer (`posix/`), the filesystem and pty clients, `lib/userdir.c` (`LIBC_SRC`) | nothing |
 | `libgfx.so`  | windows, fonts, themes, forms, sound, text fields (`LIBGFX_SRC`) | `libc.so` |
+| `libmgf.so`  | ours (`lib/mgf`): MGF, the widget toolkit (`mgf.h`; `docs/mgf.md`) | `libimage.so`, `libgfx.so`, `libintl.so` |
+| `libgame.so` | ours (`lib/game`): achievements, stats and saves (`lgame.h`; `docs/porting-games.md`) | `libcjson.so`, `libgfx.so`, `libintl.so` |
+| `libdaemon.so` | ours (`lib/daemon`): a daemon's loop and events (`ldaemon.h`; `docs/daemons.md`) | `libc.so` |
+| `libsound.so` | ours (`lib/sound`): nodes in the audio graph: sound cards, effects and recorders in software (`lsound.h`; `docs/sound.md`) | `libc.so` |
 | `libtls.so`  | Mbed TLS and TF-PSA-Crypto, our TLS layer and HTTP client (`lib/tls.c`, `lib/httpc.c`), the OpenSSL API over Mbed TLS (`lib/ossl`) | `libc.so` |
 | `libcurl.so` | libcurl | `libtls.so`, `libz.so` |
 | `libz.so`    | zlib | `libc.so` |
@@ -328,7 +337,7 @@ The libraries POSIX apps share (`src/user/mk/sharedlibs.mk`):
 | `libmonocypher.so` | Monocypher: Ed25519, X25519, BLAKE2b, ChaCha20-Poly1305 (`<monocypher.h>`, `<monocypher-ed25519.h>`; `docs/signing.md`) | `libc.so` |
 | `libSDL2.so` | SDL 2 with LeptOS's video, audio and filesystem drivers (`"SDL.h"`; `docs/sdl2.md`) | `libgfx.so` |
 | `libintl.so` | message translation, gettext-compatible: `gettext`, `ngettext`, `pgettext`, ... (`<libintl.h>`; ours, `lib/intl.c`) | `libc.so` |
-| `libimage.so` | ours (`lib/image.h`): load an image to RGBA, from a file or memory, the format told by its first bytes: PNG, JPEG, GIF, BMP, TGA, PNM (stb_image inside, kept private) and WebP (an animation's first frame) | `libwebpdemux.so` |
+| `libimage.so` | ours (`lib/image.h`): load an image to RGBA, from a file or memory, the format told by its first bytes: PNG, JPEG, GIF, BMP, TGA, PNM (stb_image inside, kept private) and WebP (an animation's first frame); and write a PNG | `libwebpdemux.so`, `libz.so` |
 | `libGL.so` | ours (`lib/gl`): OpenGL 1.1 in software, and contexts on gfx windows (`<GL/gl.h>`, `<GL/lept.h>`; `docs/opengl.md`) | `libgfx.so` |
 | `libGLU.so` | ours (`lib/glu`): GLU's matrices, mipmaps and quadrics (`<GL/glu.h>`) | `libGL.so` |
 | `libavutil.so` | FFmpeg's common code (`<libavutil/...>`; `docs/video.md`) | `libc.so` |
@@ -358,12 +367,16 @@ it:
 | Needs | Apps |
 |---|---|
 | `libc.so` only | most: `cat`, `ls`, `sh`, ... |
-| `libgfx.so` | 12: those with windows, and `nc` and `telnet` (libgfx's line editor, `termline`) |
+| `libgfx.so` | those with windows, and `nc` and `telnet` (libgfx's line editor, `termline`) |
+| `libmgf.so` | the programs made with widgets: `filer`, `formdlg`, `mdedit`, `games`, `docview`, `sheet`, `mail`, `calendar`, `contacts`, `patchbay`, `printset`, ...; `lua` (the `mgf` module); `mgftest` |
+| `libgame.so` | `doom`, `games`, `lua` (the `game` module), `gametest` |
+| `libdaemon.so` | `ticker`, `lua` (the `daemon` module) |
+| `libsound.so` | `patchbay`, `record`, `lsoundtest`, `recordtest`, `sdltest`; SDL `dlopen`s it for the devices to record from |
 | `libtls.so` | `curl`, `wget`, `git`, `links`, `socktest`, `ossltest` |
-| `libcurl.so` | `netsurf`, `lua` (`audio.radio`), `libcurltest` (`ld.so` loads `libtls.so` and `libz.so` through `libcurl.so`'s own `NEEDED`) |
+| `libcurl.so` | `netsurf`, `lua` (`audio.radio`), `scpt` (the Software Center's), `libpim.so`, `libprint.so`, `libcurltest` (`ld.so` loads `libtls.so` and `libz.so` through `libcurl.so`'s own `NEEDED`) |
 | `libpng.so`, `libjpeg.so`, `libz.so` | `netsurf`, `imgtest` |
-| `libcjson.so` | `lua`, `open`, `jsontest` |
-| `libexpat.so` | `expattest`; through `liboffice.so`: `docview`, `sheet` |
+| `libcjson.so` | `lua`, `open`, `svcd`, `lpatch`, `devkit`, `games`, `libgame.so`, `jsontest` |
+| `libexpat.so` | `expattest`, `libpim.so`; through `liboffice.so`: `docview`, `sheet` |
 | `liblua.so` | `lua` (and so every Lua app: LeptOS GP, the calculator, ...), `luatest` |
 | `libfreetype.so` | `netsurf`, `fttest`, `liblept2d.so` |
 | `liblept2d.so`, `libtextlayout.so` | `docview`, `sheet`, `mail`, `liboffice.so`, `lept2dtest` |
@@ -382,11 +395,11 @@ it:
 | `libffi.so` | `ffitest`, programs `tcc` compiles with `-lffi` |
 | `libmonocypher.so` | `minisign`, `age`, `age-keygen`, `ssh-keygen`, `git`, `cryptotest`, `minisigntest` |
 | `libSDL2.so` | `sdldemo`, `sdltest`, `gears`, `ffplay` |
-| `libGL.so` | `gears`, `gltest` (and every SDL program that opens a GL window: SDL `dlopen`s it) |
-| `libGLU.so` | `gltest` |
+| `libGL.so` | `gears`, `games`, `glinfo`, `gltest` (and every SDL program that opens a GL window: SDL `dlopen`s it) |
+| `libGLU.so` | `games`, `glinfo`, `gltest` |
 | FFmpeg's seven | `ffmpeg`, `ffprobe`, `ffplay`; `videoplay` (`libavformat.so`, `libavcodec.so`, `libavutil.so`) |
 | `libdav1d.so` | through `libavcodec.so` |
-| `libintl.so` | `intltest` |
+| `libintl.so` | the desktop and nearly every program with a window, `libmgf.so`, `libgame.so`, `libprint.so`, `intltest` |
 
 The archives the libraries replace (`SHARED_ARCHIVES`) are left out of a
 dynamic app's link; a static one links them as before.
@@ -422,8 +435,12 @@ their release in the rest:
 
 | Library | Soname | File | Upstream |
 |---|---|---|---|
-| libc | `libc.so.2` | `libc.so.2.6.0` | newlib + the POSIX layer (ours) |
-| libgfx | `libgfx.so.2` | `libgfx.so.2.8.0` | ours (what each release added: `mk/libversions.mk`) |
+| libc | `libc.so.2` | `libc.so.2.7.0` | newlib + the POSIX layer (ours) |
+| libgfx | `libgfx.so.2` | `libgfx.so.2.10.0` | ours (what each release added: `mk/libversions.mk`) |
+| mgf | `libmgf.so.1` | `libmgf.so.1.2.0` | ours (1.1: `mgf_stream`; 1.2: `mgf_lineedit_set_room`) |
+| game | `libgame.so.1` | `libgame.so.1.0.0` | ours |
+| daemon | `libdaemon.so.1` | `libdaemon.so.1.0.0` | ours |
+| sound | `libsound.so.1` | `libsound.so.1.1.0` | ours |
 | libtls | `libtls.so.1` | `libtls.so.1.0.0` | ours, Mbed TLS 4.1.2 inside |
 | libcurl | `libcurl.so.4` | `libcurl.so.4.8.24` | curl 8.24.0 (libcurl's ABI has been 4 since 2006) |
 | zlib | `libz.so.1` | `libz.so.1.4.0` | zlib 1.4 |
@@ -456,7 +473,7 @@ their release in the rest:
 | monocypher | `libmonocypher.so.4` | `libmonocypher.so.4.0.3` | Monocypher 4.0.3 (its makefile's soname) |
 | SDL2 | `libSDL2.so.0` | `libSDL2.so.0.3200.10` | SDL 2.32.10 (Linux's version numbers; Linux names it `libSDL2-2.0.so.0`) |
 | intl | `libintl.so.1` | `libintl.so.1.1.0` | ours (1.1: numbers, sizes, dates) |
-| GL | `libGL.so.1` | `libGL.so.1.0.0` | ours (the soname OpenGL has on Linux) |
+| GL | `libGL.so.1` | `libGL.so.1.1.0` | ours (the soname OpenGL has on Linux; 1.1: `lglSetThreads`, more extensions) |
 | GLU | `libGLU.so.1` | `libGLU.so.1.0.0` | ours (as Linux's) |
 | avutil | `libavutil.so.61` | `libavutil.so.61.19.100` | FFmpeg 9.1 (FFmpeg's own versions, `lib*/version.h`) |
 | swresample | `libswresample.so.7` | `libswresample.so.7.6.100` | FFmpeg 9.1 |
@@ -521,51 +538,58 @@ uses it picks up without being rebuilt. What still makes the big apps big
 is libraries only they use (libgit2, NetSurf's, Links), where sharing would
 save nothing.
 
+The libraries' sizes in the build of 1 January 2027, stripped:
+
 | Library | Bytes |
 |---|---|
-| `libc.so` | 763 864 |
-| `libgfx.so` | 132 416 |
-| `libtls.so` | 780 112 |
-| `libcurl.so` | 634 576 |
-| `libz.so` | 95 456 |
-| `libpng.so` | 197 936 |
-| `libjpeg.so` | 214 240 |
-| `libcjson.so` | 30 032 |
+| `libc.so` | 1 007 832 |
+| `libgfx.so` | 160 920 |
+| `libmgf.so` | 165 088 |
+| `libgame.so` | 25 600 |
+| `libdaemon.so` | 13 384 |
+| `libsound.so` | 13 248 |
+| `libtls.so` | 755 352 |
+| `libcurl.so` | 630 312 |
+| `libz.so` | 91 208 |
+| `libpng.so` | 197 776 |
+| `libjpeg.so` | 230 464 |
+| `libcjson.so` | 29 864 |
 | `libexpat.so` | 177 288 |
-| `liblua.so` | 234 800 |
-| `libfreetype.so` | 705 832 |
+| `liblua.so` | 246 928 |
+| `libfreetype.so` | 717 976 |
 | `liblept2d.so` | 46 216 |
-| `libtextlayout.so` | 42 128 |
-| `liboffice.so` | 132 248 |
-| `libsheet.so` | 357 520 |
-| `libmail.so` | 83 008 |
-| `libpim.so` | 91 288 |
-| `libprint.so` | 62 600 |
-| `libogg.so` | 34 032 |
-| `libvorbis.so` | 173 304 |
-| `libvorbisfile.so` | 34 032 |
-| `libvorbisenc.so` | 693 624 (most of it the encoder's tuning tables) |
-| `libaudiodec.so` | 120 128 |
-| `libsharpyuv.so` | 25 928 |
-| `libwebp.so` | 468 600 |
-| `libwebpdemux.so` | 21 744 |
-| `libwebpmux.so` | 50 352 |
-| `libimage.so` | 54 440 |
-| `libtcc.so` | 280 016 |
-| `libffi.so` | 46 520 |
-| `libmonocypher.so` | 58 472 |
-| `libSDL2.so` | 1 066 952 |
-| `libintl.so` | 17 688 |
-| `libGL.so` | 161 080 |
-| `libGLU.so` | 25 704 |
-| `libavutil.so` | 927 144 |
-| `libswresample.so` | 124 152 |
-| `libswscale.so` | 1 193 264 |
-| `libavcodec.so` | 6 657 024 (the decoders' tables and assembly) |
-| `libavformat.so` | 1 226 104 |
-| `libavfilter.so` | 271 520 |
-| `libavdevice.so` | 17 512 |
-| `libdav1d.so` | 1 963 360 |
+| `libtextlayout.so` | 42 120 |
+| `libpdfout.so` | 42 040 |
+| `liboffice.so` | 165 000 |
+| `libsheet.so` | 365 696 |
+| `libmail.so` | 255 040 |
+| `libpim.so` | 91 264 |
+| `libprint.so` | 66 784 |
+| `libogg.so` | 33 864 |
+| `libvorbis.so` | 169 040 |
+| `libvorbisfile.so` | 33 864 |
+| `libvorbisenc.so` | 693 456 (most of it the encoder's tuning tables) |
+| `libaudiodec.so` | 120 112 |
+| `libsharpyuv.so` | 25 760 |
+| `libwebp.so` | 484 816 |
+| `libwebpdemux.so` | 17 480 |
+| `libwebpmux.so` | 46 088 |
+| `libimage.so` | 62 616 |
+| `libtcc.so` | 312 616 |
+| `libffi.so` | 42 256 |
+| `libmonocypher.so` | 62 400 |
+| `libSDL2.so` | 1 095 472 |
+| `libintl.so` | 25 864 |
+| `libGL.so` | 218 320 |
+| `libGLU.so` | 25 536 |
+| `libavutil.so` | 968 008 |
+| `libswresample.so` | 140 424 |
+| `libswscale.so` | 2 151 640 |
+| `libavcodec.so` | 8 786 848 (the decoders' tables and assembly) |
+| `libavformat.so` | 1 266 904 |
+| `libavfilter.so` | 279 624 |
+| `libavdevice.so` | 17 344 |
+| `libdav1d.so` | 2 032 896 |
 
 The smallest apps all come out at 13 472 bytes: `-z separate-code` puts
 the headers, the code, the constants and the data on pages of their own
@@ -594,11 +618,11 @@ lua_close(L);
 ```
 
 `apps/luatest/luatest.c` is a complete example. Only Lua itself is in the
-library: the LeptOS modules `/bin/lua` adds (`gfx`, `sys`, `audio`, `zip`,
+library: the LeptOS modules `/bin/lua` adds (`gfx`, `sys`, `audio`, `zip`, ...,
 in `apps/lua/`) are part of that program, so another app that wants them
 links their sources too. Lua finds `require`d modules in `/lib/lua`, then
-the working directory; C modules (`.so` loaded by `require`) are not
-supported, as Lua is built without `dlopen`.
+the working directory; C modules (`.so` files, loaded with `dlopen`) only
+in `/lib/lua` (`lua_api.md`, "C modules").
 
 #### All of newlib, but not quite
 
@@ -612,8 +636,8 @@ no static link ever took, and some of them do not link:
   (`frexp`, `isnan`, `ldexp`, ...). In a static link the first definition
   simply made the other member unneeded; linked whole, they clash.
 - **The unbuildable.** Some members need what LeptOS does not have:
-  the `ndbm` database's page code needs
-  `sigprocmask`, `init`/`fini` need a C runtime's `_init`/`_fini`, and a
+  the `ndbm` database's page code needed
+  `sigprocmask` (there since the signals, and `ndbm` with it), `init`/`fini` need a C runtime's `_init`/`_fini`, and a
   few `long double` complex functions are built on others newlib lacks.
   `ld -shared` accepts undefined symbols, so these would only fail when an
   app is linked, or when `ld.so` loads the library.
@@ -622,7 +646,7 @@ no static link ever took, and some of them do not link:
 `$(BUILD_DIR)/shlib/` without those members. It drops the duplicates
 first, then any member that needs a symbol nothing provides, and repeats
 until nothing changes (dropping one member can strand another: `ndbm`
-needs `hash`, which needs `hash_page`, which needs `sigprocmask`). It
+needed `hash`, which needs `hash_page`, which needed `sigprocmask`). It
 prints each member it drops and why. Then **`tools/shlib-check.sh`**
 checks each finished library: every symbol it needs must come from the
 libraries it is linked against, or be one the program supplies (`main`,
@@ -705,8 +729,8 @@ and the errors (not an image, a cut-off PNG, a missing file, a 20000x20000
 header refused before its pixels are allocated). `dltest` checks
 `dlopen`: `libdyn1.so` with `libdyn2.so` (constructors, in order, once),
 a symbol through a dependency, `/lib/libz.so` and `libz.so.1` as one
-library, `libimage.so.1` with its three WebP libraries, the errors, and a
-`dlopen` that works after them. `tcctest` and the TinyCC runs are in
+library, `libimage.so.1` with its three WebP libraries, a library with
+thread-locals, the errors, and a `dlopen` that works after them. `tcctest` and the TinyCC runs are in
 `docs/tinycc.md`, `ffitest` in `docs/libffi.md`, `cryptotest` in `docs/signing.md`. Beyond those: the desktop, a
 Terminal (`sh`, `cat`, `lua`), Appearance (`formdlg`), Doom, LeptOS GP,
 Links and NetSurf, started from the desktop. A library `ld.so` cannot
@@ -729,7 +753,7 @@ up, so a program `ld.so` refused leaves none: look in the journal.)
 | `<lib> has relocations in its code (not built with -fPIC)` | an object in the library was built without `-fPIC` | build it in the `pic/` or `apppic/` tree |
 | `<lib> has no symbol table (link with --hash-style=sysv)` | linked with only the GNU hash table, which `ld.so` does not read | `SO_LDFLAGS` |
 | `<lib> has a writable and executable segment` | refused: W^X | usually a hand-written linker script or an assembly section without flags |
-| `unsupported relocation type in <lib>` | a relocation the loader does not handle (TLS, `IRELATIVE`, ...) | see "Relocation types"; newlib has no TLS, so this means a new kind of code |
+| `unsupported relocation type in <lib>` | a relocation the loader does not handle (`IRELATIVE`, ...) | see "Relocation types": a new kind of code |
 | `needs a library with a bad name: <name>` | a `NEEDED` entry with a `/` or too long | libraries are named, never pathed: `-soname libx.so` |
 | `<lib> is not an x86-64 shared library`, `has a bad segment`, `has too many segments`, `has no segments or no dynamic table` | a damaged or foreign file in `/lib` | replace it |
 | `needs too many libraries; at <name>`, `out of memory for <lib>` | limits | `MAX_OBJECTS` in `ldso.c`; memory |
@@ -747,7 +771,7 @@ under "Relocation types").
 | `src/kernel/process/usermem.c` | `usermem_mprotect`, `SYS_MPROTECT` (33) |
 | `src/user/ldso/ldso.c`, `jump.asm` | the dynamic loader |
 | `src/user/Makefile` | `LDSO`, `SO_LDFLAGS`, `DYN_LDFLAGS`, the `pic/` tree, the dyntest libraries; `LIBC_SRC` and `LIBGFX_SRC` |
-| `src/user/mk/sharedlibs.mk` | the four libraries, `SHARED_ARCHIVES`, `APP_STATIC_<app>`, the dynamic app rule |
+| `src/user/mk/sharedlibs.mk` | the shared libraries, `SHARED_ARCHIVES`, `APP_STATIC_<app>`, the dynamic app rule |
 | `src/user/mk/mbedtls.mk`, `net.mk`, `curl.mk`, `zlib.mk`, `png.mk`, `jpeg.mk`, `cjson.mk` | those libraries' objects, built `-fPIC` |
 | `src/user/posix/crt0_dyn.asm` | a dynamic app's start code |
 | `src/user/posix/stack.asm` | `posix_call_on_stack` (in `libc.so`) |
@@ -796,8 +820,9 @@ lines are the example):
 Weigh it first: with one user, a shared library saves nothing (see the
 sizes above) and costs a little at every start.
 
-A library that is not an app's but a pack's (installed with `pkg`) is not
-possible yet: `ld.so` looks only in `/lib`, which only root can write.
+A library that is not LeptOS's comes in a pack: an app's own in its `lib/`
+("A pack's own libraries"), one others share as a library pack ("Library
+packs").
 
 ### Not done
 
@@ -808,15 +833,17 @@ Left out on purpose, each a project of its own:
   pages. Sharing the code pages between processes needs file-backed
   `mmap`, which the kernel does not have (it reads no files). So far this
   saves drive space and relinking, not memory.
-- **`LD_LIBRARY_PATH`** or any search path: `/lib`, and a pack's own
-  `lib/` through `$ORIGIN` ("A pack's own libraries"). A path from the
+- **`LD_LIBRARY_PATH`** or any search path: `/lib`, `/usr/local/lib`
+  (root's too), and a pack's own `lib/` through `$ORIGIN` ("A pack's own
+  libraries"). A path from the
   environment would let a user hand `sudo` a library of their own.
 - **Lazy binding.** Every symbol is bound before the program starts
   (`-z now`). Programs start a little slower and never fail halfway
   through.
 - **The program's RELRO.** Libraries get their RELRO part read-only; the
-  program's own stays writable, because the kernel does not tell `ld.so`
-  where the program's headers are (an auxiliary vector would).
+  program's own stays writable. (The kernel tells `ld.so` where the
+  program's headers are, but it uses them only for the thread-locals and
+  to check `RAT_EXE`.)
 - **Symbol versions.** Libraries have version numbers (see "Versions"),
   but single symbols do not (glibc's `memcpy@GLIBC_2.14`). The ABI number
   is kept by hand: nothing checks that a change was compatible. Raise it

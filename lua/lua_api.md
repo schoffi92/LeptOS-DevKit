@@ -14,7 +14,7 @@ for a command that failed. Quote file names you put in a command line:
 | `term` | 1.1 | full-screen terminal programs: raw keys (with their modifiers), the terminal's size |
 | `gfx` | 1.91 | windows, drawing, mouse and keyboard, game pads, fonts, images, screenshots, system dialogs, notifications |
 | `zip` | 1.0 | reading zip archives (and `.epub` files) |
-| `sys` | 1.6 | directories, the home directory, the user's language and translations, the clipboard, the modules there are |
+| `sys` | 1.8 | directories, the home directory, the user's language and translations, the clipboard, the modules there are, saving a file safely |
 | `audio` | 1.4 | playing sound; decoding sound files; a level meter and spectrum; internet radio; an equalizer |
 | `mgf` | 1.0 | widgets (MGF, LeptOS's toolkit): buttons, fields, lists, trees, menus, dialogs, Qt Designer forms |
 | `game` | 1.0 | for games: achievements, stats, saves, time played (libgame) |
@@ -74,8 +74,8 @@ a `lua-app` pack (`manifest.md`).
 ## Versions
 
 Each module carries its version as `_VERSION` (`gfx._VERSION` is
-`"1.6"`). The minor number goes up when the module only grows: an app
-written for gfx 1.1 runs on 1.6. The major number goes up when something
+`"1.91"`). The minor number goes up when the module only grows: an app
+written for gfx 1.1 runs on 1.91. The major number goes up when something
 changes or goes away. A lua-app's manifest names the version it needs of
 each module (`"lua": { "modules": { "gfx": "1.1" } }`); `/bin/lua` warns
 before running an app that asks for more than the system has.
@@ -99,7 +99,7 @@ What each version added:
   `audio.eq` (a 10-band equalizer). audio 1.4: `audio.clipboard` and
   `audio.setclipboard`.
 - sys 1.1: `sys.lang`. sys 1.2: `sys.gettext`. sys 1.3: `sys.dir`. sys 1.4:
-  `sys.clipboard`, `sys.setclipboard`. sys 1.6: 4096 bytes of text on the
+  `sys.clipboard`, `sys.setclipboard`. sys 1.5: `sys.modules`. sys 1.6: 4096 bytes of text on the
   clipboard (255 before). sys 1.7: `time` in `sys.dir`'s entries.
   sys 1.8: `sys.savefile`.
 - term 1.1: `term.keys`: keys with Shift, Ctrl and Alt, the F-keys.
@@ -346,7 +346,7 @@ What the standard `io` and `os` libraries cannot do on LeptOS.
 | `sys.setclipboard(text)` | `true`, or `nil, err`: puts text on the clipboard, for Ctrl+V in any program. At most 4096 bytes (255 before 1.6), without zero bytes; longer is refused, not cut, so keep your own copy too (1.4) |
 | `sys.savefile(path, text)` | `true`, or `nil, err`: writes `text` to the file the safe way (1.8). It is written beside the old file and takes its place when complete, so a full disk or a power cut leaves the old one. The file keeps its mode and owner, and a symbolic link stays a link. |
 | `sys.mkdir(path)` | `true`, or `nil, err`. A directory that already exists counts as success. Parents are not made: make each level in turn. |
-| `sys.home()` | the user's home directory, from `/etc/passwd`, or `nil`. Use it instead of `os.getenv("HOME")`: an app started from the desktop gets no environment. |
+| `sys.home()` | the user's home directory, from `/etc/passwd`, or `nil`. Use it instead of `os.getenv("HOME")`, which not every program has in its environment (one that `init` starts has not). |
 | `sys.lang()` | the user's language, such as `"hu_HU"` or `"en_US"` (1.1). See `language.md`. |
 | `sys.modules([load])` | what `require` can load, sorted by name: `{ {name =, version =, kind =, path =}, ... }` (1.5). `kind` is `"built-in"` (in `/bin/lua`), `"standard"` (Lua's), `"system"` (in `/lib/lua`) or `"pack"` (the pack's own, on its Lua path or in its `lib/lua`); `path` is the file. `version` is there for the built-in and standard ones and for those loaded already; `load = true` loads the others to read their `_VERSION` (`error =` for one that fails). Only absolute folders of `package.path` and `package.cpath` are looked in, and a pack's top only for its own files. |
 | `sys.gettext(domain [, dir])` | two functions, `_` and `ngettext`, that look text up in the domain's catalogs (1.2): `_(s)` is `s` in the user's language, or `s` itself when there is no translation; `ngettext(singular, plural, n)` picks the form for the number `n`. The catalogs are `dir/<lang>/LC_MESSAGES/<domain>.mo`; without `dir`, the pack's own `/apps/<domain>/locale` if it has one, else the system's `/usr/share/locale`. |
@@ -691,8 +691,9 @@ and `lua --test /apps/<name>` runs them on LeptOS.
   of the built-in ones is loaded before the app starts, and its
   `_VERSION` compared, as for the others (none: not compared). A pack's
   own modules need no entry: they ship with it.
-- A module that needs another library can link only to `/lib`'s: the
-  loader takes `DT_NEEDED` libraries from `/lib` alone.
+- A module that needs another library can link to `/lib`'s, or to one of
+  its own pack's, which the loader finds through the module's RUNPATH
+  (`$ORIGIN/...`; `shared_libraries.md`, "A pack's own libraries").
 - Thread-locals (`_Thread_local`) in a module have 2 KiB to share among
   all `dlopen`ed objects (`threads.md`).
 - The simulator loads a module from a second build of its source, for the
@@ -802,7 +803,7 @@ test, and runs it on the PC with `make test` (in the simulator).
 ## daemon
 
 The events and timers of a `lua-daemon` pack, which the daemon manager
-runs (libdaemon). The whole module, the pack and the `service` command
+runs (libdaemon). The whole module, the pack and the `daemon` command
 are in `daemons.md`.
 
 ```lua
@@ -815,14 +816,14 @@ function daemon.on_stop()  daemon.log("bye") end
 |---|---|
 | `daemon.on_start`, `on_stop`, `on_pause`, `on_resume` | functions you define; any left out: nothing to do. `on_start` returning `false` or failing ends the daemon (status 1) |
 | `daemon.every(ms, fn)`, `daemon.after(ms, fn)`, `daemon.cancel(id)` | timers |
-| `daemon.log(...)` | a time-stamped line in the service's log |
-| `daemon.name()` | the service's name (`""` by hand) |
+| `daemon.log(...)` | a time-stamped line in the daemon's log |
+| `daemon.name()` | the daemon's name (`""` by hand) |
 | `daemon.quit([status])` | end the loop |
 | `daemon.run()` | the loop, for a script run by hand |
 
 ## Examples on the system
 
-- `calc` (`src/packs/calc/calc.lua`, 212 lines): a window, buttons, mouse and keys.
+- `calc` (`src/packs/calc/calc.lua`, 214 lines): a window, buttons, mouse and keys.
 - `edit` (`src/packs/edit/edit.lua`): a terminal editor on `term` 1.1 (Shift+arrows), with `gfx` dialogs when they are there and the clipboard through `sys` 1.4 (`docs/edit.md`).
 - `epubreader`: fonts, images, `zip`, `gfx.form` settings.
 - `leptgp`: a racing game: `w:wait(ms)`, `trapezoid`, resizing, `audio`.

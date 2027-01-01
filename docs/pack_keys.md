@@ -9,7 +9,7 @@ works is in `signing.md`, "Signed packages".
 
 | | Where | What it does |
 |---|---|---|
-| Secret key | `~/.config/leptos/pack.key` on the build machine (WSL home), mode 600 | `mkpack` signs each pack with it |
+| Secret key | `~/.config/leptos/pack.key` on the build machine, mode 600 | `mkpack` signs each pack with it |
 | Public key | `/etc/pkg/keys/build.pub` on the LeptOS drive | `pkg install` checks signatures with it |
 
 Both are ordinary minisign keys. The first build that finds no secret key

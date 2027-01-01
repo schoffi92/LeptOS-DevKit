@@ -48,6 +48,7 @@ at all is shown as one column, top to bottom.
 | `QCheckBox` | a checkbox | `1` / `0` | `text`, `checked` |
 | `QComboBox` | a drop-down list | the chosen item's text | its items, `currentIndex` |
 | `QComboBox` + `leptos=themes` | the installed themes (`/usr/share/theme`), by name, sorted | the chosen theme's codename (`retro`); the values file may give a codename or a name | — (no items needed: formdlg fills them; with no theme readable, the one item is Light) |
+| `QComboBox` + `leptos=languages` | the installed languages (`/usr/share/system/lang`), by their own names | the chosen language's code (`hu_HU`) | — (no items needed, as above) |
 | `QFontComboBox` | a font button; opens the font dialog | the font file's path | dynamic `filter`: the fonts the dialog offers (`.ttf` = TrueType only, no `.rfn`/`.rfn2` bitmap fonts) |
 | `QSlider` | a track with its number | the number | `minimum`, `maximum`, `singleStep`, `value`, `orientation`, dynamic `color` (the track's `rrggbb`) |
 | `QRadioButton` | a radio button: of those in one layout, one is on | `1` / `0` | `text`, `checked` |
@@ -280,6 +281,9 @@ To restyle one, open it in Designer, and keep its field names:
 | `colorpick.ui` | `gfx_pick_color` (`gfx.pickcolor`) | `r g b` (0–255) |
 | `fontpick.ui` | `gfx_pick_font_src`, `gfx_pick_font_src_filter`, `gfx_pick_font` (`gfx.pickfont([baked [, filter]])`) | `font` (a path) |
 | `fontstyle.ui` | `gfx_pick_font_style`, `gfx_pick_font_style_filter` (`gfx.pickfontstyle`, with `style.filter`) | `family size bold italic coloron color` |
+| `appearance.ui` | none: `/bin/appearance` (Settings > Appearance) | `theme desktop titlebar titletext lang font` |
+| `display.ui` | none: `/bin/displayset` (Settings > Display) | `resolution lockAfter` |
+| `input.ui` | none: `/bin/inputset` (Settings > Keyboard and Mouse) | `layout speed primary` |
 
 Both font dialogs list every font in `/usr/share/font`: the `.ttf` TrueType
 files and the `.rfn`/`.rfn2` bitmap fonts. An app that draws text with the
@@ -288,7 +292,6 @@ asks for `.ttf` only: `gfx_pick_font_src_filter(".ttf", ...)`,
 `gfx.pickfont(false, ".ttf")`, `{ filter = ".ttf" }` for the style dialog, or
 a `filter` property on the form's `QFontComboBox`. The EPUB reader's settings
 form does the last.
-| `appearance.ui` | `/bin/appearance` (the desktop's Appearance settings) | `theme desktop titlebar titletext font` |
 
 `gfx_pick_font` is for programs that cannot rasterize TrueType (the native
 terminal): when the chosen font is a `.ttf` it runs `/bin/fontbake`, which
@@ -307,7 +310,7 @@ field, so it goes only one level deep.
 | `src/user/lib/uiform.c` | `.ui` → form model: fields + layout tree, with the checks above |
 | `src/user/lib/mgf/mgf_ui.c` | the form as MGF widgets: layout, LeptOS's own fields (colour, font, palette, preview, image, live labels, search), values and values files, handlers by name, the dialog |
 | `src/user/apps/formdlg/formdlg.c` | the dialog program: `mgf_ui_dialog`, the result file |
-| `src/forms/*.ui` | the system forms: colour, font, font style, appearance |
+| `src/forms/*.ui` | the system forms: colour, font, font style, appearance, display, input |
 | `src/user/apps/fontbake/fontbake.c` | TrueType → RFN2, for `gfx_pick_font` |
 | `src/user/lib/gfx.c` | `gfx_form`, `gfx_form_get`, and the colour / font / font-style helpers |
 | `src/user/apps/lua/luagfx.c` | `gfx.form` |

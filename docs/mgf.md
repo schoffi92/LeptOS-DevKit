@@ -8,9 +8,10 @@ keyboard handling people expect. It is `/lib/libmgf.so`, on top of libgfx
 use the same widgets through `require "mgf"` ([lua_api.md](lua_api.md)).
 
 Programs on it: Files (`src/user/apps/filer`), the Markdown editor
-(`src/user/apps/mdedit`), the form dialog `formdlg` (every `.ui` form,
-[form_dialog.md](form_dialog.md)), and the devkit's `c-mgf` and `lua-mgf`
-templates.
+(`src/user/apps/mdedit`), Documents, Spreadsheet, Mail, Calendar,
+Contacts, Games, the Software Center, the form dialog `formdlg` (every
+`.ui` form, [form_dialog.md](form_dialog.md)), and the devkit's `c-mgf`
+and `lua-mgf` templates.
 
 - [A first program](#a-first-program)
 - [Building](#building)
@@ -181,7 +182,7 @@ LeptOS program does ([localization.md](localization.md)).
 | | |
 |---|---|
 | `mgf_init(argc, argv)` | once, first |
-| `mgf_window(title, w, h, flags)` | a window: `MGF_RESIZABLE` (maximise, resize), `MGF_DIALOG` (a close box only) |
+| `mgf_window(title, w, h, flags)` | a window: `MGF_RESIZABLE` (maximise, resize), `MGF_DIALOG` (a close box only), `MGF_MODAL` with it (for a program that is a dialog of the one that started it, as `gfx_open_modal`) |
 | `mgf_window_offscreen(w, h)` | a window never shown (tests, drawing into an image); `mgf_window_pixels` |
 | `mgf_window_resize(win, w, h)` | a new size |
 | `mgf_run()`, `mgf_quit(code)`, `mgf_process(ms)` | the loop |
@@ -395,7 +396,7 @@ A program on MGF can be tested without a screen: make its windows with
 scancode, extended, pressed, mods, text)`), paint with `mgf_repaint` and
 look at `mgf_window_pixels`. `mgf_popup_top()` is the open menu or list,
 to feed it in turn. MGF's own test, `mgftest` (`src/user/apps/mgftest`,
-over 300 checks), runs at every boot this way; `mgfluatest.lua` does the
+over 300 checks), runs this way in the boot tests; `mgfluatest.lua` does the
 same for the Lua binding.
 
 ## Porting a gfx program

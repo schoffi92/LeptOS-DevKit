@@ -44,7 +44,7 @@ the program starts. Names in use:
 | `doom`, `doom-music` | Doom's sound effects and its music: two rows, so the music can be turned down on its own |
 | `leptgp` | LeptOS GP: menu music, engine and effects |
 | `jukebox` | the Jukebox music player (`docs/jukebox.md`) |
-| `play` | the `play` command (WAV, MP3, FLAC, Ogg Vorbis), and so the login and logout sound |
+| `play` | the `play` command (WAV, MP3, FLAC, Ogg Vorbis), and so the screenshot sound |
 | `lua` | a Lua script's `audio.open` without a name of its own |
 | `tone` | Lua's `audio.tone` beeps |
 
@@ -205,8 +205,8 @@ the computer was too slow for is silence in the file, so the rest stays in
 its place, and `record` says how much that was. The file can be played even
 if `record` was killed: its header is brought up to date every two seconds.
 
-**The microphone** is the node `Microphone`, two outputs, with the AC'97 and
-HD Audio drivers (Sound Blaster 16 has none). Nothing is linked to it by
+**The microphone** is the node `Microphone`, two outputs, with the AC'97,
+HD Audio and USB drivers (Sound Blaster 16 has none). Nothing is linked to it by
 itself. Record it, hear it, or send it through an effect first:
 
     record --from Microphone voice.wav

@@ -318,7 +318,8 @@ glinfo -b         and a short benchmark: triangles a second, fill rate flat
 glinfo -j         as JSON
 ```
 
-The boot runs `glinfo -b`, so the log has its figures for the machine.
+The boot tests run `glinfo -b`, so the log then has its figures for the
+machine.
 
 ## Building a program
 
@@ -408,7 +409,7 @@ primitives after clipping, where GL defines them.
 `gltest` is one of the boot tests (`tests.list`), and runs on the build machine too
 (compiled for Linux with AddressSanitizer). It draws into contexts with no
 window, reads the pixels back, and compares them with what GL's rules give,
-worked out in the test: 198 checks, covering errors, matrices, coverage
+worked out in the test. Its checks cover errors, matrices, coverage
 without gaps, depth, shading, perspective-correct interpolation, clipping,
 textures and mipmaps, multitexture (each unit's own state, two units on one
 quad and their order, coordinate arrays per unit, lists, attributes),
@@ -419,7 +420,7 @@ order, refused chains, the distance three ways, the callback, the effects
 table against what `lglSetPost` takes), and threads (one scene of
 everything drawn on 1, 2, 3, 4 and 7 threads: the same colours, depths and
 stencil, bit for bit).
-`gears -frames 60` also runs at boot, through SDL, and prints its rate, and
+`gears -frames 60` is a boot test too, through SDL, and prints its rate, and
 again with a post-processing preset (`-preset 3`).
 
 ## Files

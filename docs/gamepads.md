@@ -16,7 +16,7 @@ for each user.
 | Xbox 360, wired (and other XInput pads) | `xbox.c`: the XInput reports (class ff/5d/01); the ring of lights set to "player 1"; rumble | no |
 | DualShock 4, DualSense (and Edge) | HID, with a built-in mapping (`lib/padmap.c`); rumble through an output report (the DualShock's light bar blue) | no |
 | Logitech F310, F510, F710 in D mode | HID, with a built-in mapping | no |
-| Any other HID pad or joystick | HID: its report descriptor read (`lib/hidparse.c`), every button, axis and hat; as it comes, or made standard with a mapping (below) | a recorded descriptor, at boot |
+| Any other HID pad or joystick | HID: its report descriptor read (`lib/hidparse.c`), every button, axis and hat; as it comes, or made standard with a mapping (below) | a recorded descriptor, in `make hid-check` |
 
 Not read: wireless receivers that are not HID (the Xbox Wireless Adapter,
 the Xbox 360 Wireless Receiver), Bluetooth (LeptOS has none), the Switch
@@ -180,7 +180,7 @@ USB pad -> xhcid (pad.c: HID, xbox.c: Xbox) -- PAD_ATTACH / PAD_FEED --> inputd 
 
 ## Testing
 
-At boot, `padtest` checks the pad service with a pad of its own (attach,
+In the boot tests, `padtest` checks the pad service with a pad of its own (attach,
 feed, watch, state, rumble and its stop, the settings, another user
 refused), `sdltest` the SDL controller, and `gfxpadtest.lua` the Lua
 functions; with a real pad plugged in, the last two read it and rumble

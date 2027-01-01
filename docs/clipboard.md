@@ -101,7 +101,7 @@ pastes does the copying.
 
 ## Tests
 
-- `cliptest`, at boot: every kind there and back, the limits, what must be
+- `cliptest`, a boot test: every kind there and back, the limits, what must be
   refused, another user, old programs, the `clip` command, and that a user
   cannot take the name. It also runs `cliptest.lua` (the Lua calls) and
   `filer --test` (several files copied, moved and thrown away, name

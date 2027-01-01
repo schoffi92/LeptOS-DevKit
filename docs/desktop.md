@@ -11,8 +11,10 @@ everywhere. Each app's own keys are in its page (below).
   also when windows cover the desktop. It turns red only while the
   system password prompt is up, so a program cannot fake that prompt. Its
   right end is the tray: the clock and the volume, where a click opens a
-  slider (Up/Down 5%, M mutes, Esc closes). A screenshot's note shows
-  there too.
+  slider (Up/Down 5%, M mutes, Esc closes). Beside them, only when there is
+  something to say: how many connections the firewall blocked in the last
+  five minutes (`firewall.md`), and which program hears the microphone or
+  what is played. A screenshot's note shows there too.
 - **The icons** below it come from two folders:
   - `~/Desktop`, the user's own: launchers (`.desktop` files), files and
     folders;
@@ -77,9 +79,9 @@ opens too:
   replaces one with the same name.
 - **Terminal** — a shell in a window.
 - **Settings** — every settings panel in one window: Appearance,
-  Display, Keyboard and Mouse, Game Controllers, Sound, Apps (the App Manager), System
-  Update, and Network, Date and Time, Users and Disks as they come
-  (`settings.md`).
+  Display, Keyboard and Mouse, Game Controllers, Sound, Sound Links,
+  Network, Date and Time, Printers, Users, Disks, Daemons, Firewall, Apps
+  (the App Manager), System Update and Hardware Report (`settings.md`).
 - **Lock** — the lock screen.
 - **Logout** — after asking. The programs that still have a window open are
   ended, whoever they run as, so that the next person finds none of yours:
@@ -127,14 +129,18 @@ See `usb.md`, `fat.md` and `cdrom.md`.
 | Markdown Editor (`mdedit`) | its window: a C app on MGF (`mgf.md`) |
 | Image Viewer | `imageview.md` |
 | Documents (DOCX, ODT; export to PDF) | `office.md` |
+| Spreadsheet (XLSX, ODS, CSV) | `spreadsheet.md` |
+| Mail | `mail.md` |
+| Calendar, Contacts | `pim.md` |
 | Archives | `archives.md` |
 | Jukebox, radio | `jukebox.md` |
 | Video Player | `video.md` |
-| EPUB Reader, Calculator, Clock | their windows; `lua_api.md` for Lua apps |
+| EPUB Reader, Calculator, Clock, Paint | their windows; `lua_api.md` for Lua apps |
 | Links, NetSurf | `links.md`, `netsurf.md` |
-| LeptOS GP | `leptgp.md` |
+| Games; LeptOS GP, Doom, Gears | `games.md`; `leptgp.md`, `opengl.md` (Gears) |
 | Monitor | `README.md` (system monitor) |
-| Settings: Display, Input, Appearance | `settings.md`, `display.md`, `input.md`, `language.md`, `theme_format.md` |
+| Settings: Display, Keyboard and Mouse, Appearance | `settings.md`, `display.md`, `input.md`, `language.md`, `theme_format.md` |
 | System Update | `patching.md` |
+| Software Center, DevKit | their windows |
 | Install LeptOS | `install.md` |
 | Settings: Disks; sticks and discs | `settings.md`, `usb.md`, `fat.md`, `cdrom.md` |
