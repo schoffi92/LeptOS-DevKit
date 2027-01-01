@@ -26,7 +26,8 @@ runs `scpt`. It comes with LeptOS; the installer has a box to leave it out.
     scpt undo chess               # back to the version before
     scpt remove chess
 
-`scpt` alone lists every command. There are no sources at first. `-y` does
+`scpt` alone lists every command. LeptOS's own source, `leptos`
+(<https://leptos.schoffi.hu/>), is there from the start. `-y` does
 not ask; the system still asks for the password of a user in `wheel`.
 
 `--local` is for apps whose manifest says `"system": true`
@@ -64,6 +65,10 @@ notification if something is newer; it installs nothing. The choice is the word
   source cannot update or replace an app of another.
 - An update of LeptOS must be signed with the source's *system* key, another
   one than for apps. A source without it cannot offer any.
+- Apps that came with LeptOS, or that you installed with `pkg`, are listed
+  and updated too, if the key of one of your sources signed them; they are
+  that source's then. Of any other app it says that it is not the Software
+  Center's.
 - Addresses are https (http only on 127.0.0.1, for trying out).
 
 Downloading, reading and building are done as the user. Only `software-root`

@@ -249,12 +249,106 @@ const cJSON *index_app(const cJSON *x, const char *name)
 
 /* ---- What is installed ---------------------------------------------------- */
 
+/* pkg's registry: lines "name version type mountpoint packfile". A pack that
+   came with LeptOS may be elsewhere than in PKG_DIR. The next line from *at
+   on: 1, or 0 at the end. */
+static int next_pack(const char **at, char name[32], char file[256])
+{
+    while (**at) {
+        const char *l = *at;
+        size_t n = strcspn(l, "\n");
+        char one[600];
+        *at += n + (l[n] == '\n');
+        snprintf(one, sizeof one, "%.*s", (int)(n < 599 ? n : 599), l);
+        if (*one != '#' && sscanf(one, "%31s %*s %*s %*s %255s", name, file) == 2 && plain_name(name))
+            return 1;
+    }
+    return 0;
+}
+
+static char *registry(void) { return read_file(sys_path(PKG_DIR "/registry"), 1 << 20, NULL); }
+
+const char *pack_file(const char *name)
+{
+    char have[32], file[256], *t = registry();
+    const char *at = t, *p = NULL;
+    while (t && !p && next_pack(&at, have, file))
+        if (!strcmp(have, name))
+            p = sys_path("%s", file);
+    free(t);
+    /* (One left out when LeptOS was installed has a line, but no file.) */
+    return p && access(p, R_OK) == 0 ? p : NULL;
+}
+
+/* A pack without a record: whose is it? The source whose key signed it, or
+   "". Asked again only when the file is another: each time runs minisign. */
+static const char *signer_of(const char *name, const char *file, const char *version)
+{
+    static struct { char name[32], source[32]; struct stat st; } seen[1000];
+    static int n;
+    struct source *v;
+    struct stat st;
+    char want[200], got[300];
+    int i, count;
+    if (stat(file, &st) != 0)
+        return "";
+    for (i = 0; i < n && strcmp(seen[i].name, name); i++) {}
+    if (i < n && seen[i].st.st_size == st.st_size && seen[i].st.st_mtime == st.st_mtime && seen[i].st.st_ino == st.st_ino)
+        return seen[i].source;
+    if (i == 1000)
+        return "";
+    n += i == n;
+    snprintf(seen[i].name, sizeof seen[i].name, "%s", name);
+    seen[i].source[0] = '\0';
+    seen[i].st = st;
+    snprintf(want, sizeof want, "leptos-pack %s %s", name, version);
+    count = source_list(&v);
+    for (int k = 0; k < count && !seen[i].source[0]; k++) {
+        if (strcmp(v[k].type, "packs"))
+            continue;
+        int r = zip_signed(file, v[k].app_key, got, sizeof got);
+        if (r < 0)
+            break;
+        if (r && !strcmp(got, want))
+            strcpy(seen[i].source, v[k].name);
+    }
+    free(v);
+    return seen[i].source;
+}
+
+/* The record such an app would have. */
+static cJSON *shipped_read(const char *name)
+{
+    char version[32], file[512];
+    struct source s;
+    const char *p = pack_file(name);
+    if (!p)
+        return NULL;
+    snprintf(file, sizeof file, "%s", p);
+    const char *from = pack_version(name, version, sizeof version) ? signer_of(name, file, version) : "";
+    if (!*from || source_read(from, &s))
+        return NULL;
+    char *t = zip_entry(file, "manifest.json", 1 << 20, NULL);
+    cJSON *m = t ? cJSON_Parse(t) : NULL, *r = must(cJSON_CreateObject());
+    free(t);
+    cJSON_AddStringToObject(r, "name", name);
+    cJSON_AddStringToObject(r, "source", from);
+    cJSON_AddStringToObject(r, "version", version);
+    cJSON_AddStringToObject(r, "form", "app");
+    cJSON_AddStringToObject(r, "key", s.app_key);
+    cJSON_AddStringToObject(r, "title", text_of(m, "title"));
+    cJSON_Delete(m);
+    return r;
+}
+
 cJSON *installed_read(const char *name)
 {
     if (!plain_name(name))
         return NULL;
     char *t = read_file(sys_path(STATE "/installed/%s.json", name), 1 << 24, NULL);
-    cJSON *r = t ? cJSON_Parse(t) : NULL;
+    if (!t)
+        return shipped_read(name);
+    cJSON *r = cJSON_Parse(t);
     free(t);
     return r;
 }
@@ -274,11 +368,29 @@ cJSON *installed_now(const char *name)
     return NULL;
 }
 
-int installed_list(char names[][32], int max) { return names_in(sys_path(STATE "/installed"), ".json", names, max); }
+int installed_list(char names[][32], int max)
+{
+    int n = names_in(sys_path(STATE "/installed"), ".json", names, max);
+    char name[32], file[256], *t = registry();
+    const char *at = t;
+    while (t && n < max && next_pack(&at, name, file)) {
+        int there = 0;
+        for (int i = 0; i < n; i++)
+            there |= !strcmp(names[i], name);
+        cJSON *r = there ? NULL : shipped_read(name);
+        if (r)
+            strcpy(names[n++], name);
+        cJSON_Delete(r);
+    }
+    free(t);
+    qsort(names, (size_t)n, sizeof *names, by_text);
+    return n;
+}
 
 int pack_version(const char *name, char *v, size_t size)
 {
-    char *t = zip_entry(sys_path(PKG_DIR "/%s.lapp", name), "manifest.json", 1 << 20, NULL);
+    const char *p = pack_file(name);
+    char *t = p ? zip_entry(p, "manifest.json", 1 << 20, NULL) : NULL;
     cJSON *m = t ? cJSON_Parse(t) : NULL;
     snprintf(v, size, "%s", text_of(m, "version"));
     cJSON_Delete(m);

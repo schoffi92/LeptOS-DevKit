@@ -40,14 +40,18 @@ int url_ok(const char *url);            /* https, or http on this computer */
 cJSON *index_load(const struct source *s, const char *file, int *late, char *why, size_t size);
 const cJSON *index_app(const cJSON *index, const char *name);
 
-/* What was installed from a source; NULL if nothing is by this name. */
+/* What was installed from a source; NULL if nothing is by this name. An app
+   that came with LeptOS, or that pkg installed, counts too if the key of one
+   of the sources signed it: it is that source's then. */
 cJSON *installed_read(const char *name);
 /* An app that somebody removed with pkg since: recorded, but not there. */
 int removed_since(const cJSON *rec);
 /* installed_read, without those. */
 cJSON *installed_now(const char *name);
 int installed_list(char names[][32], int max);
-/* The version of the pack that pkg has by this name: 1, or 0. */
+/* The file of the pack that pkg has by this name, or NULL. */
+const char *pack_file(const char *name);
+/* Its version: 1, or 0. */
 int pack_version(const char *name, char *version, size_t size);
 
 void os_version(char *v, size_t size);  /* VERSION_ID */

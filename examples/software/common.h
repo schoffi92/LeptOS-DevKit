@@ -69,6 +69,10 @@ int key_line(const char *file_or_key, char out[64]);
    put into comment. 1 yes, 0 no. Runs minisign. */
 int signed_by(const char *file, const char *sig, const char *key, char *comment, size_t size);
 
+/* A pack or a patch: is its SHA256SUMS signed with this key? 1 yes, 0 no, -1:
+   it has no signature. The trusted comment is put into comment. */
+int zip_signed(const char *zip, const char *key, char *comment, size_t size);
+
 /* The desktop starts programs with no environment: HOME and PATH, if missing. */
 void set_environment(void);
 

@@ -23,9 +23,14 @@ echo "pkg $*" >> $SW_ROOT/calls
 case $1 in
 install) [ "$2" = --key ] && grep -q "$(cat $SW_ROOT/../want.key)" "$3" || exit 4
   n=$(python3 -c "import zipfile,json,sys;print(json.loads(zipfile.ZipFile(sys.argv[1]).read('manifest.json'))['name'])" $4)
-  cp $4 $SW_ROOT/var/lib/pkg/$n.lapp;;
-remove) rm $SW_ROOT/var/lib/pkg/$2.lapp;;
+  cp $4 $SW_ROOT/var/lib/pkg/$n.lapp; enter $n /var/lib/pkg/$n.lapp;;
+remove) rm -f $SW_ROOT/var/lib/pkg/$2.lapp; enter $2;;
 esac
+X
+# pkg's registry: NAME is now FILE's, or gone.
+cat > $w/fake/enter <<'X'
+#!/bin/sh
+g=$SW_ROOT/var/lib/pkg/registry; touch $g; grep -v "^$1 " $g > $g.new; [ -z "$2" ] || echo "$1 1 native-app /apps/$1 $2" >> $g.new; mv $g.new $g
 X
 cat > $w/fake/lpatch <<'X'
 #!/bin/sh
@@ -178,9 +183,39 @@ good "a second source" ./scpt -y source add $url/repo2 $w/other.pub
 says "it does not update the first one's app" '^$' sh -c './scpt updates | grep second; echo'
 no "nor can it take its name" "installed from test" ./scpt -y install second/two
 no "nor sign for it" "not signed" root pack two test $HOME/.cache/software/second/index.json $r2/packs/two.lapp app
-echo x > $SW_ROOT/x; cp $w/keep $SW_ROOT/var/lib/pkg/three.lapp; cp $r2/packs/two.lapp $SW_ROOT/var/lib/pkg/one.lapp
+echo x > $SW_ROOT/x; cp $w/keep $SW_ROOT/var/lib/pkg/three.lapp; cp $r2/packs/two.lapp $SW_ROOT/var/lib/pkg/one.lapp; $w/fake/enter one /var/lib/pkg/one.lapp
 no "an app that pkg installed" "not by the Software Center" ./scpt -y install one
-rm $SW_ROOT/var/lib/pkg/one.lapp
+no "and not its to remove" "not installed by" ./scpt remove one
+rm $SW_ROOT/var/lib/pkg/one.lapp; $w/fake/enter one
+
+# Apps that came with LeptOS, as boot modules or on the disk.
+mkdir -p $SW_ROOT/proc/boot $w/old/packs; pack $w/old came 1.0; pack $w/old stays 1.0; pack $w/old left 1.0; pack $w/old gone 1.0; pack $w/old alien 1.0 next; pack $w/old plain 1.0
+mv $w/old/packs/*.lapp $SW_ROOT/proc/boot/; rm $SW_ROOT/proc/boot/left.lapp
+python3 - $SW_ROOT/proc/boot/plain.lapp <<'X'
+import sys, zipfile
+z = zipfile.ZipFile(sys.argv[1]); d = {n: z.read(n) for n in z.namelist() if not n.endswith(".minisig")}; z.close()
+with zipfile.ZipFile(sys.argv[1], "w") as z: [z.writestr(n, b) for n, b in d.items()]
+X
+for x in came stays left gone alien plain; do $w/fake/enter $x /proc/boot/$x.lapp; done
+for x in came left alien plain; do pack $r $x 1.1; done; pack $r stays 1.0; index; ./scpt refresh > /dev/null
+says "one that came with LeptOS is listed" "came  *1.0  *test  *app" ./scpt list
+is "one signed by another is not, nor one without a signature" "$(./scpt list | grep -c -e alien -e plain)" 0
+./scpt updates > $w/up.log 2>&1
+says "an update for it" "came 1.0 -> 1.1" cat $w/up.log
+is "and for it alone" "$(grep -c -e stays -e left -e gone -e alien -e plain $w/up.log)" 0
+pack $r2 came 9.0 other; index $r2; ./scpt refresh > /dev/null
+no "another source cannot take it" "installed from test" ./scpt -y install second/came
+says "nor update it" "came 1.0 -> 1.1" ./scpt updates
+no "one signed by another stays" "not by the Software Center" ./scpt -y install alien
+no "one without a signature too" "not by the Software Center" ./scpt -y install plain
+good "the upgrade" ./scpt -y upgrade
+here "it is pkg's now" /var/lib/pkg/came.lapp; here "with a record" /var/lib/software/installed/came.json
+gone "what was left out does not come" /var/lib/pkg/left.lapp
+says "1.1 is listed" "came  *1.1  *test  *app" ./scpt list
+good "undo goes back to what came with LeptOS" ./scpt undo came; says "1.0 again" "came  *1.0  *test" ./scpt list
+good "one that came with LeptOS goes" ./scpt remove stays; says "it is not listed" '^0$' sh -c './scpt list | grep -c stays'
+good "one left out may come" ./scpt -y install left; here "it is there" /var/lib/pkg/left.lapp
+for x in came left alien plain stays; do ./scpt remove $x > /dev/null 2>&1; $w/fake/enter $x; rm $r/packs/$x.lapp; done; $w/fake/enter gone; index; ./scpt refresh > /dev/null
 no "a path out of the state" "not installed" ./scpt remove ../../etc/passwd
 good "remove the second source" ./scpt source remove second
 mkdir -p $r/info; echo '{ "needs_os": "2027.1c", "category": "Tools" }' > $r/info/one.json; index; ./scpt refresh > /dev/null

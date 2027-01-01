@@ -72,21 +72,9 @@ static cJSON *read_json(const char *p)
    The trusted comment has to be `want`. */
 static int check_signature(const char *file, const char *key, const char *want)
 {
-    char sums[] = "/tmp/mkrepo-XXXXXX", sig[32], got[300] = "";
-    size_t n = 0, k = 0;
-    char *s = zip_entry(file, "SHA256SUMS", 1 << 22, &n), *m = zip_entry(file, "SHA256SUMS.minisig", 4096, &k);
-    int fd, ok = 0;
-    if (s && m && (fd = mkstemp(sums)) >= 0) {
-        close(fd);
-        snprintf(sig, sizeof sig, "%s.sig", sums);
-        ok = !write_file(sums, s, n, 0600) && !write_file(sig, m, k, 0600) && signed_by(sums, sig, key, got, sizeof got);
-        unlink(sums);
-        unlink(sig);
-    }
-    int none = !s || !m;
-    free(s);
-    free(m);
-    if (none)
+    char got[300] = "";
+    int ok = zip_signed(file, key, got, sizeof got);
+    if (ok < 0)
         return say(file, "is not signed");
     if (!ok)
         return say(file, "is not signed with this source's key");

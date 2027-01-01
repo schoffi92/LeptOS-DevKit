@@ -657,6 +657,25 @@ int signed_by(const char *file, const char *sig, const char *key, char *comment,
     return 1;
 }
 
+int zip_signed(const char *zip, const char *key, char *comment, size_t size)
+{
+    char dir[] = "/tmp/signed-XXXXXX", sums[40], sig[40];
+    size_t n = 0, k = 0;
+    char *s = zip_entry(zip, "SHA256SUMS", 1 << 22, &n), *m = zip_entry(zip, "SHA256SUMS.minisig", 4096, &k);
+    int r = s && m ? 0 : -1;
+    if (!r && mkdtemp(dir)) {           /* (a folder: nobody else can put a link there) */
+        snprintf(sums, sizeof sums, "%s/s", dir);
+        snprintf(sig, sizeof sig, "%s/m", dir);
+        r = !write_file(sums, s, n, 0600) && !write_file(sig, m, k, 0600) && signed_by(sums, sig, key, comment, size);
+        unlink(sums);
+        unlink(sig);
+        rmdir(dir);
+    }
+    free(s);
+    free(m);
+    return r;
+}
+
 void set_environment(void)
 {
     const char *h = getenv("HOME");

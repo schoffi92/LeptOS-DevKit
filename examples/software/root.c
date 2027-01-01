@@ -270,9 +270,10 @@ static int keep(const cJSON *rec)
     snprintf(dir, sizeof dir, "%s/before", work);
     kept = 1;
     if (!strcmp(text_of(rec, "form"), "app")) {
-        if (access(sys_path(PKG_DIR "/%s.lapp", name), F_OK) != 0)
+        const char *p = pack_file(name);
+        if (!p)
             return 0;
-        bad = copy_file(sys_path(PKG_DIR "/%s.lapp", name), path("%s.lapp", dir), 0600);
+        bad = copy_file(p, path("%s.lapp", dir), 0600);
     } else {
         struct items l;
         items_of(rec, &l);
@@ -380,7 +381,9 @@ static int still_needed(const char *name, const char *instead)
     static char names[1000][32];
     struct items l = { 0 }, stay = { 0 };
     int needed = 0, n = installed_list(names, 1000);
-    libraries_of(sys_path(PKG_DIR "/%s.lapp", name), &l);
+    const char *p = pack_file(name);
+    if (p)
+        libraries_of(p, &l);
     if (instead)
         libraries_of(instead, &stay);
     for (int i = 0; l.n && i < n; i++) {
@@ -697,7 +700,7 @@ static int do_remove(const char *name)
         take_out_all(rec);
     if (!bad) {
         drop_previous(name);
-        if (unlink(record_path(name)) != 0)
+        if (unlink(record_path(name)) != 0 && errno != ENOENT)      /* (it came with LeptOS) */
             bad = say(record_path(name), "%s", strerror(errno));
         else
             printf("%s: removed\n", name);
@@ -708,7 +711,7 @@ static int do_remove(const char *name)
 
 static int do_undo(const char *name)
 {
-    char dir[512], stage[512];
+    char dir[512], stage[512], pack[520];
     struct items new = { 0 }, old = { 0 };
     int bad = 0;
     if (!plain_name(name))
@@ -725,7 +728,8 @@ static int do_undo(const char *name)
     const char *version = text_of(was, "version");
     cJSON_DeleteItemFromObjectCaseSensitive(was, "app_too");
     if (!strcmp(text_of(was, "form"), "app")) {
-        bad = put_app(path("%s.lapp", dir), text_of(was, "key"), now, was);
+        snprintf(pack, sizeof pack, "%s.lapp", dir);
+        bad = put_app(pack, text_of(was, "key"), now, was);
     } else {
         int too = has_app(now);
         if (has_files(now))
