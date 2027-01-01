@@ -88,7 +88,7 @@ Nothing is called back: the program loops on `gfx_wait`. Colours are
 | `int gfx_open_at(w, x, y, width, height, title)` | the same, at a wished position |
 | `int gfx_open_resizable(w, width, height, title)` | one the user can maximise and restore: see `WIN_EVENT_RESIZE` |
 | `int gfx_open_dialog(w, width, height, title)` | a fixed-size dialog: only a close box in its title bar |
-| `int gfx_open_modal(w, width, height, title)` | the same for a program that is a dialog of the one that started it and waits for it: that program's windows stay behind it and take no clicks |
+| `int gfx_open_modal(w, width, height, title)` | the same for a program that is a dialog of the one that started it and waits for it: that program's windows (or, if it runs in a terminal, the terminal) stay behind it and take no clicks |
 | `int gfx_open_plain(w, x, y, width, height, title)` | a borderless overlay on top (a menu, a tooltip); close it when it loses the focus |
 | `int gfx_screen_size(&width, &height)` | the usable screen size, below the top strip |
 | `int gfx_screen_modes(&reply)` | the modes the display can switch to, and the one it is in (`struct win_modes_reply`, `rat/window.h`); `docs/display.md` |

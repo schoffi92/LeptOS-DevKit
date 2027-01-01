@@ -96,6 +96,17 @@ a backslash there takes the next character as it is, and `%%` is a percent
 sign. `X-LeptOS-DiscOnly=true` hides it on an installed
 system: Install LeptOS has it.
 
+## In Files and the file dialogs
+
+Names sort as people expect: folders first, capitals and accented letters
+beside the plain ones, `file2` before `file10`. Names that start with a dot
+(`.config`: a program's settings, mostly) are left out; **Ctrl+H** shows them
+and hides them again, in Files also **Show hidden files** in the menu of a
+right click on the empty space.
+
+In a dialog that saves, the name may be a path (`/tmp/a.txt`, `../a.txt`);
+a folder's path opens that folder.
+
 ## Sticks and discs
 
 A USB stick, memory card or disc is mounted when it comes, at

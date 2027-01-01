@@ -418,8 +418,8 @@ void mgf_list_set_strong(MgfWidget *list, MgfStrongFn strong, void *data);
 typedef const uint8_t *(*MgfIconFn)(MgfWidget *list, int row, int *width, int *height, void *data);
 void mgf_list_set_icons(MgfWidget *list, MgfIconFn icon, void *data);
 
-/* Compare two texts as a person would sort them: letters case aside, a
-   run of digits by its value ("file2" before "file10"). <0, 0 or >0. */
+/* Compare two texts as a person would sort them: letters case and accents
+   aside (Latin ones), a run of digits by its value ("file2" before "file10"). <0, 0 or >0. */
 int  mgf_compare_natural(const char *a, const char *b);
 
 /* A combo box: a button that drops a list down to choose from. mgf_text

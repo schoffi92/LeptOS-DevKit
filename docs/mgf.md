@@ -231,7 +231,8 @@ header: click to sort, drag an edge to resize), both "lists":
 `_sort_column`; `mgf_list_set_strong` (rows written bold),
 `mgf_list_set_icons` (icons for virtual rows); `mgf_list_set_virtual(list, rows, cell, data)` for rows
 the program holds (millions: only those in view are asked for).
-`mgf_compare_natural` sorts as people expect ("file2" before "file10").
+`mgf_compare_natural` sorts as people expect ("file2" before "file10",
+capitals and accented letters beside the plain ones).
 **Combo boxes**: `mgf_combobox`, `mgf_combo_add`, `_clear`, `_count`,
 `_current`, `_set_current`.
 

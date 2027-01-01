@@ -131,7 +131,8 @@ it is delay. How much depends on the driver: audiod watches how many frames it
 takes at once and keeps twice that ready, and a block. It starts with half the
 ring (43 ms at 48 kHz), and comes down after a second. If the card runs dry
 all the same, one block more is kept from then on, until the driver starts
-again. Emulated cards take their sound in lumps, so there it stays near 40 ms.
+again. Emulated cards take their sound in lumps, so there it stays near 40 ms,
+and near 70 ms once the driver has changed to longer buffers (below).
 
 A node whose function waits for another process in every block, such as one it
 lets an effect run in, names that process with `lsound_helper(node, pid)`: it is

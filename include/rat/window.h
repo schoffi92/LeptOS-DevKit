@@ -57,7 +57,9 @@
 /* An option ORed into a DIALOG's style: the program that started this one
    waits for it (a message box, a file dialog). While the dialog is up, that
    program's windows stay behind it, and a click on them brings the dialog to
-   the front instead of reaching them. Only for a parent of the same user. */
+   the front instead of reaching them. A program without a window of its own
+   (an editor in a terminal) stands for the nearest one above it that has
+   one. Only for a parent of the same user. */
 #define WIN_STYLE_MODAL 0x200
 #define WIN_STYLE_KIND(style) ((style) & 0xFF)
 
@@ -427,7 +429,7 @@ struct win_tray_reply {
  * (the typed text) or Escape (RAT_ENOENT).
  */
 #define WIN_PROMPT 2
-#define WIN_PROMPT_LINES 3
+#define WIN_PROMPT_LINES 4       /* the last may be empty: then the prompt is less high */
 #define WIN_PROMPT_LINE  48
 #define WIN_PROMPT_INPUT 64
 
