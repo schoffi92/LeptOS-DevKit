@@ -17,9 +17,7 @@ WHAT THIS COVERS
 
 Everything in this repository that is not somebody else's. Other people's
 work (third_party/, and the fonts, pictures and data listed in
-docs/licenses.md) stays under its own licence. The icons in
-src/themes/retro/icons made from bought artwork are not covered either:
-the seller's terms apply to them.
+docs/licenses.md) stays under its own licence.
 
 EXCEPTION FOR PROGRAMS THAT RUN ON LEPTOS
 

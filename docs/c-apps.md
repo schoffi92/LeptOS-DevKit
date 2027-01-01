@@ -99,5 +99,6 @@ checked. Text without a translation shows in English.
     tcc -o hello hello.c -lgfx
     tcc -run -lgfx hello.c
 
-There `-l` is needed for each library. Packs are made on the build
-machine, as `mkpack` does not run on LeptOS. See `docs/tinycc.md`.
+There `-l` is needed for each library. `mkpack` is there too (`/bin/mkpack`),
+and a `leptos-cc` on TinyCC, so a pack can be made on LeptOS as well. See
+`docs/tinycc.md`.

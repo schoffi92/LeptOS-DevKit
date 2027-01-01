@@ -22,6 +22,7 @@ VERSION=3.13.18
 SERIES=3.13
 HERE=$(cd "$(dirname "$0")" && pwd)
 DK=$(cd "$HERE/../.." && pwd)
+. "$DK/ports/deps.sh"
 SRC=$HERE/upstream
 BUILD=${BUILD:-$HERE/build}
 JOBS=${JOBS:-$(nproc)}
@@ -35,8 +36,8 @@ fi
 # ---- Source ------------------------------------------------------------
 if [ ! -d "$SRC" ]; then
     mkdir -p "$SRC"
-    curl -fsSL "https://www.python.org/ftp/python/$VERSION/Python-$VERSION.tar.xz" \
-        | tar -xJ -C "$SRC" --strip-components=1
+    fetch_tar "https://www.python.org/ftp/python/$VERSION/Python-$VERSION.tar.xz" \
+        abb0102e6d4ae027509bcb82327d9dd85515b44a3ba8ad538cfc5e9847029f68 "$SRC" --strip-components=1
     ( cd "$SRC" && git init -q && git config core.autocrlf false && git add -A && \
       git -c user.name=build -c user.email=build@localhost commit -qm "CPython $VERSION" )
 fi
@@ -73,18 +74,19 @@ fi
 BZIP2=1.0.8
 XZ=5.8.1
 D=$BUILD/deps
+fresh cpython-3.13 "$D"
 if [ ! -f "$D/lib/libbz2.a" ]; then
     rm -rf "$D/bzip2" && mkdir -p "$D/bzip2" "$D/lib" "$D/include"
-    curl -fsSL "https://sourceware.org/pub/bzip2/bzip2-$BZIP2.tar.gz" \
-        | tar -xz -C "$D/bzip2" --strip-components=1
+    fetch_tar "https://sourceware.org/pub/bzip2/bzip2-$BZIP2.tar.gz" \
+        ab5a03176ee106d3f0fa90e381da478ddae405918153cca248e682cd0c4a2269 "$D/bzip2" --strip-components=1
     ( cd "$D/bzip2" && for f in blocksort huffman crctable randtable compress decompress bzlib; do
           "$DK/bin/leptos-cc" -O2 -D_FILE_OFFSET_BITS=64 -c $f.c -o $f.o || exit 1
       done && ar rcs "$D/lib/libbz2.a" *.o && cp bzlib.h "$D/include/" )
 fi
 if [ ! -f "$D/lib/liblzma.a" ]; then
     rm -rf "$D/xz" && mkdir -p "$D/xz"
-    curl -fsSL "https://github.com/tukaani-project/xz/releases/download/v$XZ/xz-$XZ.tar.gz" \
-        | tar -xz -C "$D/xz" --strip-components=1
+    fetch_tar "https://github.com/tukaani-project/xz/releases/download/v$XZ/xz-$XZ.tar.gz" \
+        507825b599356c10dca1cd720c9d0d0c9d5400b9de300af00e4d1ea150795543 "$D/xz" --strip-components=1
     ( cd "$D/xz" && ./configure --host=x86_64-leptos-linux-gnu --build="$(build-aux/config.guess)" \
           CC="$DK/bin/leptos-cc" --prefix="$D" --disable-shared --enable-static \
           --disable-xz --disable-xzdec --disable-lzmadec --disable-lzmainfo \
@@ -92,21 +94,19 @@ if [ ! -f "$D/lib/liblzma.a" ]; then
       make -j"$JOBS" -C src/liblzma >/dev/null && make -C src/liblzma install >/dev/null )
 fi
 SQ=$DK/ports/sqlite/dist
-[ -f "$SQ/lib/libsqlite3.a" ] || "$DK/ports/sqlite/build.sh"
+use_port sqlite ports/sqlite/dist/lib/libsqlite3.a
 NC=$DK/ports/ncurses/dist
-[ -f "$NC/lib/libncursesw.a" ] || "$DK/ports/ncurses/build.sh"
+use_port ncurses ports/ncurses/dist/lib/libncursesw.a
 
 # ---- LeptOS's Python -----------------------------------------------------------
 # config.site says why --host is linux, and what each answer is for.
-# configure again when LeptOS's libc is newer than what it found, or the
-# answers changed.
+# configure again for a new LeptOS (fresh), or when the answers changed.
 # MAP: asserts name source files, not where they are on this machine.
 L=$BUILD/leptos
 MAP="-ffile-prefix-map=$SRC/="
-mkdir -p "$L"
+fresh cpython-3.13 "$L"
 cd "$L"
-if [ ! -f Makefile ] || [ "$DK/lib/libc.so" -nt config.status ] || \
-   [ "$HERE/config.site" -nt config.status ]; then
+if [ ! -f Makefile ] || [ "$HERE/config.site" -nt config.status ]; then
     rm -f config.cache
     LEPTOS_DEVKIT=$DK CONFIG_SITE=$HERE/config.site \
     BZIP2_CFLAGS="-I$D/include" BZIP2_LIBS="$D/lib/libbz2.a" \
@@ -124,7 +124,10 @@ if [ ! -f Makefile ] || [ "$DK/lib/libc.so" -nt config.status ] || \
     grep -q '^\*static\*' Modules/Setup.stdlib || {
         echo "build.sh: Modules/Setup.stdlib is not *static*: config.site was not read" >&2; exit 1; }
 fi
-cp "$HERE/Setup.local" Modules/Setup.local
+# Setup.local goes into the Makefile, and a make that changes its own Makefile
+# goes on with the old one: that first.
+cmp -s "$HERE/Setup.local" Modules/Setup.local || cp "$HERE/Setup.local" Modules/Setup.local
+make Makefile > /dev/null
 # getpath keeps the source folder (VPATH) for a Python run from its build
 # folder, which this one never is.
 grep -q "DVPATH='\"/build\"'" Makefile ||

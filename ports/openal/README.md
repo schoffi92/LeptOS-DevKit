@@ -53,7 +53,7 @@ and `null`.
 | OpenAL Soft wants | On LeptOS |
 |---|---|
 | a sound system it knows (PipeWire, PulseAudio, ALSA, OSS...) | the patch: the `leptos` backend, on by default where the toolchain file sets `LEPTOS` (`ALSOFT_BACKEND_LEPTOS`) |
-| C11 threads when `<threads.h>` exists | the patch: pthreads. The devkit has newlib's `<threads.h>`, but its `machine/_threads.h` is missing and the libc has none of the C11 thread functions |
+| C11 threads when `<threads.h>` exists | the patch: pthreads. LeptOS has none of the C11 thread functions, and older devkits came with newlib's `<threads.h>` all the same |
 | `libatomic`, if a test links with it | the patch: not tested. LeptOS has no `libatomic`, and `leptos-c++` drops `-latomic`, so the C++ test passed and every C test after it failed |
 | `__cxa_thread_atexit` (for `thread_local` objects with destructors) | `ports/libcxx`: libc++abi now builds its own for LeptOS (it did so only for `UNIX`). Rebuild libc++ first (`ports/libcxx/build.sh`) |
 | CMake 3.26 or later | `build.sh` fetches CMake 3.31.8 when the one on the machine is older |

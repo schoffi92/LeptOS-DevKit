@@ -17,6 +17,7 @@ set -e
 VERSION=1.101.0
 HERE=$(cd "$(dirname "$0")" && pwd)
 DK=$(cd "$HERE/../.." && pwd)
+. "$DK/ports/deps.sh"
 WORK=${WORK:-$HERE/work}
 SRC=$WORK/src
 DIST=$HERE/dist
@@ -31,16 +32,19 @@ if [ "$1" = clean ]; then
 fi
 mkdir -p "$WORK"
 
+# The libc crate's types are written down in files/libc: do they still fit
+# the devkit's headers?
+python3 "$HERE/mkdefs.py" layout | cmp -s - "$HERE/test/checks/src/layout.rs" || {
+    echo "build.sh: LeptOS's types have changed since files/libc was made: see mkdefs.py" >&2; exit 1; }
+
 # ---- Source ----------------------------------------------------------------
-fetch() {   # a file of the Rust release, checked with the .sha256 beside it
+release() {     # a file of the Rust release, and its SHA-256
     [ -f "$WORK/$1.ok" ] && return
-    curl -fsSL -o "$WORK/$1" "https://static.rust-lang.org/dist/$1"
-    curl -fsSL -o "$WORK/$1.sha256" "https://static.rust-lang.org/dist/$1.sha256"
-    (cd "$WORK" && sha256sum -c --quiet "$1.sha256")
+    fetch "https://static.rust-lang.org/dist/$1" "$2" "$WORK/$1"
     touch "$WORK/$1.ok"
 }
-fetch "rustc-$VERSION-src.tar.xz"
-fetch "cargo-$VERSION-$HOST.tar.xz"
+release "rustc-$VERSION-src.tar.xz" cbf1722005834f9a35d2154c8030a20a948da03c5299d6aa33dbca82ea43a04a
+release "cargo-$VERSION-$HOST.tar.xz" 3e345d27736d3fd84da125f6d9023c493bceaa3a8a6d5007cb3988a28fbca20e
 # The baseline is kept outside the source (src.git): with a .git inside, x.py
 # takes it for a checkout of Rust's own repository.
 G="git --git-dir=$SRC.git --work-tree=$SRC"
@@ -135,4 +139,5 @@ tar -xJf "$WORK/cargo-$VERSION-$HOST.tar.xz" -C "$DIST/bin" --strip-components=3
     "cargo-$VERSION-$HOST/cargo/bin/cargo"
 cp -r "$LIBC" "$DIST/libc"
 "$DIST/bin/rustc" --print target-list | grep -x "$TARGET" > /dev/null
+port_made rust
 echo "build.sh: $HERE/leptos-cargo is cargo for LeptOS ($TARGET)"

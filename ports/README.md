@@ -116,5 +116,21 @@ ports/ncurses/build.sh && ports/mk-leptos.sh ncurses
 `build-leptos.sh`, is kept by hand: a new version of the port may have other
 files. A missing one shows when linking.
 
+**On the PC**, every `build.sh` sources `deps.sh` (or `port.sh`, which does):
+
+- `fetch`, `fetch_tar` and `fetch_git` download, and stop if the file or
+  commit is not the one the port was made for. A new version of a port needs
+  its new SHA-256 there; compare it with what the project publishes.
+- `use_port ncurses ports/ncurses/dist/lib/libncursesw.a` builds another port
+  first if its result is missing, or made for another LeptOS C library or
+  another state of that port. `need_port` only says so (clang, Rust: they
+  take long). Without this, a program would take over the old library and
+  go wrong on LeptOS.
+- `fresh NAME FOLDER` empties a build folder that was made for another LeptOS,
+  and `port_made NAME` says that a port's results are complete.
+
+So after `./refresh.sh` (a new LeptOS version), run the `build.sh` of each
+port again: what has to be built again is.
+
 `check-leptos.py` checks every `leptos.json`; with `--fetch` it also
 downloads the sources and compares their SHA-256.

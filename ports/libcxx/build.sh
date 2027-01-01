@@ -14,6 +14,7 @@ set -e
 VERSION=12.0.1
 HERE=$(cd "$(dirname "$0")" && pwd)
 DK=$(cd "$HERE/../.." && pwd)
+. "$DK/ports/deps.sh"
 SRC=$HERE/upstream
 BUILD=${BUILD:-$HERE/build}
 URL=https://github.com/llvm/llvm-project/releases/download/llvmorg-$VERSION
@@ -29,7 +30,12 @@ if [ ! -f "$SRC/.fetched-$VERSION" ]; then
     mkdir -p "$SRC"
     for p in libcxx libcxxabi libunwind; do
         echo "fetching $p $VERSION"
-        curl -fsSL "$URL/$p-$VERSION.src.tar.xz" | tar -xJ -C "$SRC" \
+        case $p in
+            libcxx)    sum=a42089cd358f661823c490741f8be98701d983a7ee5152c8649075da681a9d15 ;;
+            libcxxabi) sum=88efe8e391767a1e8f42b509879abe766c9f44b1781ad1900975ae6b516b91d0 ;;
+            libunwind) sum=0bea6089518395ca65cf58b0a450716c5c99ce1f041079d3aa42d280ace15ca4 ;;
+        esac
+        fetch_tar "$URL/$p-$VERSION.src.tar.xz" $sum "$SRC" \
             --exclude="$p-$VERSION.src/test" --exclude="$p-$VERSION.src/benchmarks" \
             --exclude="$p-$VERSION.src/docs" --exclude="$p-$VERSION.src/utils/google-benchmark"
         mv "$SRC/$p-$VERSION.src" "$SRC/$p"
@@ -37,7 +43,8 @@ if [ ! -f "$SRC/.fetched-$VERSION" ]; then
         : > "$SRC/$p/test/CMakeLists.txt"
     done
     echo "fetching llvm $VERSION (its cmake folder only)"
-    curl -fsSL "$URL/llvm-$VERSION.src.tar.xz" | tar -xJ -C "$SRC" "llvm-$VERSION.src/cmake"
+    fetch_tar "$URL/llvm-$VERSION.src.tar.xz" \
+        7d9a8405f557cefc5a21bf5672af73903b64749d9bc3a50322239f56f34ffddf "$SRC" "llvm-$VERSION.src/cmake"
     mv "$SRC/llvm-$VERSION.src" "$SRC/llvm"
     ( cd "$SRC" && git init -q && git add -A && \
       git -c user.name=build -c user.email=build@localhost commit -qm "libc++ $VERSION" )
@@ -57,7 +64,7 @@ fi
 # ---- Build -------------------------------------------------------------
 # The devkit's toolchain, with leptos-c++ for C, C++ and assembler; CMake's
 # checks make libraries, not programs, as there is no libc++ to link yet.
-mkdir -p "$BUILD"
+fresh libcxx "$BUILD"
 cat > "$BUILD/toolchain.cmake" <<TOOLCHAIN
 include("$DK/cmake/leptos.cmake")
 set(CMAKE_C_COMPILER "$DK/bin/leptos-c++")
@@ -102,7 +109,7 @@ cmake --build "$BUILD/libcxxabi"
 cmake --build "$BUILD/libcxx"
 
 # What gcc's crtbegin.o and a fuller libc would give: into libc++abi.a.
-for f in dso_handle posix_memalign; do
+for f in dso_handle posix_memalign call_terminate; do
     "$DK/bin/leptos-cc" -O2 -c "$HERE/support/$f.c" -o "$BUILD/$f.o"
 done
 
@@ -112,6 +119,7 @@ for p in libunwind libcxxabi libcxx; do cmake --install "$BUILD/$p" >/dev/null; 
 rm -rf "$DK/include/c++"
 mkdir -p "$DK/include/c++"
 cp -R "$STAGE/include/c++/v1" "$DK/include/c++/v1"
-ar rcs "$STAGE/lib/libc++abi.a" "$BUILD/dso_handle.o" "$BUILD/posix_memalign.o"
+ar rcs "$STAGE/lib/libc++abi.a" "$BUILD/dso_handle.o" "$BUILD/posix_memalign.o" "$BUILD/call_terminate.o"
 cp "$STAGE/lib/libc++.a" "$STAGE/lib/libc++abi.a" "$STAGE/lib/libunwind.a" "$DK/lib/"
+port_made libcxx
 echo "libc++ $VERSION installed: $DK/include/c++/v1, $DK/lib/libc++.a, libc++abi.a, libunwind.a"

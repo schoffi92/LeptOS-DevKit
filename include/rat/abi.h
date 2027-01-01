@@ -64,7 +64,8 @@ enum rat_syscall {
     SYS_PROCSTAT   = 27,    /* procstat(&rat_procstat): the live process list
                                and a few system totals -> processes written */
     SYS_POWER      = 28,    /* power(action): reboot/off/halt the machine
-                               (root only). Never returns on success. */
+                               (root only). Never returns on success, but
+                               for RAT_POWER_BUTTON, which only asks */
     SYS_KILL       = 29,    /* kill(pid): end a process -- yours (same uid) or,
                                for root, any -> 0, or RAT_ENOPROC / RAT_EPERM */
     SYS_DMA_ALLOC  = 30,    /* dma_alloc(size, &rat_dma): physically-contiguous,
@@ -284,6 +285,13 @@ struct rat_setid_grant {
                                    process): the child joins that process's
                                    session and group. Root only (sudod: the
                                    program belongs to the caller's terminal) */
+#define RAT_PROC_JOINED    15   /* (pid: a process JOIN was used on, not
+                                   started yet) -> the process it joined;
+                                   RAT_ENOENT if there is none (ptyd: who
+                                   may give it a terminal) */
+#define RAT_PROC_INSESSION 16   /* (pid: a group; arg: a session) -> 0 if a
+                                   running process of the group is in that
+                                   session, else RAT_ENOENT */
 
 /* SYS_CRASH operations (the kernel's crash.c; crashsave). */
 #define RAT_CRASH_READ   0
@@ -358,6 +366,8 @@ struct rat_dma {
 #define RAT_POWER_REBOOT 0
 #define RAT_POWER_OFF    1
 #define RAT_POWER_HALT   2
+#define RAT_POWER_BUTTON 3      /* not an action: 1 if the power button was pressed
+                                   since the last time, 0 if not, RAT_ENXIO: no button */
 
 /* One live process, as procstat reports it. */
 struct rat_procinfo {
@@ -465,6 +475,7 @@ enum rat_error {
                            for us (a record lock, rat/lock.h) */
     RAT_ENXIO   = -31,  /* nobody at the other end (a FIFO opened to write
                            without waiting, with no reader) */
+    RAT_EADDRNOTAVAIL = -32, /* network: that address is not ours */
 };
 
 /* Messages with this sender come from the kernel itself. No process can

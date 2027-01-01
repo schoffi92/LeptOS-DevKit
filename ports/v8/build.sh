@@ -21,6 +21,7 @@ set -e
 NODE_VERSION=v16.20.2             # V8 9.4.146.26
 HERE=$(cd "$(dirname "$0")" && pwd)
 DK=$(cd "$HERE/../.." && pwd)
+. "$DK/ports/deps.sh"
 WORK=${WORK:-$HERE/work}
 SRC=$WORK/node-$NODE_VERSION
 OUT=$SRC/out-d8/out-d8/Release
@@ -31,14 +32,15 @@ if [ "$1" = clean ]; then
     exit 0
 fi
 
-[ -f "$DK/lib/libc++.a" ] || { echo "build.sh: run ports/libcxx/build.sh first" >&2; exit 1; }
+use_port libcxx lib/libc++.a
 
 # ---- Sources -----------------------------------------------------------
 mkdir -p "$WORK"
 if [ ! -f "$SRC/.fetched" ]; then
     rm -rf "$SRC"
     echo "fetching node-$NODE_VERSION"
-    curl -fsSL "https://nodejs.org/dist/$NODE_VERSION/node-$NODE_VERSION.tar.xz" | tar -xJ -C "$WORK"
+    fetch_tar "https://nodejs.org/dist/$NODE_VERSION/node-$NODE_VERSION.tar.xz" \
+        576f1a03c455e491a8d132b587eb6b3b84651fc8974bb3638433dd44d22c8f49 "$WORK"
     # A repository of what the patch changes, for git apply.
     ( cd "$SRC" && git init -q && git add -f deps/v8 tools/v8_gypfiles common.gypi && \
       git -c user.name=build -c user.email=build@localhost commit -qm "node $NODE_VERSION: V8 and its gyp files" )
@@ -72,6 +74,7 @@ if [ ! -f config.gypi ] || [ "$(cat .leptos-options 2>/dev/null)" != "$*" ]; the
     sed -i "s/'v8_enable_webassembly': 1/'v8_enable_webassembly': 0/" config.gypi
     echo "$*" > .leptos-options
 fi
+fresh v8 "$OUT"             # (-MMD does not name LeptOS's headers)
 export CC_target="$DK/bin/leptos-c++" CXX_target="$DK/bin/leptos-c++" \
        LINK_target="$DK/bin/leptos-c++" AR_target=ar \
        CC_host=gcc CXX_host=g++ LINK_host=g++ AR_host=ar

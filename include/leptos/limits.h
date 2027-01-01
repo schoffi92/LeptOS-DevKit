@@ -1,4 +1,3 @@
-
 /*
  * <limits.h>: the compiler's and newlib's, plus the minimums POSIX.1-1990
  * (IEEE 1003.1, 2.8.2, Table 2-3) says every system's <limits.h> has. These
@@ -6,10 +5,28 @@
  * on, not LeptOS's own limits (sysconf and pathconf give those).
  */
 
+/* No #pragma once: libc++'s <limits.h> includes this one twice, and only the
+   second time reaches gcc's, with CHAR_BIT and the rest. But not again from
+   inside: with TinyCC, newlib's gets here once more before it is through,
+   and would take its stopgaps for ARG_MAX and PATH_MAX. */
+#ifndef _LEPTOS_LIMITS_INSIDE
+#define _LEPTOS_LIMITS_INSIDE
 #include_next <limits.h>
+#undef _LEPTOS_LIMITS_INSIDE
+#endif
 
-/* No #pragma once: libc++'s <limits.h> includes the next <limits.h> twice,
-   and only the second time reaches gcc's, with CHAR_BIT and the rest. */
+/* gcc's has these in C only. */
+#if defined(__cplusplus) && !defined(LLONG_MAX)
+#define LLONG_MAX           __LONG_LONG_MAX__
+#define LLONG_MIN           (-LLONG_MAX - 1LL)
+#define ULLONG_MAX          (LLONG_MAX * 2ULL + 1ULL)
+#endif
+
+/* LeptOS's own: the longest name gethostname gives, without its 0. */
+#ifndef HOST_NAME_MAX
+#define HOST_NAME_MAX       64
+#endif
+
 #ifndef _LEPTOS_LIMITS_H
 #define _LEPTOS_LIMITS_H
 

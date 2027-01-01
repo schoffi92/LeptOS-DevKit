@@ -18,6 +18,7 @@
 #                       ./build.sh clean      remove what it made
 #                       ./build.sh source D   only the source, patched, to D
 DK=$(cd "${HERE:?}/../.." && pwd)
+. "$DK/ports/deps.sh"
 SRC=$HERE/upstream
 PACK_KEY=${PACK_KEY:-$HOME/.config/leptos/pack.key}
 JOBS=${JOBS:-6}
@@ -35,8 +36,7 @@ log() {
 port_source() {     # DIR
     if ! echo "$SHA256  $SRC/source.tar" | sha256sum -c --status 2> /dev/null; then
         mkdir -p "$SRC"
-        curl -fsSL -o "$SRC/source.tar" "$URL"
-        echo "$SHA256  $SRC/source.tar" | sha256sum -c --quiet
+        fetch "$URL" "$SHA256" "$SRC/source.tar"
     fi
     mkdir -p "$1"
     tar -xf "$SRC/source.tar" -C "$1" --strip-components="${STRIP:-1}"
@@ -51,6 +51,7 @@ port_main() {
         rm -rf "${HERE:?}/upstream" "${HERE:?}/build" "${HERE:?}/${NAME:?}.lapp"
         return
     fi
+    [ -z "$CLANG" ] || [ "$1" = source ] || need_port clang clang/leptos/lib/libc++.a
     # On the system's own disk: a Windows drive is slow in WSL.
     T=$(mktemp -d)
     trap 'rm -rf "${T:?}"' EXIT

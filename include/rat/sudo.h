@@ -37,6 +37,12 @@
  * then writes the new hash to /etc/shadow (lib/users.h). Root is not
  * asked. The reply is SUDO_STARTED (pid 0) when it is changed; a locked
  * account has no current password and cannot change it this way.
+ *
+ * SUDO_RUN_AS is SUDO_RUN for another user than root, named in args. Who may
+ * is the same: root, and wheel with their own password; the prompt says as
+ * whom. It is an operation of its own, not a flag: a service from before it
+ * refuses it, where it would have overlooked a flag and run the program as
+ * root.
  */
 
 #define SUDO_ARGS_MAX 1024
@@ -44,10 +50,14 @@
 #define SUDO_RUN    1               /* run args[] (see flags) */
 #define SUDO_RESUME 2               /* resume a SUDO_ON_PTY child (pid) */
 #define SUDO_PASSWD 3               /* change the caller's own password (args) */
-#define SUDO_CHECK  4               /* is pid a SUDO_ON_PTY child waiting for
-                                       client to resume it? (ptyd asks, before
-                                       it lets client grant its pty to pid,
-                                       which is not client's own child) */
+                                    /* (4 was SUDO_CHECK: ptyd asks the kernel now) */
+#define SUDO_STATUS 5               /* how a SUDO_ON_PTY program of the caller's
+                                       (pid) ended: SUDO_STARTED, and pid is its
+                                       POSIX wait status, told once; else error
+                                       is RAT_EAGAIN (it still runs) or
+                                       RAT_ENOPROC (not known) */
+#define SUDO_RUN_AS 6               /* SUDO_RUN, as the user named by the last
+                                       string in args (after the folder) */
 
 #define SUDO_ON_PTY 1               /* flags: run on the caller's pty */
 #define SUDO_IN_CWD 2               /* flags: args holds one more string after
@@ -56,13 +66,13 @@
                                        shows it: "rm x" says nothing without */
 
 struct sudo_request {
-    uint32_t op;                    /* SUDO_RUN, SUDO_RESUME or SUDO_PASSWD */
+    uint32_t op;                    /* SUDO_RUN, SUDO_RESUME, ... */
     uint32_t argc;                  /* SUDO_RUN: strings in args */
     uint32_t flags;                 /* SUDO_RUN: SUDO_ON_PTY, SUDO_IN_CWD */
     uint32_t pty;                   /* SUDO_ON_PTY: the caller's pty slave
                                        handle, for the program's stdin/out */
-    uint64_t pid;                   /* SUDO_RESUME, SUDO_CHECK: the suspended child */
-    uint64_t client;                /* SUDO_CHECK: the process that would resume it */
+    uint64_t pid;                   /* SUDO_RESUME, SUDO_STATUS: the child */
+    uint64_t client;                /* not used */
     char args[SUDO_ARGS_MAX];       /* argc 0-terminated strings, in a row;
                                        args[0] is the program's absolute path */
 };
@@ -75,6 +85,7 @@ enum sudo_result {
     SUDO_NO_PROGRAM,                /* missing, not runnable, or no x bit */
     SUDO_NO_PROMPT,                 /* the display server could not ask */
     SUDO_BAD_REQUEST,
+    SUDO_NO_USER,                   /* SUDO_RUN_AS: no such account */
 };
 
 struct sudo_reply {

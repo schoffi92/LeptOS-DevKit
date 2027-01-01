@@ -41,7 +41,9 @@ cp "$S/types_leptos.go" "$T/"
 "$GOFMT" "$T/ztypes.go" >"$S/ztypes_${name}_amd64.go"
 
 # Constants, errors and signals.
-python3 "$HERE/mkerrors.py" syscall "$GO" $CFLAGS >"$T/zerrors.go"
+# (its first line names the command: without the folders of this machine)
+python3 "$HERE/mkerrors.py" syscall "$GO" $CFLAGS |
+    sed -e '1s| -isystem [^ ]*||g' -e '1s| *$||' >"$T/zerrors.go"
 "$GOFMT" "$T/zerrors.go" >"$S/zerrors_${name}_amd64.go"
 
 # The C library calls: mksyscall_libc.pl, as for Solaris, then libc.so.2.

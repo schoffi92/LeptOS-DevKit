@@ -26,7 +26,8 @@ struct audio_stream {
 int audio_open(struct audio_stream *s, uint32_t rate, uint32_t channels, const char *name);
 
 /* Copy `count` frames into the ring, waiting while it is full. Returns the
-   number of frames written (count, unless audiod went away). */
+   number of frames written (count, unless audiod went away: then at once,
+   from the next call on, with 0. Who writes in a loop has to look). */
 int64_t audio_write(struct audio_stream *s, const int16_t *frames, uint32_t count);
 
 /* Frames that fit into the ring right now (write that many: no waiting). */

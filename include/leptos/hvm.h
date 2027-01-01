@@ -50,7 +50,7 @@ int hvm_kick(int cpu);
 void hvm_long_mode(struct rat_hvm_state *state, uint64_t cr3);
 
 /* Answer RAT_HVM_EXIT_CPUID as this processor does, without what a guest
-   does not have here: SVM, the local APIC, xsave and AVX, performance
+   does not have here: SVM or VT-x, the local APIC, xsave and AVX, performance
    counters... run goes on after the instruction. Change regs afterwards to
    say something else. */
 void hvm_cpuid(struct rat_hvm_run *run, int cpu, int cpu_count);

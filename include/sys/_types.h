@@ -53,7 +53,7 @@ typedef int __pid_t;
 #endif
 
 #ifndef __machine_dev_t_defined
-typedef short __dev_t;
+typedef unsigned long __dev_t;
 #endif
 
 #ifndef __machine_uid_t_defined
@@ -72,7 +72,7 @@ typedef __uint32_t __id_t;
     defined(__sparc__) || defined(__SPU__)
 typedef unsigned long __ino_t;
 #else
-typedef unsigned short __ino_t;
+typedef unsigned long __ino_t;
 #endif
 #endif
 

@@ -56,6 +56,6 @@ make lapp                                    # compiles locale/*.po into the pac
 <p><code>/bin/tcc</code> compiles the same programs on LeptOS, with the same headers:</p>
 <pre><code>tcc -o hello hello.c -lgfx
 tcc -run -lgfx hello.c</code></pre>
-<p>There <code>-l</code> is needed for each library. Packs are made on the build machine, as <code>mkpack</code> does not run on LeptOS. See <a href="tinycc.html"><code>docs/tinycc.md</code></a>.</p>
+<p>There <code>-l</code> is needed for each library. <code>mkpack</code> is there too (<code>/bin/mkpack</code>), and a <code>leptos-cc</code> on TinyCC, so a pack can be made on LeptOS as well. See <a href="tinycc.html"><code>docs/tinycc.md</code></a>.</p>
 </body>
 </html>

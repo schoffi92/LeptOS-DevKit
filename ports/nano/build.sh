@@ -15,6 +15,7 @@ set -e
 VERSION=9.4
 HERE=$(cd "$(dirname "$0")" && pwd)
 DK=$(cd "$HERE/../.." && pwd)
+. "$DK/ports/deps.sh"
 SRC=$HERE/upstream
 BUILD=$HERE/build
 NC=$DK/ports/ncurses/dist
@@ -28,17 +29,14 @@ if [ "$MODE" = clean ]; then
 fi
 
 # ---- ncurses ---------------------------------------------------------------
-if [ ! -f "$NC/lib/libncursesw.a" ] || [ "$DK/lib/libc.so" -nt "$NC/lib/libncursesw.a" ] \
-        || [ "$DK/ports/ncurses/leptos.patch" -nt "$NC/lib/libncursesw.a" ]; then
-    "$DK/ports/ncurses/build.sh"
-fi
+use_port ncurses ports/ncurses/dist/lib/libncursesw.a
 
 # ---- Source ------------------------------------------------------------
 if [ ! -d "$SRC/.git" ]; then
     rm -rf "$SRC"
     mkdir -p "$SRC"
-    curl -fsSL "https://ftp.gnu.org/gnu/nano/nano-$VERSION.tar.xz" \
-        | tar -xJ -C "$SRC" --strip-components=1
+    fetch_tar "https://ftp.gnu.org/gnu/nano/nano-$VERSION.tar.xz" \
+        f3b688f50d7458cd6cfcea1200a8dad7405fe92da7036200eb7ecf42480c99be "$SRC" --strip-components=1
     git -C "$SRC" init -q
     git -C "$SRC" config core.autocrlf false
     git -C "$SRC" add -A
@@ -55,11 +53,13 @@ fi                                      # (else: already applied)
 # ---- Build -------------------------------------------------------------
 # leptos.c (what the libc lacks) goes in LIBS, so that configure's link
 # tests find those functions as well as nano does.
+# gl_cv_stddef_idempotent: gcc 14's own <stddef.h> is enough; gnulib's
+# replacement of it does not compile with LeptOS's headers.
 rm -rf "$BUILD"
 mkdir -p "$BUILD"
 cd "$BUILD"
 "$DK/bin/leptos-cc" -O2 -Wall -c "$HERE/leptos.c" -o leptos.o
-"$SRC/configure" --host=x86_64-leptos-linux-gnu \
+gl_cv_stddef_idempotent=yes "$SRC/configure" --host=x86_64-leptos-linux-gnu \
     --build="$("$SRC/build-aux/config.guess")" \
     CC="$DK/bin/leptos-cc" LIBS="$BUILD/leptos.o" \
     PKG_CONFIG_LIBDIR="$NC/lib/pkgconfig" PKG_CONFIG_PATH= \

@@ -1,4 +1,4 @@
-// Made by ports/rust/mkdefs.py from LeptOS's headers (devkit made 2026-12-24 from ca2f15d1-dirty): do not edit.
+// Made by ports/rust/mkdefs.py from LeptOS's headers (LeptOS 2027.1 (Whisker)): do not edit.
 use crate::prelude::*;
 use crate::{clockid_t, mode_t};
 
@@ -775,7 +775,7 @@ pub const WNOHANG: c_int = 1;
 pub const WUNTRACED: c_int = 2;
 pub const WCONTINUED: c_int = 8;
 
-pub const IOV_MAX: c_int = 64;
+pub const IOV_MAX: c_int = 1024;
 
 pub const FD_SETSIZE: usize = 64;
 

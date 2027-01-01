@@ -14,6 +14,9 @@
  *   NET_RELOAD   root only: read /etc/network again and use it now (a new
  *                fixed address, or DHCP asked anew). RAT_EINVAL: the file
  *                is not right, and nothing changed (netd's log says why).
+ *   NET_HOSTNAME root only: the computer's name (/etc/hostname) has changed:
+ *                read it, and tell the DHCP server by renewing the lease
+ *                now. The address and the connections stay.
  *   NET_PING     send one ICMP echo request to `ip` and wait for the echo
  *                reply, at most timeout_ms -> how long it took. The call
  *                returns when the answer comes (netd serves others meanwhile).
@@ -32,7 +35,9 @@
  *                    there; RAT_ETIMEOUT: no answer within timeout_ms, 0 = 20 s).
  *   NET_TCP_SEND     `size` bytes from data[] (at most NET_DATA_MAX) -> len.
  *                    It takes them all, waiting while netd still holds a lot
- *                    the other side has not taken yet; with NET_NOWAIT it
+ *                    the other side has not taken yet (after sends that a
+ *                    signal cut short maybe fewer: send the rest again);
+ *                    with NET_NOWAIT it
  *                    takes what fits now (maybe fewer, or RAT_EAGAIN).
  *   NET_TCP_RECV     up to `size` bytes -> data[], len. Waits until some
  *                    arrive. len 0 means the other side has finished sending.
@@ -43,11 +48,18 @@
  *   NET_TCP_LISTEN   wait for connections to `port` (0: any free one) ->
  *                    handle, local_port. `size`: how many may wait to be
  *                    accepted (1..8). RAT_EADDRINUSE: someone listens there.
+ *                    `ip`: only connections to this address of ours (0: any;
+ *                    127.0.0.1: only from this PC); RAT_EADDRNOTAVAIL: it is
+ *                    not ours. With `handle` (NET_TCP_BIND's): on its port.
+ *   NET_TCP_BIND     take `port` (0: any free one) at `ip`, as for _LISTEN,
+ *                    -> handle, local_port; then _LISTEN or _CONNECT with it.
  *   NET_TCP_ACCEPT   the next connection to listener `handle` -> its handle,
  *                    and who it is from (ip, port). Waits for one.
+ *                    Several threads may wait here, or in a _RECV or _SEND:
+ *                    up to 16 on a socket (RAT_EFULL: try again soon).
  *
- *   NET_UDP_OPEN     a UDP socket on `port` (0: any free one) -> handle,
- *                    local_port.
+ *   NET_UDP_OPEN     a UDP socket on `port` (0: any free one) at `ip` (0:
+ *                    any) -> handle, local_port.
  *   NET_UDP_SEND     one datagram of `size` bytes (at most NET_UDP_MAX) from
  *                    data[] to ip:port.
  *   NET_UDP_RECV     the next datagram -> data[] (cut to `size`), len, and
@@ -122,6 +134,8 @@ enum net_op {
     NET_FW_STATUS,
     NET_FW_LOG,
     NET_FW_CHECK,
+    NET_HOSTNAME,
+    NET_TCP_BIND,
 };
 
 #define NET_MODE_DHCP   0       /* net_reply.mode: the address is lent by DHCP */
@@ -153,15 +167,17 @@ struct net_poll {
 
 struct net_request {
     uint32_t op;
-    uint32_t ip;                /* NET_PING, NET_TCP_CONNECT, NET_UDP_SEND: whom */
+    uint32_t ip;                /* NET_PING, NET_TCP_CONNECT, NET_UDP_SEND: whom;
+                                   _BIND, _LISTEN, NET_UDP_OPEN: our address */
     uint32_t size;              /* NET_PING: data bytes (0..NET_PING_MAX);
                                    _SEND: bytes in data[]; _RECV: the most
                                    bytes wanted; NET_TCP_LISTEN: the backlog;
                                    NET_POLL: entries in data[] */
     uint32_t timeout_ms;        /* NET_PING: 0 = 1000; others: 0 = forever */
     uint16_t seq;               /* NET_PING: put in the request, shown by ping */
-    uint16_t port;              /* _CONNECT, _LISTEN, NET_UDP_OPEN, NET_UDP_SEND */
-    uint32_t handle;            /* the socket the call is about */
+    uint16_t port;              /* _CONNECT, _LISTEN, _BIND, NET_UDP_OPEN, NET_UDP_SEND */
+    uint32_t handle;            /* the socket the call is about (_CONNECT,
+                                   _LISTEN: a bound one, or 0) */
     uint32_t flags;             /* NET_NOWAIT */
     uint8_t  ttl;               /* NET_PING: 0 = the usual 64 */
     uint8_t  pad[3];
@@ -245,7 +261,8 @@ struct net_sock_info {
                                    (UDP: datagrams waiting) */
 };
 #define NET_TCP_STATE_NAMES { "free", "SYN_SENT", "ESTABLISHED", "FIN_WAIT_1", "FIN_WAIT_2", \
-    "CLOSE_WAIT", "CLOSING", "LAST_ACK", "TIME_WAIT", "CLOSED", "LISTEN", "SYN_RCVD" }
+    "CLOSE_WAIT", "CLOSING", "LAST_ACK", "TIME_WAIT", "CLOSED", "LISTEN", "SYN_RCVD", \
+    "BOUND" }
 #define NET_STAT_SOCKS_MAX 48
 
 /* NET_ARP: one cache entry. */

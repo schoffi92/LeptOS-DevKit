@@ -17,6 +17,7 @@ set -e
 NODE_VERSION=v16.20.2             # V8 9.4.146.26, the one ports/v8 has
 HERE=$(cd "$(dirname "$0")" && pwd)
 DK=$(cd "$HERE/../.." && pwd)
+. "$DK/ports/deps.sh"
 WORK=${WORK:-$HERE/work}
 SRC=$WORK/node-$NODE_VERSION
 OUT=$SRC/out/Release
@@ -29,15 +30,16 @@ if [ "$1" = clean ]; then
     exit 0
 fi
 
-[ -f "$DK/lib/libc++.a" ] || { echo "build.sh: run ports/libcxx/build.sh first" >&2; exit 1; }
-[ -f "$UV/lib/libuv.a" ] || "$DK/ports/libuv/build.sh"
+use_port libcxx lib/libc++.a
+use_port libuv ports/libuv/dist/lib/libuv.a
 
 # ---- Sources -----------------------------------------------------------
 mkdir -p "$WORK"
 if [ ! -f "$SRC/.fetched" ]; then
     rm -rf "$SRC"
     echo "fetching node-$NODE_VERSION"
-    curl -fsSL "https://nodejs.org/dist/$NODE_VERSION/node-$NODE_VERSION.tar.xz" | tar -xJ -C "$WORK"
+    fetch_tar "https://nodejs.org/dist/$NODE_VERSION/node-$NODE_VERSION.tar.xz" \
+        576f1a03c455e491a8d132b587eb6b3b84651fc8974bb3638433dd44d22c8f49 "$WORK"
     # A repository of the source as it came, for git apply.
     ( cd "$SRC" && git init -q && git add -f -A . && \
       git -c user.name=build -c user.email=build@localhost commit -qm "node $NODE_VERSION" )
@@ -84,6 +86,7 @@ set -- --ninja --dest-os=linux --dest-cpu=x64 --cross-compiling \
     --without-node-snapshot --without-node-code-cache \
     --shared-libuv --shared-libuv-includes="$UV/include" \
     --shared-libuv-libpath="$UV/lib"
+fresh node "$OUT"           # (-MMD does not name LeptOS's headers)
 # Again only when these options change (or node.gyp, with the patch).
 STAMP="$* $CC_target $(cat "$DK/ports/v8/leptos.patch" "$HERE/leptos.patch" | cksum)"
 if [ ! -f "$OUT/build.ninja" ] || [ "$(cat .leptos-configured 2>/dev/null)" != "$STAMP" ]; then

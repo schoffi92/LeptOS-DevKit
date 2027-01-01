@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spreadsheets: libsheet.so</title>
+<style>
+body { font: 16px/1.5 system-ui, sans-serif; max-width: 52em; margin: 2em auto; padding: 0 1em;
+       color: #1d2330; background: #fbfbf8; }
+h1, h2, h3 { line-height: 1.2; margin-top: 1.6em; }
+h1 { border-bottom: 2px solid #d8a43a; padding-bottom: .2em; }
+code { font: 14px/1.4 ui-monospace, monospace; background: #eef0f3; padding: 0 .25em; border-radius: 3px; }
+pre { background: #1e2430; color: #e8eaee; padding: .8em 1em; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; color: inherit; padding: 0; }
+table { border-collapse: collapse; margin: 1em 0; }
+th, td { border: 1px solid #cfd4dc; padding: .3em .6em; text-align: left; vertical-align: top; }
+th { background: #eef0f3; }
+blockquote { border-left: 4px solid #cfd4dc; margin-left: 0; padding-left: 1em; color: #4a5160; }
+a { color: #2a5d9b; }
+nav { font-size: 14px; color: #6a7180; }
+</style>
+</head>
+<body>
+<nav><a href="../README.html">LeptOS devkit</a></nav>
+<h1 id="spreadsheets-libsheet-so">Spreadsheets: libsheet.so</h1>
+<p><code>libsheet.so</code> (<code>src/user/lib/sheet</code>, <code>sheet.h</code>) is a spreadsheet without a window: sheets of 1 048 576 rows and 16 384 columns, formulas with 223 functions, formats, styles, undo, sorting, series, charts, and XLSX, ODS and CSV files. The program <strong>Spreadsheet</strong> is built on it.</p>
+<pre><code>#include &lt;sheet.h&gt;
+
+ShBook *b = sh_new();
+ShSheet *s = sh_sheet(b, 0);
+sh_enter(s, 0, 0, &quot;12&quot;);                /* as if typed into A1 */
+sh_enter(s, 1, 0, &quot;=A1*2&quot;);             /* A2 */
+char t[SH_SHOWN];
+sh_shown(s, 1, 0, t, sizeof t, NULL);   /* &quot;24&quot; */
+sh_undo(b);
+sh_free(b);</code></pre>
+<p>Link with <code>-lsheet</code> (pkg-config: <code>leptos-sheet</code>). A book is one thread's at a time. Rows and columns count from 0.</p>
+<p>A formula may have brackets 200 deep and 1500 operators in a row, and is evaluated by functions that call themselves: give the program a main stack of 1 MB or more (<code>const size_t posix_stack_size = 4u &lt;&lt; 20;</code>).</p>
+<h2 id="what-is-typed">What is typed</h2>
+<p><code>sh_enter</code> takes what a user types; <code>sh_input</code> gives it back for editing.</p>
+<table><thead><tr><th>Typed</th><th>It is</th></tr></thead><tbody><tr><td><code>=A1+1</code></td><td>a formula; <code>sh_enter_why</code> says what is wrong with a bad one, and the cell stays as it was</td></tr><tr><td><code>{=SUM(LEN(A1:A9))}</code></td><td>an array formula: value by value everywhere. In arguments that take ranges, as SUMPRODUCT's, this happens without the brackets</td></tr><tr><td><code>1,234.5</code>, <code>50%</code>, <code>$12</code>, <code>2027-03-15</code>, <code>13:45</code></td><td>a number, and the cell gets the format, if it has none</td></tr><tr><td><code>TRUE</code>, <code>FALSE</code></td><td>the logical values</td></tr><tr><td><code>&#x27;007</code></td><td>text, whatever it looks like. So is all in a cell with the format <code>@</code></td></tr><tr><td>anything else</td><td>text</td></tr></tbody></table>
+<p><code>sh_set_locale</code> chooses the language of numbers and dates: <code>en</code>, <code>hu</code>, <code>de</code>, <code>fr</code>. Where the decimal sign is a comma, a formula's arguments are separated by <code>;</code>. The functions' names are the English ones in all of them.</p>
+<h2 id="formulas">Formulas</h2>
+<p>Operators, from what binds most: <code>:</code>, <code>%</code>, <code>-</code> (sign), <code>^</code>, <code>*</code> <code>/</code>, <code>+</code> <code>-</code>, <code>&amp;</code>, and the comparisons. As in Excel <code>-2^2</code> is 4 and <code>2^3^2</code> 64.</p>
+<p>References: <code>A1</code>, <code>$A$1</code>, <code>A1:B9</code>, <code>A:C</code>, <code>3:5</code>, <code>Sheet2!A1</code>, <code>&#x27;My sheet&#x27;!A1:B2</code>, and names (<code>sh_name_set</code>).</p>
+<p>Of a range where one value is wanted, the one in the formula's own row or column counts. Text that reads as a number counts as one in <code>&quot;3&quot;+1</code>, but not when a function goes through a range. Text is compared without regard to capitals.</p>
+<p>Errors: <code>#DIV/0!</code>, <code>#VALUE!</code>, <code>#REF!</code> (a cell that is gone), <code>#NAME?</code> (a function or name nobody knows), <code>#NUM!</code>, <code>#N/A</code>, <code>#NULL!</code>, and <code>#CIRC!</code>: the cell needs its own result.</p>
+<p><code>sh_function(i, &amp;args, &amp;about)</code> lists the functions with a line about each. They follow Excel; differences:</p>
+<ul><li><code>CEILING</code> and <code>FLOOR</code> with signs that differ round as Excel 2010 does.</li><li>Results of several values are not spilled into the cells beside.</li><li><code>SUBTOTAL</code> passes over other <code>SUBTOTAL</code>s in its range and over rows a filter hides; its codes from 101 on pass over rows hidden by hand too.</li></ul>
+<p>A formula in a file with functions we do not know keeps its text and gives <code>#NAME?</code>.</p>
+<h2 id="recalculation">Recalculation</h2>
+<p>Each range a formula names knows who listens to it, so a change calculates only what depends on it: 40 000 formulas in a chain take well under a second. <code>sh_hold(b, 1)</code> puts that off while much is changed. <code>RAND</code>, <code>NOW</code>, <code>TODAY</code>, <code>OFFSET</code> and <code>INDIRECT</code> are calculated at every change.</p>
+<h2 id="undo">Undo</h2>
+<p>Every call is one step; those between <code>sh_begin</code> and <code>sh_end</code> are one together. The last 200 steps are kept.</p>
+<h2 id="xlsx-and-ods">XLSX and ODS</h2>
+<pre><code>char why[200];
+ShBook *b = sh_open(&quot;a.xlsx&quot;, &quot;en&quot;, why, sizeof why);
+if (sh_lost(b) &amp; SH_LOST_PICTURES) ...  /* saving would lose them */
+sh_save(b, &quot;a.ods&quot;, why, sizeof why);   /* by the name&#x27;s end */</code></pre>
+<p><code>sh_open</code> looks at what is in the file, not at its name. <code>sh_save</code> writes beside the old file and puts the new one in its place when it is complete; the file keeps its mode and owner.</p>
+<p>Kept both ways: values, formulas with their results, array formulas, names, styles, number formats, sizes, hidden rows, columns and sheets, merged cells, frozen panes, the filter's range, paper, margins, header and footer, rows repeated on every page, and charts (columns, bars, lines, areas, pie, scatter).</p>
+<p>Not kept: pictures, comments, conditional formats, checks of what may be typed, pivot tables, macros, links, other kinds of charts, and looks that change inside a cell's text, tables, print areas, protection and groups of rows (<code>SH_LOST_TABLES</code>, <code>SH_LOST_OTHER</code>). <code>sh_lost</code> says which of them the opened file had, so that a program can warn before it saves over it. The conditions of a filter are not read either: hidden rows stay hidden.</p>
+<p>A formula unknown here is written back as it was, with its last result. Files with a password and old <code>.xls</code> files are refused with a message.</p>
+<h2 id="csv">CSV</h2>
+<p><code>sh_read_csv</code> finds out the separator (<code>,</code> <code>;</code> tab <code>|</code>) and the character set (UTF-8, UTF-16, else Windows-1250 or 1252 by the language). In a language with a decimal comma, a comma between digits parts no cells when another separator fits. <code>sh_write_csv</code> writes <code>;</code> there. <code>007</code>, <code>+3612345</code> and what stands in quotes stay text. <code>sh_write_csv</code> writes the cells as shown, in UTF-8.</p>
+<h2 id="files">Files</h2>
+<table><thead><tr><th>File</th><th>What</th></tr></thead><tbody><tr><td><code>text.c</code></td><td>numbers, dates, formats: read and shown</td></tr><tr><td><code>expr.c</code></td><td>formulas read, written, moved</td></tr><tr><td><code>book.c</code></td><td>sheets, cells, styles, names, the journal</td></tr><tr><td><code>calc.c</code></td><td>what depends on what; the order of calculation</td></tr><tr><td><code>eval.c</code>, <code>funcs.c</code>, <code>funcs2.c</code></td><td>values, operators, functions</td></tr><tr><td><code>edit.c</code></td><td>rows and columns, copy, move, series, sort, find</td></tr><tr><td><code>props.c</code></td><td>paper, filter, charts, the book's font</td></tr><tr><td><code>xlsx.c</code>, <code>ods.c</code>, <code>files.c</code></td><td>XLSX and ODS files, with <code>liboffice.so</code>'s zip and XML</td></tr><tr><td><code>csv.c</code></td><td>CSV</td></tr></tbody></table>
+<p>Test: <code>sheettest</code>, at every boot; <code>sheettest &#x27;SUM(1,2)&#x27;</code> prints one formula's result, <code>--dump FILE</code> all of a file as text, and <code>--convert FROM TO</code> turns one kind into another.</p>
+</body>
+</html>

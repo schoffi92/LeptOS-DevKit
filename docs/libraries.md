@@ -11,12 +11,18 @@ programs' own build files work unchanged.
 
 | Library | Headers | pkg-config | About it |
 |---|---|---|---|
-| `libc.so` | the C library (newlib), POSIX (`leptos/`, searched first), `rat/` (the system's messages and services), and `<lept/fs.h>`, `pty_client.h`, `userdir.h`, `tz.h`, `netconf.h`, `rootrun.h` | none: always linked | `c-apps.md`, `threads.md`, `virtual-machines.md` (`<hvm.h>`) |
+| `libc.so` | the C library (newlib), POSIX (`leptos/`, searched first), `rat/` (the system's messages and services), and `<lept/fs.h>`, `pty_client.h`, `userdir.h`, `tz.h`, `netconf.h`, `rootrun.h`, `keepfile.h` (to save a file so that the old one is there until the new one is complete) | none: always linked | `c-apps.md`, `threads.md`, `virtual-machines.md` (`<hvm.h>`) |
 | `libgfx.so` | `gfx.h`, `image.h`, `audio.h`, `audiodec.h`; `<lept/utf8.h>`, `uitheme.h`, `uifont.h`, `theme.h`, `textfield.h`, `ttf.h`, `xml.h`, `uiform.h`, `termline.h`, `inputcfg.h`, `padcfg.h`, `displaycfg.h` | `leptos-gfx` | `gfx_api.md` |
 | `libmgf.so` | `mgf.h` | `leptos-mgf` | `mgf.md`: widgets, layouts, menus, dialogs, Qt Designer forms |
 | `libgame.so` | `lgame.h` | `leptos-game` | `porting-games.md`: achievements, stats, saves, time played |
 | `libsound.so` | `lsound.h` | `leptos-sound` | `sound.md`: sound cards, effects and recorders in software |
 | `libimage.so` | `image.h` | `leptos-image` | `gfx_api.md` |
+| `liblept2d.so`, `libtextlayout.so`, `libpdfout.so` | `lept2d.h`, `textlayout.h`, `pdfout.h` | `leptos-lept2d`, `leptos-textlayout`, `leptos-pdfout` | `lept2d.md`: vector drawing; paragraphs set into lines; writing PDF files |
+| `liboffice.so` | `doc.h`, `officefile.h` | `leptos-office` | `office.md`: DOCX and ODT documents set into pages; the archives and XML inside office files |
+| `libsheet.so` | `sheet.h` | `leptos-sheet` | `sheet.md`: spreadsheets without a window: cells, formulas, formats, undo, charts, XLSX, ODS and CSV files |
+| `libmail.so` | `mail.h` | `leptos-mail` | `mail.md`: electronic mail: messages read and written, IMAP, SMTP, a folder's copy on this computer |
+| `libpim.so` | `pim.h` | `leptos-pim` | `pim.md`: calendars and contacts: iCalendar and vCard, events that repeat, a copy on this computer, CalDAV and CardDAV |
+| `libprint.so` | `print.h` | `leptos-print` | `printing.md`: printing: printers found and asked, pages drawn with `lept2d.h`, the print dialog |
 | `libaudiodec.so` | `audiodec.h` | `leptos-audiodec` | `gfx_api.md` |
 | `libintl.so` | `libintl.h` | `leptos-intl` | gettext's API |
 | `libtls.so` | `<lept/tls.h>`, `<lept/httpc.h>` (LeptOS's TLS client and HTTP), `openssl/` (a subset of OpenSSL 3's client API, over Mbed TLS) | `leptos-tls`, `openssl`, `libssl`, `libcrypto` | the headers; the subset's limits are at the top of `openssl/ssl.h` |
@@ -31,10 +37,14 @@ programs' own build files work unchanged.
 | `libGL.so`, `libGLU.so` | `GL/gl.h`, `GL/glu.h`, `GL/lept.h` | `gl`, `glu` | `opengl.md` |
 | `libavcodec.so` ... `libavdevice.so`, `libdav1d.so` | `libavcodec/` ... `libavdevice/`, `dav1d/` | `libavutil`, `libswresample`, `libswscale`, `libavcodec`, `libavformat`, `libavfilter`, `libavdevice`, `dav1d` | `video.md` |
 | `libcjson.so` | `cJSON.h` | `libcjson` | cJSON 1.7.19 |
+| `libexpat.so` | `expat.h` | `expat` | expat 2.11.0: reading XML |
 | `liblua.so` | `lua.h`, `lauxlib.h`, `lualib.h` | `lua`, `lua5.5` | Lua 5.5.1 |
 | `libffi.so` | `ffi.h` | `libffi` | libffi 3.8.3 |
 | `libmonocypher.so` | `monocypher.h`, `monocypher-ed25519.h` | `monocypher` | Monocypher 4.0.3 |
 | `libtcc.so` | `libtcc.h` | `libtcc` | TinyCC as a library: compile C in memory (`tinycc.md`) |
+
+From C++, include Lua's and FFmpeg's headers inside `extern "C" { }`, as those
+projects want it; all others do that themselves.
 
 LeptOS's own headers are in `lept/` because their names (`utf8.h`,
 `tls.h`, `fs.h`, `theme.h`) are common in other projects; the older five

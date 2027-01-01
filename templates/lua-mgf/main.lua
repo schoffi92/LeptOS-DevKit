@@ -45,11 +45,8 @@ local function may_discard()
 end
 
 local function save_to(path)
-  local f = io.open(path, "wb")
-  if not f then return false end
-  local ok = f:write(editor:text())
-  f:close()
-  if not ok then return false end
+  -- sys.savefile: a full disk or a power cut leaves the old file as it was.
+  if not sys.savefile(path, editor:text()) then return false end
   filename, modified = path, false
   show_status()
   return true

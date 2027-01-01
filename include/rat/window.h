@@ -54,6 +54,11 @@
    WIN_EVENT_RESIZE with WIN_MSG_RESIZE (libgfx does: gfx_open_resizable).
    WIN_STYLE_KIND takes the option off again. */
 #define WIN_STYLE_RESIZABLE 0x100
+/* An option ORed into a DIALOG's style: the program that started this one
+   waits for it (a message box, a file dialog). While the dialog is up, that
+   program's windows stay behind it, and a click on them brings the dialog to
+   the front instead of reaching them. Only for a parent of the same user. */
+#define WIN_STYLE_MODAL 0x200
 #define WIN_STYLE_KIND(style) ((style) & 0xFF)
 
 struct win_create_request {
@@ -195,6 +200,18 @@ struct win_warp_reply {
     int64_t status;                 /* 0, RAT_EINVAL, or RAT_EBUSY */
 };
 
+/* WIN_TITLE: another title for one of your windows. */
+#define WIN_TITLE 17
+
+struct win_title_request {
+    uint32_t op;                    /* WIN_TITLE */
+    uint32_t window;
+    char title[WINDOW_TITLE_MAX];
+};
+struct win_title_reply {
+    int64_t status;                 /* 0, or RAT_EINVAL */
+};
+
 /*
  * WIN_SHOT: a copy of what is on the screen, for screenshots. What: the
  * whole screen (WIN_SHOT_SCREEN), or the focused window with its frame
@@ -226,6 +243,46 @@ struct win_shot_reply {
     int64_t status;                 /* 0, or a negative RAT_E* code */
     int32_t x, y;                   /* where the picture is on the screen */
     int32_t width, height;
+};
+
+/*
+ * WIN_LIST: the windows there are, the frontmost first, for debugging and
+ * tests (the wndls command). It only tells; there is no way to change another
+ * program's window. As titles may be private, it is for the session's user
+ * and root (RAT_EPERM), and for nobody while the password prompt is up or the
+ * screen is locked (RAT_EBUSY). The password prompt is not a window: it is
+ * never in the list.
+ */
+#define WIN_LIST 18
+#define WIN_LIST_MAX 32
+
+#define WIN_LIST_FOCUSED   1
+#define WIN_LIST_MINIMISED 2
+#define WIN_LIST_HIDDEN    4        /* by "show the desktop" (Super+D) */
+#define WIN_LIST_MAXIMISED 8
+#define WIN_LIST_DIALOG    16
+#define WIN_LIST_DESKTOP   32       /* the desktop itself */
+#define WIN_LIST_TOAST     64       /* a notification */
+
+struct win_list_entry {
+    uint64_t pid;                   /* the program's, and its user */
+    uint32_t uid;
+    uint32_t id;                    /* the window's number */
+    uint32_t flags;                 /* WIN_LIST_* bits */
+    int32_t x, y, width, height;    /* all of it, with its frame */
+    int32_t content_x, content_y;   /* what the program draws in */
+    int32_t content_width, content_height;
+    char title[WINDOW_TITLE_MAX];
+    uint32_t reserved;
+};
+struct win_list_request {
+    uint32_t op;                    /* WIN_LIST */
+};
+struct win_list_reply {
+    int64_t status;                 /* 0, RAT_EPERM or RAT_EBUSY */
+    uint32_t count;                 /* window[0..count) */
+    uint32_t reserved;
+    struct win_list_entry window[WIN_LIST_MAX];
 };
 
 /*
@@ -280,8 +337,9 @@ struct win_focus_reply {
  * WIN_GRAB: take (grab=1) or release (grab=0) exclusive input -- a screen lock.
  * While a window holds the grab the server keeps it focused and on top, sends
  * every key and mouse event to it alone, and ignores Alt-Tab and clicks aimed
- * at other windows. Only root may grab (the login greeter, for the lock
- * screen); the grab also ends if the window closes.
+ * at other windows, which are not drawn either. Only root may grab (the login
+ * greeter, for the login and the lock screen); the grab also ends if the
+ * window closes.
  */
 #define WIN_GRAB 5
 
@@ -291,6 +349,22 @@ struct win_grab_request {
     uint32_t grab;                  /* 1 = take the grab, 0 = release it */
 };
 struct win_grab_reply {
+    int64_t status;                 /* 0, or a negative RAT_E* code */
+};
+
+/*
+ * WIN_LOGIN: whose session starts now. Only that user (and root) may open the
+ * desktop window, which makes its owner the session's user: who may copy the
+ * screen, change its mode, and so on. Root only: the greeter says so at each
+ * login, and WIN_NO_SESSION (nobody) while it shows the login screen.
+ */
+#define WIN_LOGIN 19
+
+struct win_login_request {
+    uint32_t op;                    /* WIN_LOGIN */
+    uint32_t uid;                   /* the user, or WIN_NO_SESSION */
+};
+struct win_login_reply {
     int64_t status;                 /* 0, or a negative RAT_E* code */
 };
 
@@ -517,6 +591,7 @@ struct win_focus_event {
 #define WIN_HOTKEY_GAMES       7    /* Super+G: the game being played, or the couch view */
 #define WIN_HOTKEY_COPY_SCREEN 8    /* Ctrl+PrtSc: the screen, onto the clipboard */
 #define WIN_HOTKEY_COPY_WINDOW 9    /* Ctrl+Alt+PrtSc: the active window, likewise */
+#define WIN_HOTKEY_MENU       10    /* a click on the system's name in the strip: the desktop's menu */
 
 struct win_hotkey_event {
     uint32_t window;

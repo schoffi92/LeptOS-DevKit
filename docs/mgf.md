@@ -84,9 +84,15 @@ its parent: `mgf_button(parent, "OK")`. The parent owns it:
 widget goes it emits `MGF_DESTROYED`, the place to free what you hung on
 it (`mgf_set_user`).
 
+A handler may destroy any widget, also its own, the one around it, or the
+running dialog (which ends as if cancelled). The widget is off the screen
+at once and `mgf_find`, `mgf_first_child` and `mgf_next_sibling` pass over
+it; `MGF_DESTROYED` and the freeing come when the event is over.
+
 **Signals.** `mgf_on(w, MGF_CLICKED, fn, data)` calls `fn(w, data)` each
 time. Several handlers may listen to one signal; they run in the order
-they were connected. The signals:
+they were connected. A handler may disconnect itself or others
+(`mgf_off`). The signals:
 
 | Signal | When |
 |---|---|
@@ -211,9 +217,10 @@ LeptOS program does ([localization.md](localization.md)).
 | `mgf_checkbox`, `mgf_radio` | `mgf_checked`, `mgf_set_checked`; radios in one parent: one is on |
 | `mgf_groupbox(parent, title)` | a frame with a title, holding a layout |
 | `mgf_image(parent, path)` | a picture (PNG, JPEG, ... : libimage); `mgf_image_set` |
+| `mgf_stream(parent)` | a picture the program draws itself, again and again: a game, a film ([below](#pictures-that-move)) |
 | `mgf_separator` | a line |
-| `mgf_lineedit` | a line of text; `_set_password`, `_set_max`, `_set_placeholder` |
-| `mgf_textedit` | text of many lines: selection, clipboard, the wheel; `_set_readonly` |
+| `mgf_lineedit` | a line of text; `_set_password`, `_set_max`, `_set_placeholder`; `_set_room` for more than 1023 bytes |
+| `mgf_textedit` | text of many lines: selection, clipboard, the wheel; `_set_readonly`, `_set_wrap` (long lines go on below), `_set_caret` |
 | `mgf_spinbox`, `mgf_slider`, `mgf_progress` | numbers: `mgf_value`, `mgf_set_value`, `mgf_set_range`; `mgf_slider_set_color` |
 
 **Lists**: `mgf_listbox` (one column) and `mgf_listview` (columns with a
@@ -221,7 +228,8 @@ header: click to sort, drag an edge to resize), both "lists":
 `mgf_list_add_column`, `_add`, `_set_cell`, `_cell`, `_set_icon`,
 `_set_data`, `_data`, `_remove`, `_clear`, `_count`, `_current`,
 `_set_current`, `_set_multi`, `_selected`, `_select`, `_row_at`, `_sort`,
-`_sort_column`; `mgf_list_set_virtual(list, rows, cell, data)` for rows
+`_sort_column`; `mgf_list_set_strong` (rows written bold),
+`mgf_list_set_icons` (icons for virtual rows); `mgf_list_set_virtual(list, rows, cell, data)` for rows
 the program holds (millions: only those in view are asked for).
 `mgf_compare_natural` sorts as people expect ("file2" before "file10").
 **Combo boxes**: `mgf_combobox`, `mgf_combo_add`, `_clear`, `_count`,
@@ -247,6 +255,44 @@ not read yet: fill it on `MGF_EXPANDING`, `mgf_tree_event_item`),
 | `mgf_splitter(parent, flags)`, `_set_pos`, `_pos` | two panes and a bar to drag; hide one and the other takes it all |
 | `mgf_scrollarea`, `_set_widget`, `_scroll_to`, `_offset` | a view on something bigger |
 | `mgf_shortcut(win, "Ctrl+Shift+S", fn, data)` | a key anywhere in the window |
+
+## Pictures that move
+
+`mgf_stream` shows pixels the program holds, at any size:
+
+```c
+static uint32_t frame[320 * 200];               /* 0x00RRGGBB: B, G, R, unused in memory */
+
+MgfWidget *view = mgf_stream(col);
+mgf_set_stretch(view, 1);
+mgf_stream_set_pixels(view, frame, 320, 200, 0);        /* 0: rows follow each other */
+mgf_stream_set_scale(view, MGF_SCALE_KEEP);
+
+static void tick(void *data) { draw(frame); mgf_stream_show(view); }
+mgf_timer(28, 1, tick, NULL);
+```
+
+| `mgf_stream_set_scale` | |
+|---|---|
+| `MGF_SCALE_NONE` | its own size, in the middle; what does not fit is cut off |
+| `MGF_SCALE_KEEP` | as big as it fits, proportions kept (at the start) |
+| `MGF_SCALE_FILL` | over the whole widget |
+| `\| MGF_SCALE_SHARP` | pixels keep their edges (pixel art, best at 2x, 3x...); without it they are smoothed |
+
+- It is double buffered without a second buffer to manage: your pixels are
+  the one being drawn, the window holds the one being seen, and
+  `mgf_stream_show` brings the new frame over. MGF does not copy or free
+  your pixels, so they must live as long as the widget shows them.
+- A program that finishes frames elsewhere (a decoder's thread) keeps two
+  buffers and gives the finished one with `mgf_stream_set_pixels`, in MGF's
+  thread.
+- `mgf_stream_set_border` colours the bars beside the picture (black);
+  `mgf_stream_at` turns a click's place into the picture's pixel.
+- The mouse and keys go on to the parent: put it in a widget of your own
+  to get them.
+
+A program without MGF has the same scaling in libgfx: `gfx_fit` and
+`gfx_scale` (`gfx.h`). Doom's full screen uses them.
 
 ## Qt Designer forms
 
@@ -413,7 +459,7 @@ Two things to mind:
 | `src/user/lib/mgf/mgf_window.c` | windows, input, the loop, timers, popups |
 | `src/user/lib/mgf/mgf_layout.c`, `mgf_dist.c` | box, grid and form layouts |
 | `src/user/lib/mgf/mgf_paint.c` | painting, clipping, the theme's parts |
-| `src/user/lib/mgf/mgf_controls.c`, `mgf_input.c`, `mgf_textedit.c`, `mgf_image.c` | the controls |
+| `src/user/lib/mgf/mgf_controls.c`, `mgf_input.c`, `mgf_textedit.c`, `mgf_image.c`, `mgf_stream.c` | the controls |
 | `src/user/lib/mgf/mgf_list.c`, `mgf_tree.c`, `mgf_scroll.c`, `mgf_sort.c` | lists, trees, scrolling |
 | `src/user/lib/mgf/mgf_menu.c`, `mgf_frame.c`, `mgf_shortcut.c`, `mgf_keys.c`, `mgf_keyname.c` | menus, tool and status bars, tabs, splitter, shortcuts, key names |
 | `src/user/lib/mgf/mgf_dialog.c` | dialogs, the system's dialogs |

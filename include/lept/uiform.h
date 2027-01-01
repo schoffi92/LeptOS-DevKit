@@ -121,6 +121,7 @@ struct uf_layout {
     int kind;
     int first;                  /* its first item, or -1 */
     int rows, cols;
+    const char *rowstretch;     /* a grid's, as Designer writes it: "0,1,0"; or NULL */
 };
 
 struct uf_form {

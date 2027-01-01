@@ -87,6 +87,11 @@ int gfx_open_resizable_at(struct gfx_window *w, int x, int y, int width, int hei
    maximise). For message boxes, pickers and other transient dialogs. */
 int gfx_open_dialog(struct gfx_window *w, int width, int height, const char *title);
 
+/* The same for a program that is itself a dialog of the one that started it
+   and waits for it (/bin/msgbox, /bin/filedlg): that program's windows stay
+   behind this one and take no clicks until it closes. */
+int gfx_open_modal(struct gfx_window *w, int width, int height, const char *title);
+
 /* A borderless overlay (right-click menu, tooltip) at (x,y); stacks on top.
    Dismiss it (gfx_close) when it loses focus (WIN_EVENT_FOCUS, focused == 0). */
 int gfx_open_plain(struct gfx_window *w, int x, int y, int width, int height, const char *title);
@@ -149,6 +154,10 @@ int gfx_request_focus(struct gfx_window *w);
    the server keeps the window focused and on top and routes all input to it. */
 int gfx_grab(struct gfx_window *w, int on);
 
+/* Whose session starts now (WIN_LOGIN): only that user, and root, may open the
+   desktop window. WIN_NO_SESSION: nobody else. Root only (the greeter). */
+int gfx_login_user(uint32_t uid);
+
 /* The pointer over a window (a game): GFX_POINTER_HIDE hides it over the
    content; GFX_POINTER_RELATIVE holds it (hidden, still) and sends every
    movement as a WIN_MOUSE_MOVE with dx, dy: mouse look. The window must
@@ -163,6 +172,10 @@ int gfx_capture_pointer(struct gfx_window *w, int mode);
    The window gets a WIN_MOUSE_MOVE there. 0, or RAT_EBUSY if not focused. */
 int gfx_warp_pointer(struct gfx_window *w, int x, int y);
 
+/* Another title for the window: the first WINDOW_TITLE_MAX - 1 bytes of
+   it, whole characters. 0 or a negative RAT_E*. */
+int gfx_set_title(struct gfx_window *w, const char *title);
+
 /* Hand the display server a look to draw (desktop background, title bars).
    The server accepts it only from the session's own user. Returns 0 or a
    negative RAT_E*. */
@@ -172,7 +185,8 @@ int gfx_set_appearance(struct gfx_window *w, const struct appearance *look,
 /* File dialogs. Each spawns /bin/filedlg, blocks until the user is done
    (modal), and on OK fills `out` with the chosen absolute path and returns 0;
    returns 1 if cancelled, or a negative error. `filter` is a comma-separated
-   extension list (".bmp,.png") or "*"; `startdir` an absolute path or NULL. */
+   extension list (".bmp,.png") or "*"; `startdir` an absolute path or NULL
+   (the user's home); when saving it may end in a file name to offer. */
 int gfx_file_dialog(const char *mode, const char *filter, const char *startdir,
                     char *out, size_t outsz);
 int gfx_open_file(const char *filter, const char *startdir, char *out, size_t sz);
@@ -260,6 +274,26 @@ void gfx_fill(struct gfx_window *w, int x, int y, int width, int height, uint32_
    rect (dx,dy,dw,dh), scaled nearest-neighbour and alpha-blended; clipped. */
 void gfx_blit(struct gfx_window *w, int dx, int dy, int dw, int dh,
               const uint8_t *src, int sw, int sh);
+
+/* Scaling a picture that changes all the time, a game's or a film's frames
+   (libgfx 2.10). gfx_fit says where a picture of sw x sh goes in a box of
+   w x h, in its middle: GFX_FIT_NONE at its own size (x and y are negative
+   if it is bigger: what is outside is cut off), GFX_FIT_KEEP as big as it
+   fits with its proportions kept, GFX_FIT_FILL over the whole box. 0 if a
+   size is not positive. */
+#define GFX_FIT_NONE 0
+#define GFX_FIT_KEEP 1
+#define GFX_FIT_FILL 2
+int gfx_fit(int sw, int sh, int w, int h, int mode, int *x, int *y, int *fw, int *fh);
+
+/* Draw the picture src (0x??RRGGBB: B, G, R, unused in memory; stride
+   pixels from one row to the next) over the window's rectangle (dx, dy,
+   dw, dh), at any size. smooth: neighbouring pixels are mixed; 0 takes the
+   nearest, for sharp edges, which is best at 2x, 3x... clip: draw only
+   inside this box of the window; NULL: all of it. */
+struct gfx_box { int x, y, w, h; };
+void gfx_scale(struct gfx_window *w, const struct gfx_box *clip, int dx, int dy, int dw, int dh,
+               const uint32_t *src, int sw, int sh, int stride, int smooth);
 
 /* Mark a rectangle changed after writing its pixels directly (through
    w->pixels), so the next gfx_show sends it. */

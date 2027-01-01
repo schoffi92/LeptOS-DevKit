@@ -73,6 +73,7 @@ any launch. Two related fields:
 | NetSurf | `.html .htm .xhtml .png .jpg .jpeg .gif .bmp` |
 | Links | `.html .htm` |
 | EPUB Reader | `.epub` |
+| Documents | `.docx .odt` |
 | Jukebox | `.mp3 .flac .ogg .oga .wav .m3u .m3u8` |
 | Markdown Editor | `.md .markdown` |
 | Edit | `.txt .md .lua .c .h .json .xml .ui .css .conf .ini .cfg .log .csv .sh .desktop` |

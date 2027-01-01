@@ -65,13 +65,13 @@ const (
 )
 
 type Stat_t struct {
-	Dev     int16
-	Ino     uint16
+	Dev     uint64
+	Ino     uint64
 	Mode    uint32
 	Nlink   uint16
 	Uid     uint16
 	Gid     uint16
-	Rdev    int16
+	Rdev    uint64
 	Size    int64
 	Atim    Timespec
 	Mtim    Timespec
@@ -86,16 +86,15 @@ type Flock_t struct {
 	Whence    int16
 	Start     int64
 	Len       int64
-	Pid       int16
-	Xxx       int16
+	Pid       int32
 	Pad_cgo_0 [4]byte
 }
 
 type Dirent struct {
-	Ino       uint16
+	Ino       uint64
 	Type      uint8
 	Name      [256]int8
-	Pad_cgo_0 [1]byte
+	Pad_cgo_0 [7]byte
 }
 
 type Utsname struct {

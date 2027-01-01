@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mail</title>
+<style>
+body { font: 16px/1.5 system-ui, sans-serif; max-width: 52em; margin: 2em auto; padding: 0 1em;
+       color: #1d2330; background: #fbfbf8; }
+h1, h2, h3 { line-height: 1.2; margin-top: 1.6em; }
+h1 { border-bottom: 2px solid #d8a43a; padding-bottom: .2em; }
+code { font: 14px/1.4 ui-monospace, monospace; background: #eef0f3; padding: 0 .25em; border-radius: 3px; }
+pre { background: #1e2430; color: #e8eaee; padding: .8em 1em; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; color: inherit; padding: 0; }
+table { border-collapse: collapse; margin: 1em 0; }
+th, td { border: 1px solid #cfd4dc; padding: .3em .6em; text-align: left; vertical-align: top; }
+th { background: #eef0f3; }
+blockquote { border-left: 4px solid #cfd4dc; margin-left: 0; padding-left: 1em; color: #4a5160; }
+a { color: #2a5d9b; }
+nav { font-size: 14px; color: #6a7180; }
+</style>
+</head>
+<body>
+<nav><a href="../README.html">LeptOS devkit</a></nav>
+<h1 id="mail">Mail</h1>
+<p><strong>Mail</strong> (<code>mail</code>, a pack) reads and writes electronic mail: accounts over IMAP and SMTP, folders, conversations, attachments. Below it is <code>libmail.so</code>, for programs of your own (from "The library" on).</p>
+<h2 id="an-account">An account</h2>
+<p>The first start asks for one: name, address, password. For Gmail, Fastmail, iCloud, Yahoo and GMX the servers are known; for others they are on the Servers tab. OK tries to log in before it keeps the account.</p>
+<ul><li>Gmail, Fastmail, iCloud and Yahoo want an <em>app password</em>, made on their web pages, not the usual one.</li><li><strong>Outlook.com, Hotmail and Microsoft 365 do not work</strong>: Microsoft takes no passwords from mail programs any more, and Mail has no OAuth sign-in.</li></ul>
+<p>The accounts are in <code>~/.config/mail/accounts</code>, <strong>with their passwords, not encrypted</strong>; only their user may read the file. The folders' copies are in <code>~/.local/share/mail</code>: the newest 5000 messages' heads of each folder opened, and the messages that were read. Without a connection these can still be read. What is marked, moved or deleted without one waits (in the account's <code>%todo</code>), also over the program's end, and is done with the next connection.</p>
+<p>A password the server refused is not tried again by itself (that locks accounts): F5 tries it again, and so does a change of the account.</p>
+<h2 id="reading">Reading</h2>
+<table><thead><tr><th>Keys</th><th></th></tr></thead><tbody><tr><td>F5</td><td>check for mail (new mail in the inbox also comes by itself, with a notification, while Mail runs)</td></tr><tr><td>F8</td><td>on in this message, then the next unread one</td></tr><tr><td>Ctrl+R, Ctrl+Shift+R, Ctrl+L</td><td>reply, reply to all, forward</td></tr><tr><td>Del, Ctrl+E, Ctrl+J, Ctrl+M</td><td>trash, archive, junk, another folder</td></tr><tr><td>Ctrl+G, Ctrl+Shift+U</td><td>flag, unread again</td></tr><tr><td>Ctrl+F</td><td>search: what is here at once, then the server's answer (also inside the messages); Esc ends it</td></tr><tr><td>Ctrl+Shift+F</td><td>find in the message shown</td></tr><tr><td>Ctrl+U</td><td>the message as it came</td></tr></tbody></table>
+<p>Unread messages are bold. The marks before a message: a star (flagged), an arrow (answered), a clip (it has files). View, Conversations puts messages that answer each other together. A click on a column's title sorts.</p>
+<p><strong>Pictures on the net are not fetched</strong> unless asked for: fetching them tells the sender that, when and where the message was read. Nothing in a message runs. A link shows its real address in the status bar and asks before the browser opens. Attachments are opened from a copy in a directory of their own under <code>/tmp</code>, which goes when Mail ends. An invitation (<code>invitation.ics</code>) opens in Calendar.</p>
+<p>How HTML looks: <a href="office.html"><code>docs/office.md</code></a>, "HTML". View, Plain Text shows the text alone.</p>
+<p><code>mail mailto:ann@example.org</code> begins a message, <code>mail FILE.eml</code> shows one from a file (Files does it too). The copies belong to one running Mail; a second one started so only shows or writes, and cannot change the accounts.</p>
+<h2 id="writing">Writing</h2>
+<p>While an address is typed, those of the contacts are offered (<a href="pim.html"><code>docs/pim.md</code></a>): Down and Up choose, Enter takes one, Esc puts the list away. Message, Add the Writer to the Contacts keeps an address for later.</p>
+<p>Ctrl+Enter sends, Ctrl+S puts a draft on the server; a double click on it in Drafts goes on with it. Messages are plain text: a draft that another program wrote with formatting goes on as text, and its original stays on the server. The window stays until the server took the message (it may take ten minutes to say so): if it did not, nothing is lost. A copy, with its Bcc, goes into the Sent folder, unless the server does that itself (Gmail, Yahoo: the account's More tab).</p>
+<h2 id="the-program-s-sources">The program's sources</h2>
+<p><code>src/user/apps/mail</code>: <code>mail.c</code> (the window), <code>view.c</code> (a message), <code>compose.c</code>, <code>people.c</code> (the contacts), <code>accounts.c</code>, <code>worker.c</code> (the threads). <code>mail --test</code> is among the boot tests: it works on made-up folders, without a server.</p>
+<h1 id="the-library">The library</h1>
+<p><code>libmail.so</code> (<code>src/user/lib/mail</code>, header <code>mail.h</code>) is electronic mail without a window: it reads and writes messages, talks to IMAP and SMTP servers, and keeps a copy of a folder on this computer. In the devkit: <code>#include &lt;mail.h&gt;</code>, <code>pkg-config --cflags --libs leptos-mail</code>.</p>
+<p>All text it gives and takes is UTF-8. What it allocates for the caller is freed with <code>free()</code>. It has no global state; a connection or a message belongs to one thread at a time (only <code>imap_wake</code> and <code>imap_abort</code> may come from another).</p>
+<table><thead><tr><th>File</th><th>What is in it</th></tr></thead><tbody><tr><td><code>text.c</code>, <code>charsets.h</code></td><td>base64, quoted-printable, 29 one-byte character sets, UTF-16 and UTF-32, encoded words, dates, HTML as plain text</td></tr><tr><td><code>cjk.c</code></td><td>the tables of the two-byte sets, made by <code>tools/mkcjk.py</code></td></tr><tr><td><code>mime.c</code></td><td>a message's headers and parts, addresses, writing a message</td></tr><tr><td><code>net.c</code></td><td>a TCP connection read by lines, with TLS from the start or later</td></tr><tr><td><code>imap.c</code></td><td>IMAP4rev1</td></tr><tr><td><code>smtp.c</code></td><td>SMTP</td></tr><tr><td><code>store.c</code></td><td>a folder's copy</td></tr></tbody></table>
+<h2 id="reading-a-message">Reading a message</h2>
+<pre><code>MailMsg *m = mail_parse(raw, n);
+printf(&quot;%s: %s\n&quot;, mail_header(m, &quot;From&quot;), mail_header(m, &quot;Subject&quot;));
+char *text = mail_part_text(m, mail_body(m, 0));   /* the plain text */</code></pre>
+<p><code>mail_parse</code> takes any bytes, also a message that is cut off. Its parts are those that hold something (<code>mail_parts</code>, <code>mail_part</code>): texts, pictures, files; what only groups others is not among them. <code>mail_part_text</code> undoes the encoding, the character set and <code>format=flowed</code>. A part's name never has a <code>/</code> in it.</p>
+<p>Older mail from Asia is read too: ISO-2022-JP, Shift-JIS, EUC-JP, GBK (and the two-byte part of GB 18030), Big5, EUC-KR. LeptOS has no fonts for these languages, though: the text is right (for an answer, or copied elsewhere), but is not drawn.</p>
+<p>A name in an address may hold a comma. <code>mail_header</code> quotes it where needed, so <code>From</code>, <code>To</code> and the like are lists for <code>mail_address</code>, and for <code>mail_address_next</code>, which walks through a long one.</p>
+<h2 id="writing-one">Writing one</h2>
+<p><code>mail_write</code> makes a text message with files. The text goes as quoted-printable, so no server on the way changes it and a paragraph stays one line. A line end in a subject or a name cannot become a header. The <code>Bcc</code> list is only written into drafts (<code>bcc</code>), never into what is sent.</p>
+<h2 id="servers">Servers</h2>
+<p><code>imap_open</code> and <code>smtp_send</code> take a <code>MailServer</code>: <code>MAIL_TLS</code> (ports 993, 465) or <code>MAIL_STARTTLS</code> (143, 587). The certificate is checked, as everywhere in LeptOS. <code>MAIL_PLAIN</code> works only with a server on this computer: a password never goes over the network in the open, and there is no switch for it.</p>
+<p>The library has its own IMAP and SMTP rather than libcurl's: curl's IMAP gives the first part of an answer only and cannot wait for new mail.</p>
+<ul><li><code>imap_wait</code> waits with IDLE until something changes in the folder; without IDLE it asks once the time is over. Call it again and again, at most 25 minutes at a time: servers close a connection that is silent for 30.</li><li><code>imap_message</code> does not mark a message as seen.</li><li><code>imap_move</code> uses MOVE, or copies and deletes where the server lacks it.</li><li><code>imap_folders</code> says which folder is for sent mail, drafts and so on (SPECIAL-USE, else by the usual names).</li><li>A message of more than 64 MB is not fetched; the connection goes on.</li><li><code>imap_abort</code>, from another thread, ends whatever a connection does.</li><li><code>imap_open</code> sets <code>errno</code> to <code>EACCES</code> when the name or the password was refused.</li><li>When something fails, <code>imap_error</code> has the server's words; <code>imap_lost</code> tells whether the connection is gone.</li></ul>
+<p>Logging in is by name and password (<code>AUTH PLAIN</code>, <code>LOGIN</code>). OAuth is not there: Gmail and others need an <em>app password</em>, made on their web page; Outlook.com accounts no longer take passwords from mail programs at all.</p>
+<h2 id="the-copy-kept-here">The copy kept here</h2>
+<p>A <code>MailStore</code> is a directory: <code>index</code> with a line for each message, and <code>UID.eml</code> for each one that was read. <code>store_sync</code> makes it like the server's folder: what is gone there goes here, flags are taken over, new heads are fetched. Of a folder with more than 5000 messages the newest 5000 are kept.</p>
+<h2 id="tests">Tests</h2>
+<p><code>emailtest</code> is among the boot tests: encoded words, character sets, addresses, messages cut off at every byte, writing and reading again, a folder's copy. With <code>emailtest PORT SMTPPORT tls|starttls DIR [HOST]</code> it also talks to a test server.</p>
+<p><code>make mail-check</code> (on the building machine) runs Mail's threads and the library against an IMAP and an SMTP server that misbehave (<code>tools/mail-check</code>): refused passwords and folders, folders numbered anew, messages too big, broken connections, work left over from an earlier start.</p>
+</body>
+</html>

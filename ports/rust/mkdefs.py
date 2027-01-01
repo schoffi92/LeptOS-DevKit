@@ -171,7 +171,7 @@ def consts():
     table = "const long long lept_v[] = {%s};\n" % ",".join("(long long)(%s)" % n for n in good)
     vals = run(table, '#include <stdio.h>\nextern const long long lept_v[];\nint main(void){for(int i=0;i<%d;i++)printf("%%lld\\n",lept_v[i]);return 0;}\n' % len(good))
     rows = sorted((want[n][0], int(v), n, want[n][1]) for n, v in zip(good, vals))
-    print("// Made by ports/rust/mkdefs.py from LeptOS's headers (" + open(DK + "/VERSION").read().split("\n")[1] + "): do not edit.")
+    print("// Made by ports/rust/mkdefs.py from LeptOS's headers (" + open(DK + "/VERSION").read().split("\n")[0] + "): do not edit.")
     print("use crate::prelude::*;")
     print("use crate::{clockid_t, mode_t};")
     last = None

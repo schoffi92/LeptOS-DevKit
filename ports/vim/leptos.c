@@ -182,11 +182,14 @@ void vim_leptos_start(void)
         fprintf(stderr, "vim: unpacking its runtime files into %s\n", to);
         snprintf(tmp, sizeof tmp, "%s.tmp-%ld", to, (long)getpid());
         if (unpack(VIM_SHARE "/runtime.tar.gz", tmp) && rename(tmp, to) == 0) {
-            /* The folders of earlier packs: theirs are gone. */
+            /* The folders of earlier packs: theirs are gone. Only folders
+             * this made, by their name (vim- and the 16 digits of
+             * runtime.id): "vim-swap" or a link is the user's. */
             if ((d = opendir(cache)) != NULL) {
                 while ((e = readdir(d)) != NULL)
-                    if (!strncmp(e->d_name, "vim-", 4) && strcmp(e->d_name + 4, id)
-                            && !strstr(e->d_name, ".tmp-")) {
+                    if (!strncmp(e->d_name, "vim-", 4) && strlen(e->d_name) == 4 + 16
+                            && strspn(e->d_name + 4, "0123456789abcdef") == 16
+                            && strcmp(e->d_name + 4, id) && e->d_type == DT_DIR) {
                         snprintf(tmp, sizeof tmp, "%s/%s", cache, e->d_name);
                         remove_all(tmp);
                     }

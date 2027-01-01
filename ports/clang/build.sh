@@ -27,6 +27,7 @@ VERSION=23.1.8
 CMAKE_VERSION=3.31.8
 HERE=$(cd "$(dirname "$0")" && pwd)
 DK=$(cd "$HERE/../.." && pwd)
+. "$DK/ports/deps.sh"
 WORK=${WORK:-$HERE/work}
 SRC=$WORK/llvm-project-$VERSION.src
 PREFIX=$DK/clang
@@ -49,8 +50,8 @@ if ! cmake_ok cmake; then
     CMAKE=$WORK/cmake-$CMAKE_VERSION-linux-x86_64/bin/cmake
     if ! cmake_ok "$CMAKE"; then
         echo "fetching CMake $CMAKE_VERSION (this machine's is older than 3.20)"
-        curl -fsSL "https://github.com/Kitware/CMake/releases/download/v$CMAKE_VERSION/cmake-$CMAKE_VERSION-linux-x86_64.tar.gz" \
-            | tar -xz -C "$WORK"
+        fetch_tar "https://github.com/Kitware/CMake/releases/download/v$CMAKE_VERSION/cmake-$CMAKE_VERSION-linux-x86_64.tar.gz" \
+            630615d8e98ac33eba7fbe472626dff5c899c85af3c024585ae109166a6909d0 "$WORK"
     fi
 fi
 
@@ -60,7 +61,8 @@ fi
 if [ ! -f "$SRC/.fetched" ]; then
     rm -rf "$SRC"
     echo "fetching llvm-project $VERSION"
-    curl -fsSL "$URL/llvm-project-$VERSION.src.tar.xz" | tar -xJ -C "$WORK" \
+    fetch_tar "$URL/llvm-project-$VERSION.src.tar.xz" \
+        3c29e3e3f31b01df916fabbbf3590bb1901e6e88f96daa1891f9722a33916433 "$WORK" \
         --exclude='*/test' --exclude='*/unittests' --exclude='*/benchmarks' \
         "llvm-project-$VERSION.src/llvm" "llvm-project-$VERSION.src/clang" \
         "llvm-project-$VERSION.src/lld" "llvm-project-$VERSION.src/cmake" \
@@ -185,4 +187,5 @@ cp "$STAGE/lib/libc++.a" "$STAGE/lib/libc++abi.a" "$STAGE/lib/libunwind.a" "$PRE
     -I"$SRC/libcxxabi/include" -I"$SRC/libcxxabi/src" \
     -c "$SRC/libcxxabi/src/cxa_thread_atexit.cpp" -o "$B/cxa_thread_atexit.o"
 "$PREFIX/bin/llvm-ar" rcs "$PREFIX/leptos/lib/libc++abi.a" "$B/cxa_thread_atexit.o"
+port_made clang
 echo "libc++ $VERSION for LeptOS installed: $PREFIX/leptos"

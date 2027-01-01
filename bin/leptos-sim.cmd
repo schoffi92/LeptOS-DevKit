@@ -67,7 +67,8 @@ shift
 goto next
 
 :folder
-set "ARGS=%ARGS% --app "%~f1""
+call :folder_path "%~f1"
+set "ARGS=%ARGS% --app "%FOLDER%""
 set "APP=1"
 shift
 goto next
@@ -87,20 +88,19 @@ if exist "%~f2" goto mount_ok
 echo leptos-sim: --mount needs a pack or folder 1>&2
 exit /b 2
 :mount_ok
-set "ARGS=%ARGS% --mount "%~f2""
+call :folder_path "%~f2"
+set "ARGS=%ARGS% --mount "%FOLDER%""
 shift
 shift
 goto next
 
-rem %~f2 of "DIR\" ends in a backslash, which would quote the " after it.
 :cmodules
 if exist "%~f2\*" goto cmodules_ok
 echo leptos-sim: --cmodules needs a folder 1>&2
 exit /b 2
 :cmodules_ok
-set "CMODULES=%~f2"
-if "%CMODULES:~-1%"=="\" set "CMODULES=%CMODULES:~0,-1%"
-set "ARGS=%ARGS% --cmodules "%CMODULES%""
+call :folder_path "%~f2"
+set "ARGS=%ARGS% --cmodules "%FOLDER%""
 shift
 shift
 goto next
@@ -126,13 +126,38 @@ rem The disk: the devkit's root, copied on the first run, and again when
 rem the devkit changes (or --fresh).
 fc /b "%SIM%\VERSION" "%STATE%\VERSION" >nul 2>&1 || set "FRESH=1"
 if not defined FRESH goto start
-if exist "%STATE%\root" echo leptos-sim: a fresh disk from the devkit's root, in "%STATE%"
-if exist "%STATE%\root" rmdir /s /q "%STATE%\root"
+if not exist "%STATE%\root" goto fresh_disk
+rem Only a disk the simulator made is replaced, never someone's own "root".
+if exist "%STATE%\.leptos-sim" goto old_disk
+findstr /b /c:"LeptOS" "%STATE%\VERSION" >nul 2>&1 && goto old_disk
+echo leptos-sim: "%STATE%\root" is not a disk the simulator made; name another folder in LEPTOS_SIM_STATE, or move it away 1>&2
+exit /b 1
+:old_disk
+echo leptos-sim: a fresh disk from the devkit's root, in "%STATE%"
+type nul > "%STATE%\.leptos-sim"
+del /q "%STATE%\VERSION" 2>nul
+rmdir /s /q "%STATE%\root"
+if exist "%STATE%\root" goto no_disk
+:fresh_disk
 if not exist "%STATE%" mkdir "%STATE%"
+type nul > "%STATE%\.leptos-sim"
 robocopy "%SIM%\root" "%STATE%\root" /E /NFL /NDL /NJH /NJS /NP >nul
+if errorlevel 8 goto no_disk
 del /q "%STATE%\root.owners" 2>nul
 copy /y "%SIM%\root.modes" "%STATE%\root.modes" >nul
 copy /y "%SIM%\VERSION" "%STATE%\VERSION" >nul
 :start
 "%SIM%\simkernel.exe" "%SIM%\bin\siminit" --root "%STATE%\root" %ARGS%
 exit /b %ERRORLEVEL%
+:no_disk
+echo leptos-sim: cannot make the disk in "%STATE%" (is the simulator still running, or the drive full?) 1>&2
+exit /b 1
+
+rem FOLDER = the path without a last backslash, which would quote the " after
+rem it in the simulator's command line ("D:\" becomes "D:\.").
+:folder_path
+set "FOLDER=%~1"
+if not "%FOLDER:~-1%"=="\" exit /b 0
+set "FOLDER=%FOLDER:~0,-1%"
+if "%FOLDER:~-1%"==":" set "FOLDER=%FOLDER%\."
+exit /b 0

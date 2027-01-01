@@ -19,6 +19,7 @@ COMMIT=96087d746f58a1e1f5bc2d000424ea77019357ae
 SHA256=c632e3265815eb7313628281b698c9ffb1457846df64cfeaab4eac5d2f899d1f
 HERE=$(cd "$(dirname "$0")" && pwd)
 DK=$(cd "$HERE/../.." && pwd)
+. "$DK/ports/deps.sh"
 SRC=$HERE/upstream
 BUILD=$HERE/build
 PACK_KEY=${PACK_KEY:-$HOME/.config/leptos/pack.key}
@@ -57,8 +58,8 @@ fi                                      # (else: already applied)
 # ---- The libraries -----------------------------------------------------
 # No TLS (LeptOS's libtls has no server side and no headers for it), so
 # passwords use the bundled DES. compat/: headers that LeptOS lacks.
+fresh vnc "$BUILD"
 if [ ! -f "$BUILD/lib/Makefile" ]; then
-    rm -rf "$BUILD"
     mkdir -p "$BUILD/lib"
     cmake -S "$SRC" -B "$BUILD/lib" -DCMAKE_TOOLCHAIN_FILE="$DK/cmake/leptos.cmake" \
         -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS="-I$HERE/compat" \

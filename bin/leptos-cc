@@ -77,7 +77,7 @@ CFLAGS="-std=gnu11 -m64 -fno-pic -fno-pie -fno-stack-protector -fno-asynchronous
  -isystem $DK/include/leptos -isystem $DK/include -isystem $GCC_INC -isystem $DK/include/SDL2"
 LDFLAGS="-nostdlib -z max-page-size=0x1000 -z separate-code -z now -z relro --hash-style=sysv \
  -Ttext-segment=0x400000 -dynamic-linker /lib/ld.so --gc-sections -u main"
-SYSLIBS="avdevice avfilter avformat avcodec swscale swresample avutil dav1d SDL2 GLU GL curl freetype png tcc ffi monocypher mgf game daemon sound image webpdemux webpmux webp sharpyuv audiodec vorbisfile vorbisenc vorbis ogg tls jpeg z cjson lua gfx intl c"
+SYSLIBS="avdevice avfilter avformat avcodec swscale swresample avutil dav1d SDL2 GLU GL print pim curl mail sheet office pdfout textlayout lept2d freetype png tcc ffi monocypher mgf game daemon sound image webpdemux webpmux webp sharpyuv audiodec vorbisfile vorbisenc vorbis ogg tls jpeg z cjson expat lua gfx intl c"
 
 usage() {
     echo "usage: leptos-cc [gcc options] [-c] [-o out] file.c... [-lname...]" >&2

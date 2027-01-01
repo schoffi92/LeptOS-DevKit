@@ -30,6 +30,11 @@ int64_t pty_fifo(uint64_t volume, uint64_t inode, int write, int nowait, uint32_
 int64_t pty_read(uint32_t handle, void *buf, size_t len);
 /* The same, but RAT_EAGAIN instead of waiting (slave ends; see PTY_NOWAIT). */
 int64_t pty_read_nowait(uint32_t handle, void *buf, size_t len);
+/* The same for poll(): in raw mode with VMIN 0 "nothing typed" is RAT_EAGAIN
+   too, not 0, so 0 always is an end of file (PTY_POLL). */
+int64_t pty_read_poll(uint32_t handle, void *buf, size_t len);
+/* Would a write go in without waiting? 0, or RAT_EAGAIN: full. */
+int64_t pty_can_write(uint32_t handle);
 
 /* Writes everything (in pieces of PTY_DATA_MAX); a slave write may wait
    for the master to read. Returns the bytes written. */

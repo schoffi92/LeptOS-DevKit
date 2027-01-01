@@ -39,7 +39,7 @@ if [ ! -d "$SRC/.git" ]; then
     tar -xzf "$T/rsync.tar.gz" -C "$SRC" --strip-components=1
     git -C "$SRC" init -q
     git -C "$SRC" config core.autocrlf false
-    git -C "$SRC" add -A
+    git -C "$SRC" add -A -f        # (rsync's own .gitignore names files of the release)
     git -C "$SRC" -c user.name=build -c user.email=build@localhost commit -q -m pristine
 fi
 mkdir "$T/src" "$T/b" "$T/dk"

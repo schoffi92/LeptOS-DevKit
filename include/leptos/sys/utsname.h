@@ -8,7 +8,7 @@
 
 struct utsname {
     char sysname[_UTSNAME_LENGTH];      /* "LeptOS" */
-    char nodename[_UTSNAME_LENGTH];     /* this machine's name: "leptos" */
+    char nodename[_UTSNAME_LENGTH];     /* this computer's name (/etc/hostname): "leptos" */
     char release[_UTSNAME_LENGTH];      /* the release, VERSION_ID in /etc/os-release */
     char version[_UTSNAME_LENGTH];      /* VERSION there: "2027.1 (Whisker)" */
     char machine[_UTSNAME_LENGTH];      /* "x86_64" */

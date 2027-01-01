@@ -6,7 +6,7 @@
  * Protocol of the playback service ("audio", the program audiod).
  *
  * audiod sits between the programs that make sound and the one sound driver
- * that is running (AC'97, HD Audio, Sound Blaster 16, or the null driver):
+ * that is attached (AC'97, HD Audio, Sound Blaster 16, USB, or the null driver):
  *
  *   program --stream ring--> audiod --device ring--> driver --DMA--> card
  *
@@ -71,6 +71,7 @@ _Static_assert(sizeof(struct audio_ring) == 64, "audio_ring header must be 64 by
 #define AUDIO_RING_MAX      65536
 #define AUDIO_NAME_MAX      16
 #define AUDIO_VOLUME_UNITY  256         /* volume 0..256: 256 = unchanged */
+#define AUDIO_PLUGGED       1           /* AUDIO_ATTACH: a card the user plugged in */
 #define AUDIO_MIC_NAME      "Microphone"
 #define AUDIO_MASTER        0xFFFFFFFF  /* AUDIO_VOLUME: the master volume */
 #define AUDIO_APPS_MAX      32          /* names with a volume of their own */
@@ -101,7 +102,14 @@ enum audio_op {
                                finished (0: none) -> 0 when there is another one;
                                RAT_ENOENT: the node is gone */
 
+    AUDIO_NODE_HELPER = 21, /* from: a node of the caller's own added AUDIO_BY_CALL, value: a
+                               process of the same user -> 0: its first thread is as urgent
+                               as the node's, until the node goes or it ends. RAT_ENOPROC;
+                               RAT_EPERM; RAT_EFULL: AUDIO_HELPERS_MAX already */
+
     AUDIO_TOP         = 19, /* (struct audio_graph_request) -> struct audio_top */
+    AUDIO_LEAVE       = 20, /* a driver, attached or waiting (struct audio_request): its
+                               card is gone -> 0 */
     AUDIO_MIC         = 18, /* the attached driver only (struct audio_request): it can
                                record -> shm_id, frames */
 };
@@ -121,7 +129,7 @@ enum audio_op {
 
 struct audio_request {
     uint32_t op;
-    uint32_t stream;            /* AUDIO_CLOSE, AUDIO_VOLUME */
+    uint32_t stream;            /* AUDIO_CLOSE, AUDIO_VOLUME; AUDIO_ATTACH: AUDIO_PLUGGED or 0 */
     uint32_t rate;              /* AUDIO_OPEN, AUDIO_ATTACH */
     uint32_t channels;          /* AUDIO_OPEN: 1 or 2 */
     uint32_t frames;            /* AUDIO_OPEN, AUDIO_ATTACH: ring size wanted (0 = default) */
@@ -205,6 +213,7 @@ struct audio_list {
 #define AUDIO_LINKS_MAX  128
 #define AUDIO_BLOCK      256            /* frames in a block */
 #define AUDIO_NODES_EACH 4              /* nodes of one program, at most */
+#define AUDIO_HELPERS_MAX 32            /* of one node */
 #define AUDIO_SYSTEM     0xFFFFFFFF     /* the owner of audiod's own nodes */
 #define AUDIO_DELAY_MAX  (1 << 20)
 
@@ -330,9 +339,13 @@ struct audio_top {
 /* Driver -> audiod: I have taken another period from the device ring. */
 #define AUDIO_MSG_CONSUMED 0x2000
 
-/* audiod -> driver: another driver replaces you (a real card displaces the
-   null driver); unmap the ring and end. */
+/* audiod -> driver: another driver replaces you: unmap the rings and play
+   silence. A real card displaces the null driver, one that was plugged in
+   (AUDIO_PLUGGED) displaces a built-in one. AUDIO_MSG_ATTACH: that one has
+   gone, attach again. It also comes to a driver whose AUDIO_ATTACH was
+   answered RAT_EEXIST. */
 #define AUDIO_MSG_DETACH   0x2001
+#define AUDIO_MSG_ATTACH   0x2005
 
 /* audiod -> driver: record (data: u32 1) or stop recording (0). */
 #define AUDIO_MSG_MIC      0x2004

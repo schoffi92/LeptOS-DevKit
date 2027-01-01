@@ -98,9 +98,16 @@ done
 # The disk: the devkit's root, copied on the first run, and again when the
 # devkit changes (or --fresh).
 if [ $fresh = 1 ] || ! cmp -s "$SIM/VERSION" "$STATE/VERSION"; then
-    [ -d "$STATE/root" ] && echo "leptos-sim: a fresh disk from the devkit's root (in $STATE)"
-    rm -rf "$STATE/root" "$STATE/root.owners" "$STATE/root.modes"
+    if [ -e "$STATE/root" ]; then
+        # Only a disk the simulator made is replaced, never someone's own "root".
+        [ -f "$STATE/.leptos-sim" ] || grep -q '^LeptOS' "$STATE/VERSION" 2>/dev/null || {
+            echo "leptos-sim: $STATE/root is not a disk the simulator made; name another folder in LEPTOS_SIM_STATE, or move it away" >&2
+            exit 1; }
+        echo "leptos-sim: a fresh disk from the devkit's root (in $STATE)"
+    fi
     mkdir -p "$STATE"
+    : > "$STATE/.leptos-sim"
+    rm -rf "$STATE/VERSION" "$STATE/root" "$STATE/root.owners" "$STATE/root.modes"
     cp -r "$SIM/root" "$STATE/root"
     if [ "$host" = windows ]; then
         cp "$SIM/root.modes" "$STATE/"          # simfs takes them from there

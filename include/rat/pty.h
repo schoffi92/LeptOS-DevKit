@@ -42,7 +42,12 @@
  * supported (no timers in the service).
  * A slave read with PTY_NOWAIT in flags never waits: where it would, it
  * answers RAT_EAGAIN (in any mode; in canonical mode until a whole line is
- * there). poll() and O_NONBLOCK reads in the POSIX layer use it.
+ * there). poll() and O_NONBLOCK reads in the POSIX layer use it. With
+ * PTY_POLL too, VMIN 0 and nothing to read is RAT_EAGAIN as well: poll()
+ * must tell it from an end of file.
+ * A write (slave end or pipe) with PTY_NOWAIT takes what fits, and answers
+ * RAT_EAGAIN if nothing does. With no data it only asks: 0 if at least
+ * PTY_PIPE_ATOMIC bytes fit, else RAT_EAGAIN.
  * When all master handles are closed, slave reads return 0 (end of file)
  * and writes RAT_EIO; when all slave handles are closed and the output is
  * read, master reads return 0.
@@ -143,6 +148,7 @@ enum pty_op {
 #define PTY_FORCE  2                /* a background writer that ignores or
                                        blocks SIGTTOU: do it anyway */
 #define PTY_FIFO_WRITE 4            /* PTY_FIFO: the write end */
+#define PTY_POLL   8                /* PTY_READ, with PTY_NOWAIT: for poll() */
 
 /* = struct termios, plus the window size. */
 struct pty_attr {
@@ -155,7 +161,7 @@ struct pty_request {
     uint32_t op;
     uint32_t handle;
     uint32_t length;                /* PTY_READ: room; PTY_WRITE: data after us */
-    uint32_t flags;                 /* PTY_READ: PTY_NOWAIT */
+    uint32_t flags;                 /* PTY_READ, PTY_WRITE: PTY_NOWAIT, ... */
     uint64_t pid;                   /* PTY_GRANT */
     struct pty_attr attr;           /* PTY_SETATTR */
     uint64_t volume, inode;         /* PTY_FIFO: which named pipe */

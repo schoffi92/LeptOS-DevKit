@@ -28,9 +28,9 @@
 extern "C" {
 #endif
 
-/* The most pixels an image may have: 64 MiB of RGBA. Bigger ones are
-   refused (IMAGE_ETOOBIG) before their pixels are allocated. */
-#define IMAGE_MAX_PIXELS (16u * 1024 * 1024)
+/* The most pixels an image may have: a 50-megapixel photo, 200 MB of RGBA.
+   Bigger ones are refused (IMAGE_ETOOBIG) before their pixels are allocated. */
+#define IMAGE_MAX_PIXELS 50000000u
 
 /* Errors (negative), for image_strerror(). */
 #define IMAGE_EOPEN    (-1)             /* the file cannot be opened or read */

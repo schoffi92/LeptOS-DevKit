@@ -39,7 +39,7 @@ edition.
 | `sigaltstack` | Yes | Yes | Yes | Yes |
 | Sessions and job control | Yes | Yes | Yes | Yes: `setsid`, `setpgid`, `tcsetpgrp`, `SIGTSTP`/`SIGTTOU` from the terminal |
 | Real, effective, saved IDs; set-user-ID programs | Yes | Yes | Yes | Yes (`seteuid`, `setegid`; set-ID files on the root volume only); no supplementary groups |
-| Threads (pthreads) | Yes | Yes | Yes | Yes, at most 63 per process, one CPU |
+| Threads (pthreads) | Yes | Yes | Yes | Yes, at most 63 per process, on all cores (32 at most) |
 | Thread cancellation | Yes | Yes | Yes | No (`pthread_cancel` fails) |
 | Barriers, spin locks, `pthread_mutex_timedlock` | No | Yes | Yes | Yes |
 | Robust and priority-inheritance mutexes | No | Yes | Yes | No |
@@ -201,11 +201,11 @@ missing (block the signals around the call instead).
 - **Works:** `time`, `clock_gettime`, `clock_settime`, `gettimeofday`,
   `nanosleep`, `sleep`, `times`, `getrusage` (times only), `alarm`,
   `setitimer`, `strftime`, `strptime`, `tzset`, `localtime_r`,
-  `gmtime_r`, `sysconf`, `uname`.
+  `gmtime_r`, `sysconf`, `uname`, `gethostname`.
 - **Missing:** `clock_getres`, `clock_nanosleep`, POSIX timers
   (`timer_create` and the rest), `getrlimit`, `setrlimit`,
   `getpriority`, `setpriority`, `nice`, `ulimit`, `confstr`,
-  `gethostname`, `sethostname`.
+  `sethostname` (`sudo hostname NAME` sets the name).
 
 ### Sockets
 
@@ -215,8 +215,10 @@ missing (block the signals around the call instead).
   `getaddrinfo`, `getnameinfo`, `gethostbyname`, `inet_pton`,
   `inet_ntop`. IPv4 TCP and UDP only.
 - **Fails:** `socketpair` (`EOPNOTSUPP`).
+- **Interfaces:** `getifaddrs`, `if_nametoindex`, `if_indextoname`,
+  `if_nameindex`.
 - **Missing:** `AF_UNIX`, `AF_INET6`, passing descriptors
-  (`SCM_RIGHTS`), `getifaddrs`, `if_nametoindex`, `if_nameindex`.
+  (`SCM_RIGHTS`).
 - Sockets are not passed on to programs started with `posix_spawn`.
 
 ### Threads
@@ -292,5 +294,6 @@ newlib gives the ISO C library and much of POSIX's: `getopt`,
 | `posix_memalign` | `aligned_alloc` |
 | `__linux__` checks | the devkit's compilers define `__linux__` and `__LeptOS__`: test `__LeptOS__` first |
 
-The ports in `ports/` (libuv, quickjs-ng, V8, libc++) show these in
-practice: each has a `leptos.patch` and a README listing what it changes.
+The ports in the LeptOS DevKit repository's `ports/` (libuv, quickjs-ng,
+V8, libc++) show these in practice: each has a `leptos.patch` and a README
+listing what it changes.

@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drawing pages: liblept2d, libtextlayout and libpdfout</title>
+<style>
+body { font: 16px/1.5 system-ui, sans-serif; max-width: 52em; margin: 2em auto; padding: 0 1em;
+       color: #1d2330; background: #fbfbf8; }
+h1, h2, h3 { line-height: 1.2; margin-top: 1.6em; }
+h1 { border-bottom: 2px solid #d8a43a; padding-bottom: .2em; }
+code { font: 14px/1.4 ui-monospace, monospace; background: #eef0f3; padding: 0 .25em; border-radius: 3px; }
+pre { background: #1e2430; color: #e8eaee; padding: .8em 1em; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; color: inherit; padding: 0; }
+table { border-collapse: collapse; margin: 1em 0; }
+th, td { border: 1px solid #cfd4dc; padding: .3em .6em; text-align: left; vertical-align: top; }
+th { background: #eef0f3; }
+blockquote { border-left: 4px solid #cfd4dc; margin-left: 0; padding-left: 1em; color: #4a5160; }
+a { color: #2a5d9b; }
+nav { font-size: 14px; color: #6a7180; }
+</style>
+</head>
+<body>
+<nav><a href="../README.html">LeptOS devkit</a></nav>
+<h1 id="drawing-pages-liblept2d-libtextlayout-and-libpdfout">Drawing pages: liblept2d, libtextlayout and libpdfout</h1>
+<p>Three libraries of our own under the office apps, usable by any C program. <code>liblept2d.so</code> draws: lines, curves, areas, pictures and letters with smooth edges, through any transform. <code>libtextlayout.so</code> sets paragraphs into lines and draws them with it. <code>libpdfout.so</code> writes what is drawn as a PDF file. Their headers, <code>lept2d.h</code>, <code>textlayout.h</code> and <code>pdfout.h</code>, are the reference; this page explains how they work and why.</p>
+<pre><code>#include &lt;lept2d.h&gt;                 /* pkg-config: leptos-lept2d, leptos-textlayout */
+#include &lt;textlayout.h&gt;
+
+L2dSurface *s = l2d_surface_new(400, 300);
+l2d_surface_fill(s, 0xFFFFFFFF);
+L2dCanvas *c = l2d_canvas_new(s);
+
+TlFonts *fonts = tl_fonts_system();
+TlStyle body = { .family = &quot;DejaVu Serif&quot;, .size = 14, .color = 0xFF000000, .lang = &quot;en&quot; };
+TlText *t = tl_new(fonts, &amp;body);
+tl_add(t, &quot;Some text, long enough for several lines.&quot;, NULL);
+tl_layout(t, &amp;(TlFormat){ .align = TL_JUSTIFY }, 360);
+tl_draw(t, c, 20, 20, 0, -1);</code></pre>
+<p>To see it in a window, draw into its pixels: <code>l2d_surface_wrap(win.pixels, win.width, win.height, win.width)</code>.</p>
+<h2 id="liblept2d">liblept2d</h2>
+<p><strong>The canvas</strong> keeps a transform, a clip, an alpha and a blend mode; <code>l2d_save</code> and <code>l2d_restore</code> keep and bring back all four. It draws into a <em>surface</em> (premultiplied 0xAARRGGBB pixels), or passes each call on to a <em>device</em> (<code>l2d_canvas_device</code>): the same code that draws a page on the screen can then write it into a PDF, as text and lines, not as a picture.</p>
+<p><strong>Coverage.</strong> Every shape becomes an area, and every area is drawn the same way (<code>raster.c</code>): for each pixel, the part of it that is inside is worked out exactly, from the edges that cross it, in whole numbers of 1/256 pixel. A rectangle from 10.5 to 11.5 covers two pixels by half, not one or none of them. Curves become lines no further than 1/40 pixel from them.</p>
+<p><strong>Strokes</strong> (<code>stroke.c</code>) become areas too: a rectangle for each straight piece, and a polygon for each corner and end. Laid over each other and filled as non-zero, they are one area, so a transparent stroke has no darker joints.</p>
+<p><strong>Letters</strong> are the font's outlines (FreeType reads them; TrueType, OpenType and Type 1), without hinting: a page looks the same at every zoom, only larger. Upright letters up to 64 pixels come from a cache of 2 MiB, on whole rows and quarters of a column.</p>
+<p><strong>Pictures</strong> are drawn through the transform, between the pixels when made larger, as the mean of the pixels when made smaller.</p>
+<p><strong>Threads.</strong> An area of 40 000 pixels or more is shared between the processors, in bands of 64 rows. The bands are the same whatever the number of threads, so the picture is too, to the last bit. A canvas belongs to one thread at a time; several threads may each have one, and share fonts.</p>
+<h2 id="libtextlayout">libtextlayout</h2>
+<p>A <code>TlText</code> is a paragraph, or several: <code>tl_add</code> adds text in a style, <code>tl_add_object</code> a picture between the words. <code>tl_layout</code> sets it to a width, and may be called again with another.</p>
+<ul><li><strong>Where a line may be broken</strong> follows Unicode's UAX #14: after spaces and hyphens, between East Asian characters, but not before a closing bracket, not inside <code>$5.00</code>, not at a no-break space. A part that is too long for a line is cut anywhere.</li><li><strong>Hyphenation</strong> (a style's <code>lang</code>: <code>en</code>, <code>hu</code>, <code>de</code>) uses TeX's patterns, in <code>/usr/share/hyph</code>. A word is divided only when it does not fit.</li><li><strong>Alignment:</strong> left, right, centred, justified; indents; tab stops (left, right, centred, on the decimal point) with leaders; line height as a factor, at least, or exactly.</li><li><strong>Fonts:</strong> a family that is not there is replaced by one like it (Arial by DejaVu Sans, Times New Roman by DejaVu Serif, Courier New by DejaVu Sans Mono), and a character the font has not got comes from one that has it. A missing bold or italic is made up.</li><li><strong>The way back:</strong> <code>tl_hit</code> gives the character at a place, <code>tl_caret</code> the place of a character, <code>tl_boxes</code> the boxes of a selection, <code>tl_link_at</code> the link.</li></ul>
+<p>Text runs left to right. Not done: Arabic, Hebrew and Indic scripts (letters that change with their neighbours, right-to-left), Thai line breaks (they need a dictionary), ligatures.</p>
+<h2 id="libpdfout">libpdfout</h2>
+<p>Each page of a PDF is a canvas; whatever draws on the screen draws on it too:</p>
+<pre><code>PdfOut *pdf = pdf_create(&quot;page.pdf&quot;);
+tl_draw(t, pdf_page(pdf, PDF_A4_WIDTH, PDF_A4_HEIGHT), 72, 72, 0, -1);
+if (pdf_finish(pdf) != 0)
+    ...                             /* not written: the file is gone again */</code></pre>
+<ul><li><strong>Text stays text</strong>: it can be found, copied and read aloud. A hyphen that the layout added is marked as one, so a copied word is whole again.</li><li><strong>Fonts go along</strong>, TrueType ones with the letters used only (a page in DejaVu Serif: about 15 KB instead of 380). OpenType fonts with CFF outlines go whole; letters of other fonts (Type 1) are written as areas, which look the same but are no text.</li><li><strong>Pictures</strong> are compressed without loss; photographs as JPEG, quality 90. The same picture drawn twice is in the file once.</li><li>Links (<code>l2d_link</code>), also to a place of the same file: <code>&quot;#name&quot;</code>, where <code>pdf_anchor(pdf, &quot;name&quot;, page, y)</code> put it.</li><li>A contents list (<code>pdf_outline</code>), title, author and language (<code>pdf_info</code>).</li><li>A gradient's stops keep their colours, but one transparency for all.</li></ul>
+<h2 id="files">Files</h2>
+<table><thead><tr><th>Where</th><th>What</th></tr></thead><tbody><tr><td><code>src/user/lib/lept2d/</code></td><td><code>path.c</code>, <code>stroke.c</code>, <code>raster.c</code>, <code>canvas.c</code>, <code>font.c</code>, <code>pool.c</code></td></tr><tr><td><code>src/user/lib/textlayout/</code></td><td><code>fonts.c</code>, <code>breaks.c</code>, <code>hyphen.c</code>, <code>layout.c</code></td></tr><tr><td><code>src/user/lib/pdfout/</code></td><td><code>file.c</code>, <code>page.c</code>, <code>pdffont.c</code></td></tr><tr><td><code>src/user/mk/lept2d.mk</code></td><td>how they are built</td></tr><tr><td><code>src/user/apps/lept2dtest/</code></td><td>the test: known areas, line breaks, places, and three scenes by checksum (<code>-w</code> writes them as pictures)</td></tr><tr><td><code>src/user/apps/pdfouttest/</code></td><td>a PDF written and taken apart again</td></tr><tr><td><code>/usr/share/hyph</code></td><td>the patterns (<code>third_party/hyph-utf8</code>, unmodified)</td></tr></tbody></table>
+</body>
+</html>

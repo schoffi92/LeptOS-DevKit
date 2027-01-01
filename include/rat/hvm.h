@@ -49,11 +49,11 @@ struct rat_hvm_memory {
 
 /* rat_hvm_info.state: can guests run, and if not, why. */
 #define RAT_HVM_READY       0
-#define RAT_HVM_NO_CPU      1   /* the processor has no AMD SVM */
-#define RAT_HVM_INTEL       2   /* it has Intel VT-x, which LeptOS cannot use yet */
-#define RAT_HVM_FIRMWARE    3   /* it has SVM; the firmware's setup turned it off */
-#define RAT_HVM_NO_NESTED   4   /* it has SVM, but no nested paging */
-#define RAT_HVM_TURNED_OFF  5   /* the kernel option nosvm */
+#define RAT_HVM_NO_CPU      1   /* the processor has neither AMD SVM nor Intel VT-x */
+#define RAT_HVM_INTEL       2   /* (LeptOS before 2026-12-31: Intel VT-x, not usable) */
+#define RAT_HVM_FIRMWARE    3   /* the firmware's setup turned it off */
+#define RAT_HVM_NO_NESTED   4   /* without nested paging (Intel: EPT and unrestricted guests) */
+#define RAT_HVM_TURNED_OFF  5   /* the kernel option nosvm or novmx */
 #define RAT_HVM_SOME_CPUS   6   /* not every processor could switch it on */
 #define RAT_HVM_NO_MEMORY   7   /* no memory for a processor's save area */
 
@@ -62,13 +62,17 @@ struct rat_hvm_memory {
 #define RAT_HVM_F_FLUSH_ASID 2  /* can flush one guest's translations only */
 #define RAT_HVM_F_DECODE    4   /* gives the bytes of an instruction that touched a device */
 
+#define RAT_HVM_VENDOR_AMD   1
+#define RAT_HVM_VENDOR_INTEL 2
+
 struct rat_hvm_info {
     uint32_t state;             /* RAT_HVM_READY or the reason */
     uint32_t features;          /* RAT_HVM_F_* */
-    uint32_t revision;          /* SVM's */
+    uint32_t revision;          /* SVM's; VT-x: of its control block */
     uint32_t asids;             /* address space tags for guests' translations */
-    uint32_t cpus;              /* processors with SVM switched on */
-    uint32_t reserved;
+    uint32_t cpus;              /* processors with it switched on */
+    uint32_t vendor;            /* RAT_HVM_VENDOR_*: guests see a difference (the
+                                   hypercall: vmmcall on AMD, vmcall on Intel) */
 };
 
 /* ---- A guest's processors --------------------------------------------------
@@ -160,7 +164,7 @@ struct rat_hvm_run {
 #define RAT_HVM_EXIT_MSR         3  /* rdmsr, wrmsr (edx:eax) */
 #define RAT_HVM_EXIT_CPUID       4
 #define RAT_HVM_EXIT_HALT        5  /* hlt: waits for an interrupt */
-#define RAT_HVM_EXIT_HYPERCALL   6  /* vmmcall */
+#define RAT_HVM_EXIT_HYPERCALL   6  /* vmmcall; Intel: vmcall */
 #define RAT_HVM_EXIT_INSTRUCTION 7  /* another one it may not run itself */
 #define RAT_HVM_EXIT_SHUTDOWN    8  /* a triple fault: the computer would reset */
 #define RAT_HVM_EXIT_INTERRUPTED 9  /* a signal for this thread, or KICK */
@@ -173,11 +177,12 @@ struct rat_hvm_run {
 #define RAT_HVM_ACCESS_STRING 8     /* IO: ins, outs: the value is in memory */
 #define RAT_HVM_ACCESS_REPEAT 16    /* IO: with rep */
 
-#define RAT_HVM_I_OTHER   0         /* the SVM ones, skinit...: no such thing here */
+#define RAT_HVM_I_OTHER   0         /* the SVM or VMX ones, skinit, Intel: a
+                                       task switch: no such thing here */
 #define RAT_HVM_I_INVD    1
 #define RAT_HVM_I_WBINVD  2
 #define RAT_HVM_I_MONITOR 3
 #define RAT_HVM_I_MWAIT   4
 #define RAT_HVM_I_XSETBV  5
 #define RAT_HVM_I_RDPMC   6
-#define RAT_HVM_I_RDTSCP  7
+#define RAT_HVM_I_RDTSCP  7         /* (Intel: the guest gets a #UD at once) */

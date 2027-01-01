@@ -9,22 +9,34 @@ from. Apps are written in Lua or in C.
 |---|---|
 | `bin/` | `leptos-cc` (compile and link a C program for LeptOS with this machine's gcc), `lapp-new` (start an app from a template), `mkpack` (make an app pack), `packkey` (make a key to sign packs), `leptos-sim` and `leptos-sim.cmd` (run a Lua app, or its tests, in the simulator, on Linux or Windows), `leptos-test` and `leptos-test.cmd` (drive a LeptOS in a virtual machine for tests: `docs/testing.md`) |
 | `sim/` | the LeptOS simulator, for Linux (`sim/linux`) and Windows (`sim/windows`): LeptOS's programs built for the PC, and the simulated machine's first disk (`docs/simulator.md`) |
-| `include/` | the C headers: the C library (newlib), POSIX (`leptos/`), LeptOS (`gfx.h`, `image.h`, `audio.h`, `audiodec.h`, `libintl.h`, `rat/`, and the rest in `lept/`), the OpenSSL subset (`openssl/`), and every other library's: libcurl, zlib, libpng, libjpeg, WebP, FreeType (`freetype2/`), Ogg and Vorbis, Lua, cJSON, libffi, Monocypher, libtcc, libgame (`lgame.h`), libdaemon (`ldaemon.h`), SDL 2 (`SDL2/`), OpenGL (`GL/`, `KHR/`), FFmpeg (`libavcodec/`, `libavformat/`, ...), dav1d (`docs/libraries.md`) |
+| `include/` | the C headers: the C library (newlib), POSIX (`leptos/`), LeptOS (`gfx.h`, `image.h`, `audio.h`, `audiodec.h`, `libintl.h`, `rat/`, and the rest in `lept/`), the OpenSSL subset (`openssl/`), and every other library's: libcurl, zlib, libpng, libjpeg, WebP, FreeType (`freetype2/`), Ogg and Vorbis, Lua, cJSON, libffi, Monocypher, libtcc, expat, libgame (`lgame.h`), libdaemon (`ldaemon.h`), SDL 2 (`SDL2/`), OpenGL (`GL/`, `KHR/`), FFmpeg (`libavcodec/`, `libavformat/`, ...), dav1d (`docs/libraries.md`) |
 | `lib/` | the shared libraries of `/lib` and the start code, to link against; `lib/pkgconfig`, their pkg-config files |
 | `cmake/` | `leptos.cmake`, a CMake toolchain file |
 | `lua/` | the Lua documentation, Markdown and HTML: the modules (`lua_api.md`) and writing a Lua app (`lua-apps.md`) |
 | `licenses/` | the licences of other people's work in this folder and in LeptOS; `README` lists them. Your own programs may have any licence (`licenses/LeptOS.txt`, the exception), and the templates are yours to use |
-| `docs/` | the other documents, Markdown and HTML: getting started, the simulator, C apps, the libraries (with pkg-config and CMake), LeptOS compared with Linux and Windows, the C API, POSIX on LeptOS (compared with macOS, FreeBSD and Linux), the pack manifest, pack keys, TinyCC on LeptOS, form dialogs, file types, threads, virtual machines, SDL 2, OpenGL, FFmpeg, screenshots, the desktop's keys, game pads, making and porting games, daemons, the Software Center (`docs/software-center.md`: installing apps and updates from sources, and publishing one), testing in a virtual machine (`docs/testing.md`), shared libraries (a pack's own, library packs) |
+| `docs/` | the other documents, Markdown and HTML: getting started, the simulator, C apps, the libraries (with pkg-config and CMake), LeptOS compared with Linux and Windows, the C API, POSIX on LeptOS (compared with macOS, FreeBSD and Linux), the pack manifest, pack keys, TinyCC on LeptOS, form dialogs, file types, threads, virtual machines, smooth drawing and text layout, documents, spreadsheets, mail, calendars, printing, SDL 2, OpenGL, FFmpeg, screenshots, the desktop's keys, game pads, making and porting games, daemons, the Software Center (`docs/software-center.md`: installing apps and updates from sources, and publishing one), testing in a virtual machine (`docs/testing.md`), shared libraries (a pack's own, library packs) |
 | `templates/` | small apps to start from: `c-console`, `c-libapp` (a program with a shared library of its own), `c-window`, `c-mgf`, `c-opengl`, `c-game`, `c-daemon`, `c-soundcard` (a sound card in software, with an effect), `lua-app` (a Lua app in parts, with tests), `lua-cmodule` (a Lua app with a C module), `lua-window`, `lua-mgf`, `lua-terminal`, `lua-game` |
 
 Start with `docs/getting-started.md` (or open `docs/getting-started.html`
 in a browser).
 
+## If you cloned this repository
+
+`lib/`, `sim/`, `bin/mkpack` and `bin/packkey` are programs that LeptOS's own
+build makes, and not in git. They have to be of the LeptOS version that
+`VERSION` names. In the LeptOS source, `make devkit` makes a folder `devkit/`;
+then, here:
+
+    ./refresh.sh ../leptos/devkit
+
+That folder can also be used as it is: it has all but the ports, the examples
+and C++. After a new LeptOS version, run `./refresh.sh` again with its devkit.
+
 ## Quick start
 
 A Lua app with a window:
 
-    bin/lapp-new lua-window counter
+    bin/lapp-new lua-window counter    # here, or in any other folder
     cd counter && make lapp            # counter.lapp
     make run                           # tried on this PC, in the simulator
 
@@ -54,5 +66,7 @@ system it was built with. A new LeptOS release comes with a new devkit.
 
 ## License
 
-MIT ([LICENSE](LICENSE)). The ports and the headers of other projects keep
-their own licenses: [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
+MIT ([LICENSE](LICENSE)), but for LeptOS's own headers, libraries and tools,
+which are LeptOS's (GPL-2.0-or-later, with an exception: your programs may
+have any license), and some of the examples. The ports and the headers of
+other projects keep their own licenses: [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).

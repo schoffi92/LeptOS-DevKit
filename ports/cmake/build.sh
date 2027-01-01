@@ -21,6 +21,7 @@ VERSION=3.31.8
 SERIES=3.31
 HERE=$(cd "$(dirname "$0")" && pwd)
 DK=$(cd "$HERE/../.." && pwd)
+. "$DK/ports/deps.sh"
 WORK=${WORK:-$HERE/work}
 SRC=$WORK/cmake-$VERSION
 BUILD=$WORK/build
@@ -36,12 +37,8 @@ fi
 mkdir -p "$WORK"
 
 # ---- What it builds on ---------------------------------------------------------
-[ -f "$DK/include/c++/v1/__config" ] || {
-    echo "build.sh: no libc++ in the devkit: run ports/libcxx/build.sh first" >&2; exit 1; }
-# libuv again when LeptOS's libc is newer than it.
-if [ ! -f "$UV/lib/libuv.a" ] || [ "$DK/lib/libc.so" -nt "$UV/lib/libuv.a" ]; then
-    "$DK/ports/libuv/build.sh"
-fi
+use_port libcxx lib/libc++.a
+use_port libuv ports/libuv/dist/lib/libuv.a
 v=$(cmake --version 2>/dev/null | sed -n 's/^cmake version \([0-9]*\)\.\([0-9]*\).*/\1 \2/p')
 set -- $v
 [ -n "$v" ] && { [ "$1" -gt 3 ] || { [ "$1" -eq 3 ] && [ "$2" -ge 13 ]; }; } || {
@@ -51,8 +48,8 @@ set -- $v
 if [ ! -f "$SRC/.fetched" ]; then
     rm -rf "$SRC"
     echo "fetching CMake $VERSION"
-    curl -fsSL "https://github.com/Kitware/CMake/releases/download/v$VERSION/cmake-$VERSION.tar.gz" \
-        | tar -xz -C "$WORK"
+    fetch_tar "https://github.com/Kitware/CMake/releases/download/v$VERSION/cmake-$VERSION.tar.gz" \
+        e3cde3ca83dc2d3212105326b8f1b565116be808394384007e7ef1c253af6caa "$WORK"
     ( cd "$SRC" && git init -q && git config core.autocrlf false && git add -A && \
       git -c user.name=build -c user.email=build@localhost commit -qm "CMake $VERSION" )
     touch "$SRC/.fetched"
@@ -73,11 +70,9 @@ fi                                      # (else: already applied)
 # UNIX: leptos.cmake's system is Generic, which CMake's own build would take
 # for Windows (kwsys's ProcessWin32.c). curl and zlib: LeptOS's own
 # (lib/libcurl.so, lib/libz.so); the rest is CMake's bundled copies.
-# A new build when LeptOS's libc is newer than the cache: CMake keeps what
-# its checks found (HAVE_FCHMOD, ...), and a new devkit changes that.
-if [ -f "$BUILD/CMakeCache.txt" ] && [ "$DK/lib/libc.so" -nt "$BUILD/CMakeCache.txt" ]; then
-    rm -rf "$BUILD"
-fi
+# A new build for a new LeptOS (fresh): CMake keeps what its checks found
+# (HAVE_FCHMOD, ...), and a new devkit changes that.
+fresh cmake "$BUILD"
 if command -v ninja >/dev/null; then GEN=Ninja; else GEN="Unix Makefiles"; fi
 cmake -S "$SRC" -B "$BUILD" -G "$GEN" \
     -DCMAKE_TOOLCHAIN_FILE="$DK/cmake/leptos.cmake" \

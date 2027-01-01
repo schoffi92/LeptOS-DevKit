@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Printing</title>
+<style>
+body { font: 16px/1.5 system-ui, sans-serif; max-width: 52em; margin: 2em auto; padding: 0 1em;
+       color: #1d2330; background: #fbfbf8; }
+h1, h2, h3 { line-height: 1.2; margin-top: 1.6em; }
+h1 { border-bottom: 2px solid #d8a43a; padding-bottom: .2em; }
+code { font: 14px/1.4 ui-monospace, monospace; background: #eef0f3; padding: 0 .25em; border-radius: 3px; }
+pre { background: #1e2430; color: #e8eaee; padding: .8em 1em; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; color: inherit; padding: 0; }
+table { border-collapse: collapse; margin: 1em 0; }
+th, td { border: 1px solid #cfd4dc; padding: .3em .6em; text-align: left; vertical-align: top; }
+th { background: #eef0f3; }
+blockquote { border-left: 4px solid #cfd4dc; margin-left: 0; padding-left: 1em; color: #4a5160; }
+a { color: #2a5d9b; }
+nav { font-size: 14px; color: #6a7180; }
+</style>
+</head>
+<body>
+<nav><a href="../README.html">LeptOS devkit</a></nav>
+<h1 id="printing">Printing</h1>
+<p>LeptOS prints on network printers that speak <strong>IPP</strong> (Internet Printing Protocol, RFC 8010 and 8011) without a driver: <em>IPP Everywhere</em>, <em>AirPrint</em> and <em>Mopria</em> printers, which is nearly every one sold since about 2012. Printers on USB or with a parallel port, and older ones that want their maker's driver, do not work, except through a computer that shares them by IPP (CUPS does).</p>
+<h2 id="for-the-user">For the user</h2>
+<p><strong>Settings &gt; Printers</strong> (<code>printset</code>): <em>Add...</em> lists the printers that answer on this network; another one's address can be typed (<code>192.168.1.20</code>, <code>ipp://host:631/ipp/print</code>). The first in the list is the usual one. A test page shows the colours, the sizes of letters, and how near the paper's edge the printer can go. Below are the jobs of the last week, which can be cancelled.</p>
+<p><strong>Print</strong> (Ctrl+P) is in Documents, Spreadsheet and Editor: the printer or a PDF file, all pages, this one or a range, copies, the paper, one or both sides, without colour. What the printer cannot do cannot be chosen. A page larger than the paper is made smaller, one that lies across is turned.</p>
+<p>A job is on its way as soon as the dialog closes, and the program may end. A notification says how it went, also when the printer wants something ("out of paper"). A printer that is off or busy is tried again every 30 seconds until the job is cancelled. One that falls silent with part of the document is not (it may have printed pages of it): the job has failed.</p>
+<p>In the shell: <code>lp</code>, in <code>commands.md</code>.</p>
+<h2 id="how-it-works">How it works</h2>
+<pre><code>program --libprint--&gt; ~/.local/share/print/ID.job, ID.dat --printd--&gt; printer
+                                                (IPP over HTTP, libcurl)</code></pre>
+<ul><li><strong>Finding</strong> (<code>find.c</code>): a multicast DNS question (RFC 6762) for <code>_ipp._tcp</code> and <code>_ipps._tcp</code> to 224.0.0.251, from an ordinary port, so the answers come straight back. They carry the name, the address, the model and the place. Printers behind a router do not hear it: type their address.</li><li><strong>Asking</strong> (<code>ask.c</code>): <em>Get-Printer-Attributes</em>: the formats, papers, sides, resolutions it takes, and what troubles it.</li><li><strong>Pages</strong> (<code>job.c</code>, <code>raster.c</code>): drawn on a <code>liblept2d</code> canvas. If the printer takes PDF the job is one, written by <code>libpdfout</code>; else pixels at the printer's resolution: PWG raster, or Apple's URF for AirPrint printers. The back of a sheet is turned the way the printer says it wants it.</li><li><strong>The queue</strong>: files in a folder only its user can read. <code>ID.job</code> says what is to be printed where, <code>ID.dat</code> is the document, <code>ID.state</code> how it stands, <code>ID.sent</code> the printer's number for it, so that a restart does not print twice, <code>ID.cancel</code> the wish to stop.</li><li>**<code>printd</code>** is started with the session (<code>/etc/session</code>). It sends one job at a time to each printer, follows it (<em>Get-Job-Attributes</em>), and forgets it after a week. If the printer's address has changed, it is looked for by its name.</li></ul>
+<p><code>ipps://</code> is IPP over TLS and is preferred when a printer has both. Printers make their own certificates, which nobody vouches for: they are accepted from addresses of the local network only, elsewhere the certificate must be good.</p>
+<h2 id="libprint">libprint</h2>
+<pre><code>#include &lt;print.h&gt;          /* pkg-config: libprint */
+
+static int draw(void *data, PrintJob *j)
+{
+    L2dCanvas *c = print_page(j, PDF_A4_WIDTH, PDF_A4_HEIGHT);
+    if (!c) return -1;
+    l2d_fill_rect(c, 72, 72, 144, 72, 0xFF2060A0);      /* points: 1/72 inch */
+    return 0;
+}
+
+PrintDocument d = { .title = &quot;A letter&quot;, .pages = 1, .draw = draw };
+print_document(window, &amp;d);     /* 1: printed, 0: cancelled, -1: failed */</code></pre>
+<p><code>print_document</code> does it all: the dialog, the job, the messages. <code>draw</code> gives every page in order; those the user does not want get a canvas on which nothing happens. Without a window: <code>print_printers</code>, <code>print_ask</code>, <code>print_begin</code>, <code>print_page</code>, <code>print_end</code>. <code>print_paper</code> tells the paper's size to a document that has none of its own, <code>print_send_file</code> prints a PDF or JPEG file as it is. All of it is explained in <code>print.h</code>.</p>
+<p>From a script or a Lua program: <code>lp --dialog -t TITLE FILE</code>, as Editor does.</p>
+<h2 id="tests">Tests</h2>
+<p><code>printtest</code> (in the tests pack, at boot) plays a printer on 127.0.0.1: it is found, asked, gets jobs as PDF, PWG raster and URF whose pixels are read back, is busy, out of paper, switched off, and gives a job up; damaged answers are fed to both parsers. <code>printset --test</code> tries the window. <code>PRINT_DEBUG=1</code> in the environment shows the HTTP conversation.</p>
+<h2 id="what-it-does-not-do">What it does not do</h2>
+<ul><li>No printer that needs a driver, no USB printers.</li><li>No passwords: a printer that wants one refuses the job.</li><li>No staples, trays or quality: the printer's usual ones.</li><li>The queue is the user's: a job waits for the next login if its user logs out before it is sent.</li><li>It was tried with printers made of software, not yet with a real one.</li></ul>
+</body>
+</html>

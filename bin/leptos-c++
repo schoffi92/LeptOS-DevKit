@@ -51,7 +51,7 @@ CXXDEFS="-D_Static_assert=static_assert"
 # assembler file without a .note.GNU-stack section would ask for.
 LDFLAGS="-nostdlib -z max-page-size=0x1000 -z separate-code -z now -z relro -z noexecstack --hash-style=sysv \
  -Ttext-segment=0x400000 -dynamic-linker /lib/ld.so --gc-sections --eh-frame-hdr -u main"
-SYSLIBS="avdevice avfilter avformat avcodec swscale swresample avutil dav1d SDL2 GLU GL curl freetype png tcc ffi monocypher mgf game daemon sound image webpdemux webpmux webp sharpyuv audiodec vorbisfile vorbisenc vorbis ogg tls jpeg z cjson lua gfx intl c"
+SYSLIBS="avdevice avfilter avformat avcodec swscale swresample avutil dav1d SDL2 GLU GL print pim curl mail sheet office pdfout textlayout lept2d freetype png tcc ffi monocypher mgf game daemon sound image webpdemux webpmux webp sharpyuv audiodec vorbisfile vorbisenc vorbis ogg tls jpeg z cjson expat lua gfx intl c"
 
 usage() {
     echo "usage: leptos-c++ [clang options] [-c] [-o out] file.cpp... [-lname...]" >&2

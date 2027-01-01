@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Calendars and contacts</title>
+<style>
+body { font: 16px/1.5 system-ui, sans-serif; max-width: 52em; margin: 2em auto; padding: 0 1em;
+       color: #1d2330; background: #fbfbf8; }
+h1, h2, h3 { line-height: 1.2; margin-top: 1.6em; }
+h1 { border-bottom: 2px solid #d8a43a; padding-bottom: .2em; }
+code { font: 14px/1.4 ui-monospace, monospace; background: #eef0f3; padding: 0 .25em; border-radius: 3px; }
+pre { background: #1e2430; color: #e8eaee; padding: .8em 1em; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; color: inherit; padding: 0; }
+table { border-collapse: collapse; margin: 1em 0; }
+th, td { border: 1px solid #cfd4dc; padding: .3em .6em; text-align: left; vertical-align: top; }
+th { background: #eef0f3; }
+blockquote { border-left: 4px solid #cfd4dc; margin-left: 0; padding-left: 1em; color: #4a5160; }
+a { color: #2a5d9b; }
+nav { font-size: 14px; color: #6a7180; }
+</style>
+</head>
+<body>
+<nav><a href="../README.html">LeptOS devkit</a></nav>
+<h1 id="calendars-and-contacts">Calendars and contacts</h1>
+<p><strong>Calendar</strong> (<code>calendar</code>) and <strong>Contacts</strong> (<code>contacts</code>) are packs; <code>pimd</code>, started with every session (<code>/etc/session</code>), shows the reminders. Below them is <code>libpim.so</code>, for programs of your own (from "libpim" on).</p>
+<h2 id="calendar">Calendar</h2>
+<p>A month, a week, a day, or a list of the next three months (Ctrl+1 to Ctrl+4). A double click on a day or an hour makes an event there, on an event it opens it; the arrows go from day to day, Enter opens or makes one, Del deletes. Ctrl+Left and Ctrl+Right turn the page, Ctrl+T is today, Ctrl+F searches titles, places and notes, a year back and two ahead.</p>
+<ul><li><strong>Days and hours</strong> are typed as the language writes them; <code>2026-12-30</code>, <code>9</code>, <code>0930</code> and <code>9 pm</code> are understood everywhere.</li><li><strong>Events that repeat</strong>: every day, week or other week, Monday to Friday, every month on the same day or the same weekday, every year, with or without a last day. A rule Calendar has no name for ("every third Friday of March") is kept as it is. A change or a deletion asks: only this one, this one and all later ones, or all.</li><li><strong>Reminders</strong> are notifications. <code>pimd</code> shows them, so Calendar need not run; those that came due while the computer was off are shown at the next login, if the event is not over and they are not older than a day.</li><li><strong>Calendars</strong> are listed on the left: a click hides or shows one, a right click changes its name and colour. View, New Calendar makes one that is only on this computer.</li><li><strong>Files</strong>: <code>calendar FILE.ics</code> (Files and Mail open them so) shows what is in it and adds it to a calendar. An event that is there already, by its UID, is replaced: so an invitation that was changed changes the event. Calendar sends no answers to invitations.</li></ul>
+<p>Tasks (<code>VTODO</code>) are kept, but not shown.</p>
+<h2 id="contacts">Contacts</h2>
+<p>A list with a search over everything on the cards, and the chosen one's details beside it. Ctrl+N makes one, Ctrl+E or Enter changes it, Ctrl+M begins a message to it in Mail. The dialog has a name, company, e-mail addresses, phone numbers, one postal address, a birthday, a web address and notes; whatever else a card has (a picture, a second postal address) is kept and written again. <code>contacts FILE.vcf</code> adds what is in the file. Groups are kept, but not shown.</p>
+<p>Mail offers the contacts' addresses while one is typed (Down and Up choose, Enter takes), and Message, Add the Writer to the Contacts puts the writer among them.</p>
+<h2 id="accounts">Accounts</h2>
+<p>File, Accounts, in either program: an account is for both. It takes the server's address, a name and a password; the calendars and address books it has are found and appear among one's own. For Fastmail, iCloud, mailbox.org and Posteo the addresses are known; for a Nextcloud, Radicale or another server its first part (<code>https://cloud.example.org</code>) is often enough.</p>
+<ul><li>Fastmail and iCloud want an <em>app password</em>, made on their web pages.</li><li><strong>Google does not work</strong>: its calendars can only be reached with a sign-in on its own web pages (OAuth), which LeptOS does not have.</li><li>Only <code>https://</code> addresses are taken, except for a server on this computer.</li><li>The accounts are in <code>~/.config/pim/accounts</code>, <strong>with their passwords, not encrypted</strong>; only their user may read the file. The calendars are in <code>~/.local/share/pim</code>.</li></ul>
+<p>Changes are sent a few seconds after they are made, and <code>pimd</code> asks the servers every quarter of an hour. Without a connection everything can be read and changed; it is sent later. <strong>If the same event was changed here and on the server, the server's stays and ours is kept beside it as a second one</strong>, without its guests (or the server might invite them all again). <code>pimd --once</code> in a terminal synchronises now and says what went wrong.</p>
+<h2 id="the-programs-sources">The programs' sources</h2>
+<p><code>src/user/apps/calendar</code>: <code>calendar.c</code> (the window), <code>views.c</code>, <code>edit.c</code> (the dialog, and changing one of a series). <code>src/user/apps/contacts</code>: <code>contacts.c</code>, <code>edit.c</code>. What they share, the calendars and accounts, is <code>src/user/lib/pimui</code>. <code>src/user/apps/pimd</code>: the reminders. <code>calendar --test</code>, <code>contacts --test</code> and <code>pimd --test</code> are among the boot tests: they make events and cards in a home of their own, without a server.</p>
+<h1 id="libpim">libpim</h1>
+<p><code>libpim.so</code> (<code>src/user/lib/pim</code>, header <code>pim.h</code>) is calendars and contacts without a window. In the devkit: <code>#include &lt;pim.h&gt;</code>, <code>pkg-config --cflags --libs leptos-pim</code>.</p>
+<table><thead><tr><th>File</th><th>What is in it</th></tr></thead><tbody><tr><td><code>tree.c</code></td><td>iCalendar and vCard files as trees; what we do not know is kept and written again</td></tr><tr><td><code>time.c</code></td><td>days, clocks in a zone, moments</td></tr><tr><td><code>recur.c</code></td><td>events that repeat, their exceptions, alarms, changing one of a series</td></tr><tr><td><code>store.c</code></td><td>a calendar or an address book kept here</td></tr><tr><td><code>dav.c</code></td><td>CalDAV and CardDAV, over <code>libcurl</code> and <code>libexpat</code></td></tr></tbody></table>
+<h2 id="files">Files</h2>
+<p><code>pim_parse</code> takes any bytes and leaves out what is no line of the format; it also reads the vCard 2.1 of old telephones (quoted-printable, <code>TEL;CELL:</code>). <code>pim_text</code> gives a value without its backslashes, <code>pim_field</code> one of those between semicolons (<code>N</code>, <code>ADR</code>).</p>
+<h2 id="times">Times</h2>
+<p>A <code>PimTime</code> is what a clock shows and which zone it is in; <code>pim_moment</code> makes a moment of it. Zones are the system's (<code>/usr/share/zoneinfo/zones.txt</code>): today's rules, applied to other years, too. Microsoft's names are known; any other zone is taken from the file's <code>VTIMEZONE</code>, from its last rule. <code>pim_set_time</code> describes the zone it uses in the calendar. <code>pim_clock</code> knows the system's zones only; <code>pim_clock_in</code> those of a calendar, too.</p>
+<h2 id="events-that-repeat">Events that repeat</h2>
+<p><code>pim_occurrences</code> gives everything between two moments: <code>RRULE</code> with <code>BYMONTH</code>, <code>BYWEEKNO</code>, <code>BYYEARDAY</code>, <code>BYMONTHDAY</code>, <code>BYDAY</code>, <code>BYHOUR</code>, <code>BYMINUTE</code>, <code>BYSETPOS</code>, <code>COUNT</code>, <code>UNTIL</code>, <code>WKST</code>; <code>RDATE</code>, <code>EXDATE</code>, and exceptions (<code>RECURRENCE-ID</code>). A rule is followed by the clock of its own zone. 1500 random rules were compared with Python's <code>dateutil</code>; they differ only where <code>BYWEEKNO</code> comes without a weekday: we take the start's, as RFC 5545 says.</p>
+<p>Not done: <code>FREQ=SECONDLY</code>, <code>BYSECOND</code>, <code>RANGE=THISANDFUTURE</code>, <code>EXRULE</code>; tasks (<code>VTODO</code>) and journals are kept in the files, but nothing shows them.</p>
+<p><code>pim_exception</code>, <code>pim_leave_out</code> and <code>pim_end_before</code> change one of a series, leave one out, end it there. <code>pim_master</code> is the series itself; it is NULL where there are only exceptions: an invitation to a single day of a series.</p>
+<h2 id="the-store">The store</h2>
+<p>A store is a directory with a file <code>data</code>. It is written beside the old one and renamed, under a lock; <code>pim_store_put</code> first takes in what other programs wrote. So the programs, <code>pimd</code> and the synchronising may work at once. The user's are under <code>~/.local/share/pim/{calendars,contacts}</code>.</p>
+<h2 id="servers">Servers</h2>
+<p><code>pim_discover</code> lists what an account has, <code>pim_sync</code> brings one store and the server together: ours is sent, then theirs is fetched (<code>sync-collection</code>, or a comparison of all ETags).</p>
+<ul><li>Changed on both sides: the server's stays, ours is kept as a second item, its title ending in "(2)", without <code>ORGANIZER</code> and <code>ATTENDEE</code>.</li><li>An answer that was lost: the item is found again by its name and UID. The newer version (<code>LAST-MODIFIED</code>, <code>REV</code>, <code>SEQUENCE</code>) stays.</li><li>An item the server fails at (5xx) does not keep the others; after three in a row nothing more is sent this time.</li><li>Deleted there and changed here: ours goes back to the server.</li><li>The password goes only over https, or to a server on this computer, and only to the account's own hosts, those below them, and those beside one whose name is a service's (<code>caldav.</code>, <code>dav.</code>, <code>contacts.</code> and so on).</li><li>Google's calendars want OAuth, which is not there. Nextcloud, Fastmail, iCloud (with an app password), Radicale and others take a password.</li></ul>
+<p>The accounts are in <code>~/.config/pim/accounts</code>, <strong>with their passwords, not encrypted</strong>; only their user may read the file.</p>
+<h2 id="tests">Tests</h2>
+<p><code>pimtest</code> is among the boot tests. <code>pimtest URL USER PASSWORD</code> also works on a server, with an empty calendar and address book of its own there; Radicale 3.3 was used. <code>make pim-check</code> runs the synchronising on the build machine, against a server that misbehaves (<code>tools/pim-check</code>).</p>
+</body>
+</html>

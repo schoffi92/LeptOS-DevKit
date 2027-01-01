@@ -60,6 +60,10 @@ cJSON
     MIT
     cjson.txt
 
+expat
+    MIT
+    expat.txt
+
 miniz
     MIT
     miniz.txt
@@ -143,6 +147,18 @@ The OpenGL and GLU headers, from Mesa and Khronos
 The DejaVu fonts
     Bitstream Vera; the changes public domain
     dejavu.txt
+
+The Liberation fonts, in the Documents, Spreadsheet and Mail packs
+    SIL Open Font License 1.1
+    liberation-fonts.txt
+
+Carlito, a font in the Documents and Spreadsheet packs
+    SIL Open Font License 1.1
+    carlito.txt
+
+Caladea, a font in the Documents pack
+    SIL Open Font License 1.1
+    caladea.txt
 
 Racing Sans One, LeptOS GP's font
     SIL Open Font License 1.1

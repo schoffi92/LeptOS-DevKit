@@ -7,7 +7,8 @@ everywhere. Each app's own keys are in its page (below).
 
 - **The strip** along the top belongs to the display server; no window
   covers it. Its left end says the system's name and version (`PRETTY_NAME`
-  of `/etc/os-release`). It turns red only while the
+  of `/etc/os-release`); a click there opens the desktop's menu (below),
+  also when windows cover the desktop. It turns red only while the
   system password prompt is up, so a program cannot fake that prompt. Its
   right end is the tray: the clock and the volume, where a click opens a
   slider (Up/Down 5%, M mutes, Esc closes). A screenshot's note shows
@@ -16,10 +17,13 @@ everywhere. Each app's own keys are in its page (below).
   - `~/Desktop`, the user's own: launchers (`.desktop` files), files and
     folders;
   - `/usr/share/Desktop`, every user's (only root adds to it: Archives,
-    Files, Image Viewer, Terminal, ...).
+    Files, Image Viewer, Terminal, ...). A launcher of your own with the
+    same name takes the place of one there.
 
-  A minimised window shows as an icon too: a little window with its
-  title. Open it to bring the window back.
+  A minimised window shows as an icon too, after the others: a little
+  window with its title. Open it to bring the window back. When there are
+  more icons than fit, a bar at the right shows it: scroll with the wheel,
+  the keys, or a click on the bar.
 - **Windows** have a title bar with buttons at the right:
   - close, on every window;
   - maximise, on a window that can change size: Terminal, Links,
@@ -62,20 +66,35 @@ password prompt is up, none of them works.
 |---|---|
 | a click | select an icon; a click on empty space re-reads the folders |
 | a double click, or Enter | open it: start the app, open the folder in Files, open the file with its app (`file_types.md`) |
-| arrows | move the selection |
-| F1 | re-read the folders |
+| arrows, Home, End, PgUp, PgDn | move the selection |
+| the wheel | scroll, when not all icons fit |
+| F1 | re-read the folders and the icons' pictures |
 | right click | the menu |
 
-The right-click menu:
-- **New desktop file** — make a launcher (`deskedit`).
+The right-click menu, which a click on the system's name at the top left
+opens too:
+- **New desktop file** — make a launcher (`deskedit`). It asks before it
+  replaces one with the same name.
 - **Terminal** — a shell in a window.
 - **Settings** — every settings panel in one window: Appearance,
   Display, Keyboard and Mouse, Game Controllers, Sound, Apps (the App Manager), System
   Update, and Network, Date and Time, Users and Disks as they come
   (`settings.md`).
 - **Lock** — the lock screen.
-- **Logout** — after asking.
+- **Logout** — after asking. The programs that still have a window open are
+  ended, whoever they run as, so that the next person finds none of yours:
+  save your work first.
 - **Restart**, **Shutdown** — after asking.
+
+The desktop does not wait for an answer: while a question or the menu is
+open, the shortcuts work and the screen still locks by itself.
+
+A launcher (`.desktop` file) starts its program in the folder `Path=` names
+(`~` is the user's home), else in the user's home. In `Exec=` a word with
+spaces in it goes in double quotes: `Exec=open "/home/jack/My notes.txt"`;
+a backslash there takes the next character as it is, and `%%` is a percent
+sign. `X-LeptOS-DiscOnly=true` hides it on an installed
+system: Install LeptOS has it.
 
 ## Sticks and discs
 
@@ -96,6 +115,7 @@ See `usb.md`, `fat.md` and `cdrom.md`.
 | Text Editor (`edit`) | `edit.md` |
 | Markdown Editor (`mdedit`) | its window: a C app on MGF (`mgf.md`) |
 | Image Viewer | `imageview.md` |
+| Documents (DOCX, ODT; export to PDF) | `office.md` |
 | Archives | `archives.md` |
 | Jukebox, radio | `jukebox.md` |
 | Video Player | `video.md` |

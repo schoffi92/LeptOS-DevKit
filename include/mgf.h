@@ -43,10 +43,12 @@ typedef struct {
 void mgf_init(int argc, char **argv);
 
 /* Windows. flags: MGF_RESIZABLE (it can be maximised and resized),
-   MGF_DIALOG (only a close box). The window is shown once mgf_run (or
+   MGF_DIALOG (only a close box), MGF_MODAL with it (a program that is a
+   dialog of the one that started it and waits: gfx_open_modal). The window is shown once mgf_run (or
    mgf_process) first paints it. NULL if no window could be opened. */
 #define MGF_RESIZABLE 0x1
 #define MGF_DIALOG    0x2
+#define MGF_MODAL     0x4
 MgfWidget *mgf_window(const char *title, int width, int height, int flags);
 
 /* A notification's window at x, y on the screen (libgfx's toast): no frame,
@@ -276,6 +278,32 @@ MgfWidget *mgf_groupbox(MgfWidget *parent, const char *title);
 MgfWidget *mgf_image(MgfWidget *parent, const char *path);
 int mgf_image_set(MgfWidget *image, const char *path);
 
+/* A picture the program draws itself and shows again and again: a game, a
+   film, a camera. The pixels stay the program's: 0x??RRGGBB (B, G, R,
+   unused in memory), stride pixels from one row to the next (0: width),
+   and must live until others are set, NULL are set or the widget goes.
+   Draw a frame into them, then mgf_stream_show: until then nothing of it
+   is seen. (Two buffers: set the one just finished instead, and draw into
+   the other.) Draw in the thread that runs MGF, or show a copy. */
+MgfWidget *mgf_stream(MgfWidget *parent);
+int  mgf_stream_set_pixels(MgfWidget *stream, const uint32_t *pixels, int width, int height,
+                           int stride);         /* 0, or -1: a bad size */
+void mgf_stream_show(MgfWidget *stream);
+/* How it fills the widget: at its own size (cut off if it is bigger), as
+   big as it fits with its proportions kept (at the start), or over all of
+   it. With MGF_SCALE_SHARP pixels keep their edges instead of being
+   smoothed (pixel art, at 2x, 3x...). */
+#define MGF_SCALE_NONE  0
+#define MGF_SCALE_KEEP  1
+#define MGF_SCALE_FILL  2
+#define MGF_SCALE_SHARP 0x10
+void mgf_stream_set_scale(MgfWidget *stream, int scale);
+/* The colour beside the picture (at the start black). */
+void mgf_stream_set_border(MgfWidget *stream, uint32_t color);
+/* Which pixel of the picture is at (x, y) of the widget (a click); 0 if
+   none is. */
+int  mgf_stream_at(MgfWidget *stream, int x, int y, int *px, int *py);
+
 /* A line between groups of controls: across a vbox, or down an hbox. */
 MgfWidget *mgf_separator(MgfWidget *parent);
 
@@ -287,7 +315,10 @@ MgfWidget *mgf_separator(MgfWidget *parent);
    reaches the default button). */
 MgfWidget *mgf_lineedit(MgfWidget *parent, const char *text);
 void mgf_lineedit_set_password(MgfWidget *edit, int on);    /* stars; no copying */
-void mgf_lineedit_set_max(MgfWidget *edit, int chars);      /* 0: as much as fits (1023 bytes) */
+void mgf_lineedit_set_max(MgfWidget *edit, int chars);      /* 0: as much as fits */
+/* Room for a text of so many bytes (1023 without this; it only grows).
+   What does not fit is cut off. 0, or -1 without memory. */
+int  mgf_lineedit_set_room(MgfWidget *edit, int bytes);
 /* Grey text shown while it is empty and not focused ("Search..."). */
 void mgf_lineedit_set_placeholder(MgfWidget *edit, const char *text);
 
@@ -296,6 +327,10 @@ void mgf_lineedit_set_placeholder(MgfWidget *edit, const char *text);
    wheel. Tab still moves the focus. MGF_CHANGED on each edit. */
 MgfWidget *mgf_textedit(MgfWidget *parent, const char *text);
 void mgf_textedit_set_readonly(MgfWidget *edit, int on);
+/* Lines longer than the box go on below (off: they scroll sideways). */
+void mgf_textedit_set_wrap(MgfWidget *edit, int on);
+/* The caret at a byte of the text (kept within it, at a character). */
+void mgf_textedit_set_caret(MgfWidget *edit, size_t at);
 
 /* A number with arrows: Up/Down or the arrows step it; typing a number
    sets it (on Enter or when the focus leaves). MGF_CHANGED. */
@@ -372,6 +407,16 @@ int  mgf_list_sort_column(MgfWidget *list, int *descending);       /* -1: unsort
    the text (kept by the program until the next call). */
 typedef const char *(*MgfCellFn)(MgfWidget *list, int row, int col, void *data);
 void mgf_list_set_virtual(MgfWidget *list, int rows, MgfCellFn cell, void *data);
+
+/* Rows to stand out (unread letters...): strong(list, row, data) is asked
+   for each row in view; nonzero: it is written bold. NULL: none. */
+typedef int (*MgfStrongFn)(MgfWidget *list, int row, void *data);
+void mgf_list_set_strong(MgfWidget *list, MgfStrongFn strong, void *data);
+
+/* An icon at the left of each row's first cell, asked for as the rows are
+   shown: RGBA pixels (kept by the program), or NULL. For virtual lists. */
+typedef const uint8_t *(*MgfIconFn)(MgfWidget *list, int row, int *width, int *height, void *data);
+void mgf_list_set_icons(MgfWidget *list, MgfIconFn icon, void *data);
 
 /* Compare two texts as a person would sort them: letters case aside, a
    run of digits by its value ("file2" before "file10"). <0, 0 or >0. */
@@ -530,7 +575,8 @@ void mgf_dialog_done(MgfWidget *dialog, int result);
 MgfWidget *mgf_dialog_buttons(MgfWidget *dialog, MgfWidget *parent, int which);
 
 /* The system's dialogs (libgfx's: each waits for its answer). window is
-   the one asking. */
+   the one asking. startdir NULL: the user's home; when saving it may end
+   in a file name to offer. */
 int  mgf_open_file(MgfWidget *window, const char *filter, const char *startdir, char *out,
                    size_t size);                    /* 0: chosen, 1: cancelled */
 int  mgf_save_file(MgfWidget *window, const char *filter, const char *startdir, char *out,
@@ -564,8 +610,9 @@ const char *mgf_ui_title(MgfUi *ui);            /* windowTitle, translated */
 /* A dialog of a form: its title, its size, the button box's OK / Cancel
    (mgf_dialog_run returns 1 / 0). MGF_UI_BUTTONS_END: the form's
    QPushButtons end it too (result 1), and the one pressed reads "1" (as in
-   /bin/formdlg). *out: the form. NULL on failure (mgf_ui_error). */
+   /bin/formdlg). MGF_UI_MODAL: MGF_MODAL's window. *out: the form. NULL on failure (mgf_ui_error). */
 #define MGF_UI_BUTTONS_END 0x1
+#define MGF_UI_MODAL       0x2
 MgfWidget *mgf_ui_dialog(MgfWidget *owner, const char *ui, int flags, MgfUi **out);
 
 /* Handlers by name, as Qt names them: on_<objectName>_<signal>, e.g.

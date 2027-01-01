@@ -40,12 +40,16 @@ esac
 
 cp -r "$DK/templates/$template" "$name"
 # The templates use "myapp" for the name and "My App" for the title;
-# files named after the app are renamed too.
+# files named after the app are renamed too. C functions are named
+# myapp_...: there '-' becomes '_', and a name that starts with a digit
+# gets app_ before it.
+cname=$(echo "$name" | sed -e 's/-/_/g' -e 's/^[0-9]/app_&/')
 for f in $(find "$name" -type f); do
-    sed -i -e "s/myapp/$name/g" -e "s/My App/$title/g" -e "s|^DEVKIT ?= .*|DEVKIT ?= $DK|" "$f"
+    sed -i -e "s/myapp_\([a-z]\)/$cname"'_\1/g' -e "s/myapp/$name/g" -e "s/My App/$title/g" -e "s|^DEVKIT ?= .*|DEVKIT ?= $DK|" "$f"
 done
-for f in $(find "$name" -depth -name '*myapp*'); do
-    mv "$f" "$(dirname "$f")/$(basename "$f" | sed "s/myapp/$name/g")"
+for f in $(find "$name" -mindepth 1 -depth -name '*myapp*'); do
+    new=$(dirname "$f")/$(basename "$f" | sed "s/myapp/$name/g")
+    [ "$f" = "$new" ] || mv "$f" "$new"
 done
 
 echo "Made $name/ from $template."

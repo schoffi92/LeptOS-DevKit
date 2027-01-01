@@ -21,6 +21,7 @@
 #include <string.h>
 #include <libintl.h>
 #include <mgf.h>
+#include <lept/keepfile.h>
 
 #define _(s) gettext(s)
 
@@ -55,15 +56,23 @@ static int may_discard(void)
            mgf_message(win, "warning", "yesno", _("The text is not saved. Discard it?")) == 0;
 }
 
+/* Written beside the old file, which it replaces when it is complete
+   (<lept/keepfile.h>): a full disk or a power cut leaves the old one. */
 static int save_to(const char *path)
 {
-    FILE *f = fopen(path, "wb");
+    char real[PATH_MAX], part[PATH_MAX];
+    if (keep_begin(path, real, part) != 0) return -1;
+    FILE *f = fopen(part, "wb");
     if (!f) return -1;
     const char *t = mgf_text(editor);
     size_t n = strlen(t);
     int ok = fwrite(t, 1, n, f) == n;
     if (fclose(f) != 0) ok = 0;
-    if (!ok) return -1;
+    if (!ok) {
+        remove(part);
+        return -1;
+    }
+    if (keep_end(part, real) != 0) return -1;
     snprintf(filename, sizeof filename, "%s", path);
     modified = 0;
     show_status();

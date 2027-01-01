@@ -190,7 +190,7 @@ In a VirtualBox VM the 720p clip plays without dropping a frame, and the
 
 ## Limits
 
-- One CPU and no hardware decoding: 1080p is about the most that plays
+- No hardware decoding: 1080p is about the most that plays
   smoothly, and heavy AV1 or 10-bit HEVC at 1080p may drop frames.
 - No HTTPS (FFmpeg is built without TLS). `http://` works, and `curl` or
   `wget` can fetch the file first.

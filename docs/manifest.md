@@ -70,7 +70,7 @@ A Lua script, which runs on the system's `/bin/lua`:
 | `entry.script` | lua-app, lua-daemon | The script to run, as a path in the pack (`share/myapp/main.lua`). `mkpack` checks that it is in the pack. |
 | `entry.args` | no | Arguments, always passed. At most 16, each up to 159 characters. |
 | `entry.default_args` | no | Arguments used only when the app is started with none, such as a sample document that a file the user opens replaces. |
-| `entry.pick_var`, `entry.pick_paths` | no | `${<pick_var>}` in an argument becomes the first of `pick_paths` that exists. Doom uses it to prefer the user's WAD over the bundled one. |
+| `entry.pick_var`, `entry.pick_paths` | no | `${<pick_var>}` in an argument becomes the first of `pick_paths` that exists. For data the user may have a better copy of: `["${home}/.local/share/myapp/data", "${pack}/share/myapp/data"]`. |
 | `terminal` | no | `true`: a text-mode app, run in a new Terminal window. |
 | `game` | no | `true`: a game. The Games app lists it, and `applaunch` records each time it is played, how long (`games.md`). |
 | `achievements` | no | a game's achievements: the path in the pack of a JSON file that declares them (`porting-games.md`). libgame reads it; the Games app shows them |

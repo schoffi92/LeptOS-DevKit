@@ -1,3 +1,9 @@
+# LeptOS's programs, from its build (./refresh.sh)
+/lib/
+/sim/
+/bin/mkpack
+/bin/packkey
+
 # Built app packs
 *.lapp
 
@@ -28,6 +34,7 @@ ports/*/upstream/
 ports/*/build/
 ports/*/work/
 ports/*/dist/
+ports/*/.made-for
 ports/ncurses/build-host/
 ports/go/bootstrap/
 ports/openal/host-cmake/

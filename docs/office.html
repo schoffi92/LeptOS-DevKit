@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Office documents</title>
+<style>
+body { font: 16px/1.5 system-ui, sans-serif; max-width: 52em; margin: 2em auto; padding: 0 1em;
+       color: #1d2330; background: #fbfbf8; }
+h1, h2, h3 { line-height: 1.2; margin-top: 1.6em; }
+h1 { border-bottom: 2px solid #d8a43a; padding-bottom: .2em; }
+code { font: 14px/1.4 ui-monospace, monospace; background: #eef0f3; padding: 0 .25em; border-radius: 3px; }
+pre { background: #1e2430; color: #e8eaee; padding: .8em 1em; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; color: inherit; padding: 0; }
+table { border-collapse: collapse; margin: 1em 0; }
+th, td { border: 1px solid #cfd4dc; padding: .3em .6em; text-align: left; vertical-align: top; }
+th { background: #eef0f3; }
+blockquote { border-left: 4px solid #cfd4dc; margin-left: 0; padding-left: 1em; color: #4a5160; }
+a { color: #2a5d9b; }
+nav { font-size: 14px; color: #6a7180; }
+</style>
+</head>
+<body>
+<nav><a href="../README.html">LeptOS devkit</a></nav>
+<h1 id="office-documents">Office documents</h1>
+<p>LeptOS reads the two common formats of text documents, DOCX (Word) and ODT (LibreOffice), shows them page by page and turns them into PDF files.</p>
+<ul><li><strong>Documents</strong> (<code>docview</code>, a pack) is the program. Files opens <code>.docx</code> and <code>.odt</code> files with it.</li><li>**<code>liboffice.so</code>** does the work, and is there for other programs: <code>doc.h</code> (documents) and <code>officefile.h</code> (the archives and XML inside every office file); pkg-config name <code>leptos-office</code>.</li></ul>
+<p>It draws with <code>liblept2d.so</code>, sets paragraphs with <code>libtextlayout.so</code> and writes PDF files with <code>libpdfout.so</code> (<a href="lept2d.html"><code>docs/lept2d.md</code></a>).</p>
+<h2 id="the-program">The program</h2>
+<table><thead><tr><th>Keys</th><th></th></tr></thead><tbody><tr><td>Ctrl+O, Ctrl+E</td><td>open; export as PDF</td></tr><tr><td>Ctrl+P</td><td>print (<a href="printing.html"><code>printing.md</code></a>)</td></tr><tr><td>Ctrl+F, F3, Shift+F3</td><td>find; the next one, the one before</td></tr><tr><td>Ctrl+C, Ctrl+A</td><td>copy the selection (to 4096 bytes, the clipboard's limit); select all</td></tr><tr><td>Ctrl and +, -, 0 or the wheel</td><td>zoom in, out, 100%</td></tr><tr><td>Ctrl+1, Ctrl+2</td><td>fit the width, the whole page</td></tr><tr><td>Space, Page Up/Down, Home, End, Ctrl+Page Up/Down, Ctrl+G</td><td>move</td></tr><tr><td>F9</td><td>the contents: the document's headings, at the left</td></tr></tbody></table>
+<p>A link is followed with a click: inside the document at once, to the web after a question. The last eight files are in <code>~/.config/docview</code>.</p>
+<p>Without a window:</p>
+<pre><code>/apps/docview/bin/docview --pdf letter.docx letter.pdf
+/apps/docview/bin/docview --text letter.odt</code></pre>
+<h2 id="what-is-shown">What is shown</h2>
+<p>Paragraph and character styles with everything they inherit, theme fonts and colours, lists with their numbers, tables (merged cells, borders, shading, table styles, header rows repeated on each page, columns as wide as their text needs), pictures (PNG, JPEG, GIF, BMP, WebP) in the line or with the text running around them, page sizes and margins per section, headers and footers with page numbers, footnotes, tab stops, drop caps, links, tables of contents as they were saved, tracked changes as if accepted. Text is hyphenated where the document asks for it (English, Hungarian, German).</p>
+<p>Not shown, or not as the writer's program would:</p>
+<ul><li>several columns are set as one;</li><li>fonts inside the document are not used; pictures in the EMF, WMF and SVG formats, charts and drawings are a grey box, or left out;</li><li>the text of text boxes and drawn shapes comes after the paragraph they belong to;</li><li>formulas are their plain text; comments are left out;</li><li>right-to-left writing and the shaping of Arabic and Indic scripts;</li><li>old <code>.doc</code> files and files with a password are refused.</li></ul>
+<p>Line and page breaks are usually, not always, where the writer's program has them.</p>
+<h2 id="html">HTML</h2>
+<p><code>doc_from_html</code> sets HTML as mails have it on one long page as wide as asked (the Mail program uses it). It knows the text elements, lists, quotes, links, pictures, tables in tables (most mails are laid out with them), the <code>style</code> attribute's colours, fonts, sizes, alignment, borders, paddings, margins and widths, and the old attributes (<code>bgcolor</code>, <code>align</code>, <code>width</code>...).</p>
+<p>Not read: <code>&lt;style&gt;</code> sheets and classes, scripts, forms, background pictures, floats and anything placed freely. The library fetches nothing: each picture's address is given to the caller, who answers with the file or not; <code>doc_remote</code> tells how many on the net are missing.</p>
+<h2 id="fonts">Fonts</h2>
+<p>A document names its fonts, and few of them are free. The Documents pack has free fonts of the same widths, so that lines break at the same words:</p>
+<table><thead><tr><th>The document says</th><th>It gets</th></tr></thead><tbody><tr><td>Arial, Helvetica</td><td>Liberation Sans</td></tr><tr><td>Times New Roman, Times</td><td>Liberation Serif</td></tr><tr><td>Courier New, Courier</td><td>Liberation Mono</td></tr><tr><td>Calibri</td><td>Carlito</td></tr><tr><td>Cambria</td><td>Caladea</td></tr><tr><td>anything else that is not installed</td><td>one of these, by its name ("Mono", "Serif"), else Liberation Sans</td></tr></tbody></table>
+<p>Letters a font does not have come from DejaVu Sans. Fonts in <code>/usr/share/font</code> and in any pack's <code>share/font</code> are found by name.</p>
+<h2 id="the-library">The library</h2>
+<pre><code>#include &lt;doc.h&gt;
+
+char why[200];
+OfDoc *d = doc_open(&quot;letter.docx&quot;, why, sizeof why);
+if (!d || doc_layout(d, tl_fonts_system()) != 0)
+    return 1;
+for (int i = 0; i &lt; doc_pages(d); i++)
+    doc_draw(d, i, canvas);             /* each on a canvas of its own */
+doc_export_pdf(d, &quot;letter.pdf&quot;);
+doc_close(d);</code></pre>
+<p>Units are points (1/72 inch) from the page's top left corner. A place in the text is a byte offset in <code>doc_text</code>; <code>doc_hit</code> finds the one under the pointer, <code>doc_boxes</code> the rectangles of a selection, <code>doc_find</code> a word, <code>doc_page_of</code> the page.</p>
+<pre><code>leptos-cc -o letter letter.c $(leptos-pkg-config --cflags --libs leptos-office)</code></pre>
+<p>A document is somebody else's file: sizes, numbers and nesting in it are held within limits (<code>doc_sane</code> in <code>src/user/lib/office/doc.c</code>; 20000 pages and 192 MB of text and tables at most, more is refused as too large), and the XML reader refuses entities that grow. A damaged file is either refused, with a reason, or shown as far as it makes sense.</p>
+<h2 id="the-sources">The sources</h2>
+<table><thead><tr><th>File in <code>src/user/lib/office</code></th><th></th></tr></thead><tbody><tr><td><code>zipfile.c</code>, <code>xmltree.c</code></td><td>archives, read and written; an XML file as a tree, on expat</td></tr><tr><td><code>model.h</code></td><td>a document in memory: sections, paragraphs, runs, tables</td></tr><tr><td><code>docx.c</code>, <code>odt.c</code></td><td>the two formats, read into that</td></tr><tr><td><code>doc.c</code></td><td>opening, memory, numbering, limits</td></tr><tr><td><code>pages.c</code></td><td>set into pages; drawing, finding, PDF</td></tr></tbody></table>
+<p><code>officetest</code> and <code>docview --test</code> run at boot. To change the look of a document that is shown wrongly, start in <code>docx.c</code> or <code>odt.c</code> when a property is not read, and in <code>pages.c</code> when it is read but placed wrongly.</p>
+</body>
+</html>

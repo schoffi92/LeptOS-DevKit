@@ -60,6 +60,10 @@ const struct theme_image *ui_file_icon(const char *name, int dir, int exec, int 
 /* A frame `th` pixels thick, inside x, y, w, h. */
 void ui_outline(struct gfx_window *w, int x, int y, int wd, int h, int th, uint32_t c);
 
+/* UTF-8 text in capitals, in place: ASCII and the accented Latin letters
+   (e-acute, o-double-acute, u-umlaut...), each as long as its small one. */
+void ui_capitals(char *s);
+
 /* A push button with its label centred (upper case if the theme says). */
 void ui_button(struct gfx_window *w, const struct ui_theme *t, int x, int y, int wd, int h,
                const char *label, int primary, int scale);

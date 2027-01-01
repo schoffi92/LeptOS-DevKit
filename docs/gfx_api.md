@@ -88,6 +88,7 @@ Nothing is called back: the program loops on `gfx_wait`. Colours are
 | `int gfx_open_at(w, x, y, width, height, title)` | the same, at a wished position |
 | `int gfx_open_resizable(w, width, height, title)` | one the user can maximise and restore: see `WIN_EVENT_RESIZE` |
 | `int gfx_open_dialog(w, width, height, title)` | a fixed-size dialog: only a close box in its title bar |
+| `int gfx_open_modal(w, width, height, title)` | the same for a program that is a dialog of the one that started it and waits for it: that program's windows stay behind it and take no clicks |
 | `int gfx_open_plain(w, x, y, width, height, title)` | a borderless overlay on top (a menu, a tooltip); close it when it loses the focus |
 | `int gfx_screen_size(&width, &height)` | the usable screen size, below the top strip |
 | `int gfx_screen_modes(&reply)` | the modes the display can switch to, and the one it is in (`struct win_modes_reply`, `rat/window.h`); `docs/display.md` |
@@ -99,6 +100,7 @@ Nothing is called back: the program loops on `gfx_wait`. Colours are
 | `int gfx_request_focus(w)` | ask for the keyboard focus. A new window has none until clicked; dialogs ask on opening. |
 | `int gfx_capture_pointer(w, mode)` | what the pointer does over the window: `GFX_POINTER_HIDE` hides it over the content; `GFX_POINTER_RELATIVE` holds it (hidden, still) and sends every movement as a `WIN_MOUSE_MOVE` with `dx`, `dy`: a game's mouse look. Only for the focused window (`RAT_EBUSY`); the server lets go when the window loses the focus, on a Super key, the lock or the password prompt, and sends `WIN_EVENT_CAPTURE`. 0: neither (2.6) |
 | `int gfx_warp_pointer(w, x, y)` | put the pointer at (x, y) in the focused window; the window gets a `WIN_MOUSE_MOVE` there (2.6) |
+| `int gfx_set_title(w, title)` | another title (31 bytes at most) (2.8) |
 
 `struct gfx_window` has `width`, `height` and `pixels` (XRGB, `width`
 pixels per line) for the program to use.
@@ -167,7 +169,7 @@ return 0 on OK (filling `out`), 1 on Cancel, or a negative error.
 
 | Function | |
 |---|---|
-| `gfx_open_file(filter, startdir, out, sz)`, `gfx_save_file(...)`, `gfx_pick_folder(startdir, out, sz)` | file dialogs. `filter`: `".png,.bmp"` or `"*"`; `startdir` an absolute path or `NULL`. |
+| `gfx_open_file(filter, startdir, out, sz)`, `gfx_save_file(...)`, `gfx_pick_folder(startdir, out, sz)` | file dialogs. `filter`: `".png,.bmp"` or `"*"`; `startdir` an absolute path or `NULL` (the user's home); when saving it may end in a file name, which is offered, and the dialog asks before it gives back the name of a file that exists. |
 | `int gfx_message(level, buttons, msg)` | `level` `"info"`, `"warning"`, `"error"`; `buttons` `"ok"`, `"okcancel"`, `"yesno"`, `"continueabort"`. Returns 0 for OK/Yes/Continue, 1 for the other button. `"\n"` in `msg` starts a new line. |
 | `gfx_info(msg)`, `gfx_warning(msg)`, `gfx_error(msg)` | a message with OK |
 | `int gfx_confirm(msg)` | 1 for Yes, 0 for No |
@@ -209,7 +211,7 @@ image_free(im);
 `image_load(path, &err)` and `image_load_memory(data, len, &err)` give RGBA
 pixels (`width`, `height`, `pixels`, `format`); `image_info_memory` reads
 only the size. Errors: `IMAGE_EOPEN`, `IMAGE_EFORMAT`, `IMAGE_EDAMAGED`,
-`IMAGE_ETOOBIG` (over 16 million pixels), `IMAGE_ENOMEM`. Link with
+`IMAGE_ETOOBIG` (over 50 million pixels), `IMAGE_ENOMEM`. Link with
 `-limage`.
 
 ## Sound: audio and libaudiodec

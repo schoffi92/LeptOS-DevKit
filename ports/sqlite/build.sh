@@ -20,6 +20,7 @@ TARBALL=sqlite-autoconf-3550000         # 3.55.0 as SQLite numbers it
 YEAR=2026
 HERE=$(cd "$(dirname "$0")" && pwd)
 DK=$(cd "$HERE/../.." && pwd)
+. "$DK/ports/deps.sh"
 SRC=$HERE/upstream
 BUILD=$HERE/build
 DIST=$HERE/dist
@@ -35,8 +36,8 @@ fi
 if [ ! -f "$SRC/sqlite3.c" ]; then
     rm -rf "$SRC"
     mkdir -p "$SRC"
-    curl -fsSL "https://www.sqlite.org/$YEAR/$TARBALL.tar.gz" \
-        | tar -xz -C "$SRC" --strip-components=1
+    fetch_tar "https://www.sqlite.org/$YEAR/$TARBALL.tar.gz" \
+        1d9c4569215c99f8e8e1c4a8aa405a89105de45bb1ce010a6bfba9dfa74049e8 "$SRC" --strip-components=1
 fi
 
 # ---- Build -------------------------------------------------------------
@@ -93,6 +94,8 @@ Libs: -L\${libdir} -lsqlite3
 Libs.private: -lm
 Cflags: -I\${includedir}
 EOF
+
+port_made sqlite
 
 # ---- sqlite3.lapp ----------------------------------------------------------
 cd "$HERE"

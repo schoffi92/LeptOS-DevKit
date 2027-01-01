@@ -14,6 +14,7 @@ set -e
 VERSION=2026.95
 HERE=$(cd "$(dirname "$0")" && pwd)
 DK=$(cd "$HERE/../.." && pwd)
+. "$DK/ports/deps.sh"
 SRC=$HERE/upstream
 BUILD=$HERE/build
 PACK_KEY=${PACK_KEY:-$HOME/.config/leptos/pack.key}
@@ -30,8 +31,8 @@ fi
 if [ ! -d "$SRC/.git" ]; then
     rm -rf "$SRC"
     mkdir -p "$SRC"
-    curl -fsSL "https://matt.ucc.asn.au/dropbear/releases/dropbear-$VERSION.tar.bz2" \
-        | tar -xj -C "$SRC" --strip-components=1
+    fetch_tar "https://matt.ucc.asn.au/dropbear/releases/dropbear-$VERSION.tar.bz2" \
+        931b8ed5e8f5493951af656bf0e52164e7cc49a073f8942fabb580472680ad36 "$SRC" --strip-components=1
     git -C "$SRC" init -q
     git -C "$SRC" config core.autocrlf false
     git -C "$SRC" add -A

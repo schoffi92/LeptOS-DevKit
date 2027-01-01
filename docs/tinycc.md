@@ -147,7 +147,9 @@ In the boot tests (`tests.list`):
 - `tcctest` uses `libtcc.so`: a function compiled from a string, given a
   variable of the program; `sqrt` and `strlen` found in `libc.so`; a
   callback into the program; the code page executable and refused
-  write+execute; a whole program through `tcc_run`; a syntax error with its
+  write+execute; strings in parentheses as an array's first value
+  (`char a[] = ("x")`, which gcc takes and CPython has: ours to fix, in
+  `tccgen.c`); a whole program through `tcc_run`; a syntax error with its
   line number in the error callback.
 - `/bin/tcc` compiles `/apps/tests/share/tcc/hello.c` to `/tmp/tcchello`,
   which runs; then `tcc -run` runs the same file. It checks the macros

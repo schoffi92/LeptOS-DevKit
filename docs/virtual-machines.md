@@ -1,8 +1,8 @@
 # Virtual machines
 
 LeptOS has the building blocks for programs that run another operating
-system as a guest. The processor runs the guest itself, with
-AMD's SVM and nested paging. Programs that use this, and the systems they
+system as a guest. The processor runs the guest itself, with AMD's SVM or
+Intel's VT-x, and nested paging. Programs that use this, and the systems they
 run, are not part of LeptOS.
 
 The kernel gives a program three things: memory for a guest, processors
@@ -17,14 +17,14 @@ The kernel says so as it starts, and `/proc/cpuinfo` has a
 
 | What it says | What to do |
 |---|---|
-| `AMD SVM revision 1 with nested paging, ...` | nothing: it works |
-| `SVM is turned off in the firmware's setup` | turn it on there; it is often called "SVM Mode" or "AMD-V" |
-| `the processor has no AMD SVM` | not possible on this computer |
-| `Intel VT-x is not supported yet` | not possible with this LeptOS |
-| `turned off (nosvm)` | start without the kernel option `nosvm` |
+| `AMD SVM revision 1 with nested paging, ...`, `Intel VT-x revision ...` | nothing: it works |
+| `... is turned off in the firmware's setup` | turn it on there; it is often called "SVM Mode" or "AMD-V", on Intel "Intel Virtualization Technology" or "VT-x" |
+| `the processor has neither AMD SVM nor Intel VT-x` | not possible on this computer |
+| `... is too old here: no nested paging` | not possible on this computer: Intel's processors can do it since the first Core i3, i5 and i7 of 2010 (EPT and "unrestricted guests") |
+| `... is turned off (nosvm, novmx)` | start without that kernel option |
 
-Safe mode leaves it as it is; `nosvm` is there for a computer that does
-not start with SVM on.
+Safe mode leaves it as it is; `nosvm` and `novmx`, which do the same, are
+there for a computer that does not start with it on.
 
 ## Who may have one, and how large
 
@@ -88,7 +88,7 @@ full speed until it does something that is not its own:
 | `MSR` | read or wrote a model-specific register | answers in `edx:eax`, or enters a #GP |
 | `CPUID` | asked what the processor can do | answers |
 | `HALT` | waits for an interrupt | sleeps until it has one |
-| `HYPERCALL` | ran `vmmcall` | whatever the two agreed on |
+| `HYPERCALL` | ran `vmmcall` (AMD) or `vmcall` (Intel) | whatever the two agreed on |
 | `INSTRUCTION` | ran another one it may not | does it, or enters a #UD |
 | `SHUTDOWN` | had a triple fault | resets or ends the guest |
 | `INTERRUPTED` | did nothing: a signal, or `RAT_HVM_KICK` | looks why, runs on |
@@ -115,6 +115,18 @@ the next `RUN` if none is running.
 and debug registers, FPU, SSE and AVX (with the parts LeptOS switched on),
 and the MSRs for system calls, the FS and GS bases and the PAT. EFER stops
 it: do the write in `rat_hvm_state.efer`.
+
+### AMD and Intel
+
+A program need not know which one it has; `rat_hvm_info.vendor` says so.
+The guest sees these differences:
+
+- The hypercall is another instruction; the wrong one is a #UD.
+- Intel never gives the bytes of an instruction that touched a device.
+- On Intel, setting CR0's CD and NW (caches off) has no effect: the guest
+  reads back what it wrote, its memory stays cached.
+- `rdtscp` and `invpcid` are a #UD on Intel. `hvm_cpuid` offers neither on
+  any processor.
 
 ## The library
 
@@ -148,21 +160,21 @@ The DevKit's `examples/linuxguest` is a complete one: it plays a serial
 port, an interrupt controller, a timer and a clock, and Linux boots on it
 to a shell.
 
-In the simulator `hvm_info` says that there is no SVM.
+In the simulator `hvm_info` says that there is no such processor.
 
 ## How it is kept apart
 
 - The guest sees only the memory it was given. Its addresses go through
   page tables of the kernel's that it cannot reach.
 - Every port and every MSR but those above stops it, and so do the SVM
-  instructions. It cannot turn interrupts off for LeptOS: a tick or a
+  and VMX instructions. It cannot turn interrupts off for LeptOS: a tick or a
   device always stops it, and the scheduler gives others their turn.
 - The registers a program sets are not checked: the processor refuses
   what makes no sense, or the guest crashes, alone.
 - #DB and #AC stop it too. A guest can make a processor raise them without
   end, with no interrupt getting in between.
 - There is no protection against guests that measure what the processor
-  guesses ahead (Spectre and its relatives), as there is none between
+  guesses ahead (Spectre and its relatives, on Intel also L1TF), as there is none between
   programs. Do not run a guest you do not trust beside secrets.
 
 ## Testing
@@ -181,12 +193,16 @@ processor yet. QEMU 4.2 differs from one in places (it runs one more
 instruction before an interrupt, takes any register values, and does not
 stop a guest at `xsetbv`).
 
+VT-x was tested in Bochs, whose models of Intel's processors have it with
+EPT (QEMU's software mode does not). No real Intel processor yet either.
+
 ## Files
 
 | File | What |
 |---|---|
-| `src/kernel/hardware/svm.c`, `svm.h` | finding SVM, switching it on for each processor, running a guest until it stops |
-| `src/kernel/asm/svm.asm` | into the guest and back |
+| `src/kernel/hardware/virt.c`, `virt.h` | which of the two the processor has, switching it on for each processor; what both offer the system call |
+| `src/kernel/hardware/svm.c`, `asm/svm.asm` | AMD's SVM: a guest's registers, running it until it stops |
+| `src/kernel/hardware/vmx.c`, `asm/vmx.asm` | the same with Intel's VT-x |
 | `src/kernel/process/hvm.c`, `hvm.h` | the system call: guests, their memory and processors, grants |
 | `src/include/rat/hvm.h` | its records and numbers |
 | `src/user/posix/hvm.c`, `include/hvm.h` | the library |

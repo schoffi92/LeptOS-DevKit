@@ -39,7 +39,12 @@ enum usb_op {
                        stays in the table as `ejected` until it is pulled
                        out; USB_IO on it is RAT_ENOENT. The reply is a
                        block_reply: status 0 (also when the device does
-                       not know one of the commands), or RAT_ENOENT */
+                       not know one of the commands), RAT_ENOENT, or
+                       RAT_EIO: the cache could not be written, and the
+                       unit is not ejected */
+    USB_SYNC  = 5,  /* every disk writes out its cache now (powerd, before
+                       the computer goes off). A block_reply: status 0, or
+                       RAT_EIO if one could not */
 };
 
 struct usb_request {
@@ -82,7 +87,8 @@ struct usbstor_request {
 
 struct usb_unit {
     uint32_t present;       /* 0: an empty entry */
-    uint32_t id;            /* new for every unit that comes: never reused */
+    uint32_t id;            /* new for every unit that comes, and for every
+                               card put in a reader: never reused */
     uint64_t blocks;        /* the size in BLOCK_SIZE blocks (0: no medium) */
     uint32_t sector;        /* the device's own sector size: 512, 2048, 4096 */
     uint8_t type;           /* USB_TYPE_* */

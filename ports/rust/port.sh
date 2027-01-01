@@ -10,6 +10,7 @@
 #                       ./build.sh clean      remove what it made
 #                       ./build.sh source D   only D/src and D/crates (tests)
 DK=$(cd "${HERE:?}/../.." && pwd)
+. "$DK/ports/deps.sh"
 RUST=$DK/ports/rust
 NAME=$(basename "$HERE")
 SRC=$HERE/upstream
@@ -41,6 +42,7 @@ port_main() {
         rm -rf "${HERE:?}/upstream" "${HERE:?}/build" "${HERE:?}/${NAME:?}.lapp"
         return
     fi
+    need_port rust ports/rust/dist/bin/rustc
     # On the system's own disk: a Windows drive is slow in WSL.
     T=$(mktemp -d)
     trap 'rm -rf "${T:?}"' EXIT

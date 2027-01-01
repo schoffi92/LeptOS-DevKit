@@ -101,6 +101,7 @@ What each version added:
 - sys 1.1: `sys.lang`. sys 1.2: `sys.gettext`. sys 1.3: `sys.dir`. sys 1.4:
   `sys.clipboard`, `sys.setclipboard`. sys 1.6: 4096 bytes of text on the
   clipboard (255 before). sys 1.7: `time` in `sys.dir`'s entries.
+  sys 1.8: `sys.savefile`.
 - term 1.1: `term.keys`: keys with Shift, Ctrl and Alt, the F-keys.
 
 Errors that can happen in normal use (a file that is not there, a
@@ -295,7 +296,7 @@ could not start gives `nil, message`.
 | Function | Returns |
 |---|---|
 | `gfx.openfile([filter [, startdir]])` | a path. `filter`: `".png,.jpg"` or `"*"`. |
-| `gfx.savefile([filter [, startdir]])` | a path |
+| `gfx.savefile([filter [, startdir]])` | a path. `startdir` may end in a file name, which is offered. |
 | `gfx.pickfolder([startdir])` | a path |
 | `gfx.input(prompt [, initial])` | the text typed |
 | `gfx.message(text [, level [, buttons]])` | `true` for OK/Yes/Continue, `false` otherwise. `level`: `"info"`, `"warning"`, `"error"`; `buttons`: `"ok"`, `"okcancel"`, `"yesno"`, `"continueabort"`. `"\n"` starts a new line. |
@@ -343,6 +344,7 @@ What the standard `io` and `os` libraries cannot do on LeptOS.
 | `sys.dir(path)` | the directory's entries sorted by name, `{ {name =, dir = true/false, size =, time =}, ... }`, or `nil, err`; `.` and `..` are not among them (1.3); `time` is the last change, in seconds since 1970 as `os.date` takes it, or `nil` if not known (1.7) |
 | `sys.clipboard()` | the text on the system clipboard, or `nil` when it holds none (it is empty, or holds files, a picture or a sound: `clipboard.md`) (1.4) |
 | `sys.setclipboard(text)` | `true`, or `nil, err`: puts text on the clipboard, for Ctrl+V in any program. At most 4096 bytes (255 before 1.6), without zero bytes; longer is refused, not cut, so keep your own copy too (1.4) |
+| `sys.savefile(path, text)` | `true`, or `nil, err`: writes `text` to the file the safe way (1.8). It is written beside the old file and takes its place when complete, so a full disk or a power cut leaves the old one. The file keeps its mode and owner, and a symbolic link stays a link. |
 | `sys.mkdir(path)` | `true`, or `nil, err`. A directory that already exists counts as success. Parents are not made: make each level in turn. |
 | `sys.home()` | the user's home directory, from `/etc/passwd`, or `nil`. Use it instead of `os.getenv("HOME")`: an app started from the desktop gets no environment. |
 | `sys.lang()` | the user's language, such as `"hu_HU"` or `"en_US"` (1.1). See `language.md`. |
@@ -437,7 +439,9 @@ between its events, as it does from a file.
 | `audio.resolve(url)` | `{ url, ... }` or `nil, err`. A playlist link (`.m3u`, `.pls`) gives the streams it names; a stream gives its own URL (after redirects). It waits for the answer, at most 10 s: use it when a station is added, not in a playing loop |
 
 A station sending AAC or Opus is refused ("format not supported"). A
-connection that drops after sound came is tried again up to three times.
+connection that drops after sound came is tried again up to three times,
+with a longer wait each time; once it has played well again, the next drop
+has all three. `r:close()` never waits for the network.
 A radio cannot pause or seek: close it, and open it again to go on live.
 
 ### Equalizer (1.3)

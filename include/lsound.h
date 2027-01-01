@@ -70,6 +70,15 @@ void lsound_close(lsound *l);
 /* The node's number, for links. */
 uint32_t lsound_id(const lsound *l);
 
+/* The node's function waits for another process in every block, such as one it
+   lets an effect run in: that process (its first thread) then goes before
+   others as the function does, until the node goes or the process ends. Without
+   it a busy computer makes the block late. (Ask it by sys_call or shared
+   memory: a pipe's service is not urgent.) ESRCH, there is no such process;
+   EPERM, it is another user's; ENOSPC, a node can have 32; EINVAL, the
+   sound service is too old for this. */
+int lsound_helper(lsound *l, int pid);
+
 /* 1: the sound service has ended (a new one starts by itself), and the node
    with it. Close it, open another. */
 int lsound_lost(const lsound *l);

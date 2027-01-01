@@ -10,7 +10,7 @@
 )]
 #![allow(deprecated)]
 
-use crate::os::raw::{c_long, c_short, c_uint, c_ushort, c_void};
+use crate::os::raw::{c_long, c_uint, c_ulong, c_ushort, c_void};
 
 #[stable(feature = "pthread_t", since = "1.8.0")]
 pub type pthread_t = *mut c_void;
@@ -20,9 +20,9 @@ pub type blkcnt_t = c_long;
 #[stable(feature = "raw_ext", since = "1.1.0")]
 pub type blksize_t = c_long;
 #[stable(feature = "raw_ext", since = "1.1.0")]
-pub type dev_t = c_short;
+pub type dev_t = c_ulong;
 #[stable(feature = "raw_ext", since = "1.1.0")]
-pub type ino_t = c_ushort;
+pub type ino_t = c_ulong;
 #[stable(feature = "raw_ext", since = "1.1.0")]
 pub type mode_t = c_uint;
 #[stable(feature = "raw_ext", since = "1.1.0")]

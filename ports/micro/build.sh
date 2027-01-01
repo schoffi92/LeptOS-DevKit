@@ -17,6 +17,7 @@ set -e
 VERSION=2.0.15
 HERE=$(cd "$(dirname "$0")" && pwd)
 DK=$(cd "$HERE/../.." && pwd)
+. "$DK/ports/deps.sh"
 SRC=$HERE/upstream
 GOPORT=$DK/ports/go
 GO=$GOPORT/upstream/bin/go
@@ -29,9 +30,7 @@ if [ "$MODE" = clean ]; then
 fi
 
 # ---- Go for LeptOS ---------------------------------------------------------
-if [ ! -x "$GO" ] || [ "$GOPORT/leptos.patch" -nt "$GO" ]; then
-    "$GOPORT/build.sh"
-fi
+use_port go ports/go/upstream/bin/go
 unset GOOS GOARCH GOFLAGS
 export GOTOOLCHAIN=local GOFLAGS=-modcacherw
 
@@ -39,8 +38,8 @@ export GOTOOLCHAIN=local GOFLAGS=-modcacherw
 if [ ! -d "$SRC/.git" ]; then
     rm -rf "$SRC"
     mkdir -p "$SRC"
-    curl -fsSL "https://github.com/zyedidia/micro/archive/refs/tags/v$VERSION.tar.gz" \
-        | tar -xz -C "$SRC" --strip-components=1
+    fetch_tar "https://github.com/zyedidia/micro/archive/refs/tags/v$VERSION.tar.gz" \
+        612c775321c268c8f9e1767505ff378bca9b9ab66f5c41b69ecb2464ecf15084 "$SRC" --strip-components=1
     (cd "$SRC" && "$GO" mod vendor)
     git -C "$SRC" init -q
     git -C "$SRC" config core.autocrlf false

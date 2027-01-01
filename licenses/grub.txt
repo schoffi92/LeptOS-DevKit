@@ -2,7 +2,8 @@ GNU GRUB 2, which starts LeptOS
 Licence: GPL-3.0-or-later
 From: https://www.gnu.org/software/grub/
 
-Taken from the machine that built this image, not from LeptOS's sources.
+Debian's GRUB, version 2.12-9+deb13u4, unmodified. Its complete source code, free of charge:
+https://snapshot.debian.org/package/grub2/2.12-9%2Bdeb13u4/
 
 ----------------------------------------------------------------------
 third_party/newlib/COPYING3

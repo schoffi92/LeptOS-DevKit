@@ -7,7 +7,6 @@
  * One request at a time, one connection each ("Connection: close"). It
  * follows redirects if asked, and undoes "chunked" transfer encoding: the
  * body the sink sees is always the real one. http:// and https:// (TLS: lib/tls.c).
- * TLS, which LeptOS does not have yet.
  *
  *   struct http_request rq = { .url = "http://example.com/", .follow = 1 };
  *   struct http_response rs;
@@ -35,7 +34,7 @@ enum http_error {
     HTTP_E_TLS,             /* https: the handshake failed, or the certificate is not trusted */
 };
 
-#define HTTP_URL_MAX    1024
+#define HTTP_URL_MAX    8192        /* longer: HTTP_E_URL */
 
 struct http_request {
     const char  *method;            /* NULL: GET (POST if there is a body) */

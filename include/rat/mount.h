@@ -17,7 +17,9 @@
 
 #define MOUNT_POINT_MAX 64      /* a mount point, '\0' included ("/", "/dev") */
 #define MOUNT_NAME_MAX  16      /* a server's registered name, '\0' included */
-#define MOUNT_MAX       64      /* table entries (/, /dev, /proc, /mnt + app packs) */
+#define MOUNT_MAX       192     /* table entries (/, /dev, /proc, /mnt + app packs) */
+#define MOUNT_MAX_OLD   64      /* what it was up to LeptOS 2027.1: programs built
+                                   then want a reply of at least that many */
 
 enum mount_op {
     MOUNT_LIST = 1,             /* read the whole table (any caller) */
@@ -40,5 +42,6 @@ struct mount_reply {
     int64_t status;                 /* >= 0 ok (LIST: the entry count), else -RAT_E* */
     uint32_t count;                 /* LIST: how many table entries follow */
     uint32_t generation;            /* bumped on every change; LIST and GEN report it */
-    struct mount_entry table[MOUNT_MAX];
+    struct mount_entry table[MOUNT_MAX];    /* only `count` of them are sent */
 };
+#define MOUNT_REPLY_SIZE(n) (sizeof(struct mount_reply) - (MOUNT_MAX - (n)) * sizeof(struct mount_entry))

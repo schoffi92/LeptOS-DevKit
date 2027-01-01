@@ -16,9 +16,11 @@ This document has two parts:
    delete the body, write it again, run the test.
 
 Status: **complete** (5 steps, then more libraries). The kernel half and
-the loader work; thirty-nine libraries are shared (`libc.so`, `libgfx.so`,
+the loader work; forty-five libraries are shared (`libc.so`, `libgfx.so`,
 `libtls.so`, `libcurl.so`, `libz.so`, `libpng.so`, `libjpeg.so`,
-`libcjson.so`, `liblua.so`, `libfreetype.so`, `libogg.so`,
+`libcjson.so`, `libexpat.so`, `liblua.so`, `libfreetype.so`,
+`liblept2d.so`, `libtextlayout.so`, `libpdfout.so`, `liboffice.so`, `libsheet.so`, `libmail.so`, `libpim.so`,
+`libprint.so`, `libogg.so`,
 `libvorbis.so`, `libvorbisfile.so`, `libvorbisenc.so`, `libaudiodec.so`,
 `libsharpyuv.so`, `libwebp.so`, `libwebpdemux.so`, `libwebpmux.so`,
 `libimage.so`, `libtcc.so`, `libffi.so`, `libmonocypher.so`, `libSDL2.so`,
@@ -244,7 +246,7 @@ keeps it.
   current folder, which `libc.so` puts before it. Then `ld.so` does what it does
   at start, for the new objects only: loads what the library needs,
   relocates, protects, runs the constructors. A library already loaded,
-  by its name or by its soname, is not loaded twice: `dlopen("/lib/libz.so")`
+  by its name, its soname or its file, is not loaded twice: `dlopen("/lib/libz.so")`
   in a program that already has `libz.so.1` gives that one (`ld.so` reads
   `DT_SONAME` and names each object by it). `dlopen(NULL)` is the program.
 - **`dlsym(handle, name)`**: `RTLD_DEFAULT` (or the program's handle)
@@ -301,8 +303,17 @@ The libraries POSIX apps share (`src/user/mk/sharedlibs.mk`):
 | `libpng.so`  | libpng | `libz.so` |
 | `libjpeg.so` | IJG libjpeg | `libc.so` |
 | `libcjson.so` | cJSON | `libc.so` |
+| `libexpat.so` | expat: reading XML, as a stream of events | `libc.so` |
 | `liblua.so`  | Lua 5.5: the interpreter, compiler and standard libraries, the whole C API (`lua.h`, `lauxlib.h`, `lualib.h`) | `libc.so` |
 | `libfreetype.so` | FreeType 2.15: TrueType, OpenType (TrueType and CFF), Type 1, CID, Type 42, PFR, Windows FNT, PCF, BDF; compressed fonts (`.gz`, `.Z`); colour bitmap glyphs; SDF; the cache, the stroker (`lib/freetype/leptos_ftmodule.h`) | `libpng.so`, `libz.so` |
+| `liblept2d.so` | ours (`lib/lept2d`): vector drawing (`lept2d.h`; `docs/lept2d.md`) | `libfreetype.so` |
+| `libtextlayout.so` | ours (`lib/textlayout`): paragraphs set into lines (`textlayout.h`) | `liblept2d.so` |
+| `libpdfout.so` | ours (`lib/pdfout`): writing PDF files, a page a `liblept2d` canvas (`pdfout.h`) | `liblept2d.so`, `libjpeg.so`, `libz.so` |
+| `liboffice.so` | ours (`lib/office`): DOCX and ODT documents set into pages, office files' archives and XML (`doc.h`, `officefile.h`; `docs/office.md`) | `libtextlayout.so`, `libpdfout.so`, `liblept2d.so`, `libexpat.so`, `libimage.so`, `libz.so` |
+| `libsheet.so` | ours (`lib/sheet`): spreadsheets without a window and XLSX, ODS and CSV files (`sheet.h`; `docs/sheet.md`) | `liboffice.so`, `libc.so` |
+| `libmail.so` | ours (`lib/mail`): electronic mail: MIME messages, IMAP and SMTP over TLS, a folder's copy (`mail.h`; `docs/mail.md`) | `libtls.so`, `libc.so` |
+| `libpim.so` | ours (`lib/pim`): calendars and contacts: iCalendar and vCard, events that repeat, CalDAV and CardDAV, a copy kept here (`pim.h`; `docs/pim.md`) | `libcurl.so`, `libexpat.so`, `libc.so` |
+| `libprint.so` | ours (`lib/print`): printing: printers found and asked (mDNS, IPP), pages as PDF, PWG raster or URF, the print dialog, the queue (`print.h`; `docs/printing.md`) | `libmgf.so`, `libpdfout.so`, `liblept2d.so`, `libcurl.so`, `libintl.so`, `libc.so` |
 | `libogg.so` | libogg: Ogg pages and packets, bit packing | `libc.so` |
 | `libvorbis.so` | libvorbis: the Vorbis codec (decoding, and the analysis the encoder uses) | `libogg.so` |
 | `libvorbisfile.so` | vorbisfile: open, seek and decode `.ogg` files or streams (your own read/seek callbacks for memory) | `libvorbis.so`, `libogg.so` |
@@ -352,8 +363,16 @@ it:
 | `libcurl.so` | `netsurf`, `lua` (`audio.radio`), `libcurltest` (`ld.so` loads `libtls.so` and `libz.so` through `libcurl.so`'s own `NEEDED`) |
 | `libpng.so`, `libjpeg.so`, `libz.so` | `netsurf`, `imgtest` |
 | `libcjson.so` | `lua`, `open`, `jsontest` |
+| `libexpat.so` | `expattest`; through `liboffice.so`: `docview`, `sheet` |
 | `liblua.so` | `lua` (and so every Lua app: LeptOS GP, the calculator, ...), `luatest` |
-| `libfreetype.so` | `netsurf`, `fttest` |
+| `libfreetype.so` | `netsurf`, `fttest`, `liblept2d.so` |
+| `liblept2d.so`, `libtextlayout.so` | `docview`, `sheet`, `mail`, `liboffice.so`, `lept2dtest` |
+| `libpdfout.so` | `liboffice.so`, `sheet`, `pdfouttest` |
+| `liboffice.so` | `docview`, `mail` (HTML messages), `officetest`, `libsheet.so` |
+| `libsheet.so` | `sheet`, `sheettest` |
+| `libmail.so` | `mail`, `emailtest` |
+| `libpim.so` | `calendar`, `contacts`, `pimd`, `mail` (addresses), `pimtest` |
+| `libprint.so` | `printd`, `printset`, `lp`, `sheet`, `docview`, `printtest` |
 | `libogg.so`, `libvorbis.so`, `libvorbisfile.so`, `libvorbisenc.so` | `vorbistest`, `audiodectest` (through `libaudiodec.so`: `play`, `lua`) |
 | `libaudiodec.so` | `play`, `audiodectest`, `lua` (the `audio` module's `audio.load`) |
 | `libwebp.so` | `netsurf`, `webptest` |
@@ -403,14 +422,15 @@ their release in the rest:
 
 | Library | Soname | File | Upstream |
 |---|---|---|---|
-| libc | `libc.so.2` | `libc.so.2.5.0` | newlib + the POSIX layer (ours) |
-| libgfx | `libgfx.so.2` | `libgfx.so.2.4.0` | ours (2: a bigger glyph pool in `struct gfx_font`; 2.3: `gfx_screenshot`; 2.4: `gfx_idle_ms`) |
+| libc | `libc.so.2` | `libc.so.2.6.0` | newlib + the POSIX layer (ours) |
+| libgfx | `libgfx.so.2` | `libgfx.so.2.8.0` | ours (what each release added: `mk/libversions.mk`) |
 | libtls | `libtls.so.1` | `libtls.so.1.0.0` | ours, Mbed TLS 4.1.2 inside |
 | libcurl | `libcurl.so.4` | `libcurl.so.4.8.24` | curl 8.24.0 (libcurl's ABI has been 4 since 2006) |
 | zlib | `libz.so.1` | `libz.so.1.4.0` | zlib 1.4 |
 | libpng | `libpng.so.16` | `libpng.so.16.59.0` | libpng 1.6.59 (the libpng16 ABI) |
 | libjpeg | `libjpeg.so.9` | `libjpeg.so.9.6.0` | IJG libjpeg 9f |
 | cJSON | `libcjson.so.1` | `libcjson.so.1.7.19` | cJSON 1.7.19 |
+| expat | `libexpat.so.1` | `libexpat.so.1.14.0` | expat 2.11.0 (libtool 15:0:14) |
 | Lua | `liblua.so.5.5` | `liblua.so.5.5.1` | Lua 5.5.1 (its C API changes with every 5.x, so the ABI is `5.5`, as on Linux distributions) |
 | FreeType | `libfreetype.so.6` | `libfreetype.so.6.20.7` | FreeType 2.15.0 (libtool 26.7.20, `docs/VERSIONS.TXT` in its release: the name Linux gives it) |
 | libogg | `libogg.so.0` | `libogg.so.0.8.6` | libogg 1.3.6 (libtool 8:6:8) |
@@ -422,6 +442,14 @@ their release in the rest:
 | libwebp | `libwebp.so.7` | `libwebp.so.7.2.0` | libwebp 1.6.0 (9:0:2) |
 | webpdemux | `libwebpdemux.so.2` | `libwebpdemux.so.2.0.17` | libwebp 1.6.0 (2:17:0) |
 | webpmux | `libwebpmux.so.3` | `libwebpmux.so.3.1.2` | libwebp 1.6.0 (4:2:1) |
+| lept2d | `liblept2d.so.1` | `liblept2d.so.1.0.0` | ours |
+| textlayout | `libtextlayout.so.1` | `libtextlayout.so.1.0.0` | ours |
+| pdfout | `libpdfout.so.1` | `libpdfout.so.1.0.0` | ours |
+| office | `liboffice.so.1` | `liboffice.so.1.0.0` | ours |
+| sheet | `libsheet.so.1` | `libsheet.so.1.0.0` | ours |
+| mail | `libmail.so.1` | `libmail.so.1.0.0` | ours |
+| pim | `libpim.so.1` | `libpim.so.1.0.0` | ours |
+| print | `libprint.so.1` | `libprint.so.1.0.0` | ours |
 | image | `libimage.so.1` | `libimage.so.1.1.0` | ours (1.1: `image_save_png`) |
 | tcc | `libtcc.so.0` | `libtcc.so.0.9.28` | TinyCC 0.9.28rc (upstream gives it no soname) |
 | ffi | `libffi.so.8` | `libffi.so.8.5.3` | libffi 3.8.3 (13:3:5) |
@@ -503,8 +531,16 @@ save nothing.
 | `libpng.so` | 197 936 |
 | `libjpeg.so` | 214 240 |
 | `libcjson.so` | 30 032 |
+| `libexpat.so` | 177 288 |
 | `liblua.so` | 234 800 |
 | `libfreetype.so` | 705 832 |
+| `liblept2d.so` | 46 216 |
+| `libtextlayout.so` | 42 128 |
+| `liboffice.so` | 132 248 |
+| `libsheet.so` | 357 520 |
+| `libmail.so` | 83 008 |
+| `libpim.so` | 91 288 |
+| `libprint.so` | 62 600 |
 | `libogg.so` | 34 032 |
 | `libvorbis.so` | 173 304 |
 | `libvorbisfile.so` | 34 032 |

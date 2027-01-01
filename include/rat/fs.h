@@ -45,6 +45,12 @@
 #define FS_PATH_MAX 256             /* = RATFS_PATH_MAX */
 #define FS_DATA_MAX 4096            /* bytes per read or write call */
 #define FS_HANDLES_PER_PROCESS 64
+/* A server's whole table, and how much of it one user's programs may hold:
+   nobody but root can use it up for everyone. (Root counts as no user, and
+   the last FS_HANDLES_ROOT are root's alone.) */
+#define FS_HANDLES          1024
+#define FS_HANDLES_PER_USER 640
+#define FS_HANDLES_ROOT     128
 
 enum fs_op {
     FS_OPEN     = 1,  /* path, flags, mode -> file = handle, and stat fields */

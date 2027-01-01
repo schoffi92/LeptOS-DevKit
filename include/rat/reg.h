@@ -13,7 +13,7 @@
  * counter so a reader can tell when the set of installed apps has changed.
  */
 
-#define REG_MAX         32          /* most packs installed at once */
+#define REG_MAX         128         /* most packs installed at once (each a mount: rat/mount.h) */
 #define REG_NAME_MAX    32
 #define REG_VERSION_MAX 16
 #define REG_TYPE_MAX    16

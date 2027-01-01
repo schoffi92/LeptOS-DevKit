@@ -50,6 +50,13 @@ int64_t fs_close(uint32_t handle);
 /* Give process `pid` a copy of the handle, with the same number. */
 int64_t fs_grant(uint32_t handle, uint64_t pid);
 
+/* For RAT_FDS: the process that serves a handle (0: none), and, in the new
+   program and before any other call here, the handle as it is to be used
+   there. check: the words come from somebody not trusted (a set-ID program's
+   caller): only a server that is mounted is taken. */
+uint64_t fs_handle_server(uint32_t handle);
+int64_t fs_adopt(uint32_t handle, uint64_t server, int check);
+
 int64_t fs_stat(const char *path, struct fs_stat *st);
 int64_t fs_fstat(uint32_t handle, struct fs_stat *st);
 
@@ -62,6 +69,10 @@ int64_t fs_chown(const char *path, uint32_t uid, uint32_t gid);    /* FS_KEEP: u
 int64_t fs_read(uint32_t handle, uint64_t offset, void *buffer, size_t len);
 int64_t fs_write(uint32_t handle, uint64_t offset, const void *data, size_t len);
 int64_t fs_append(uint32_t handle, const void *data, size_t len);
+/* The same, and where the file ends after it (*end; not set on an error). */
+int64_t fs_append_end(uint32_t handle, const void *data, size_t len, uint64_t *end);
+/* The C library's fork: 1 before it, 0 after it (in the child too). */
+void fs_fork_lock(int take);
 
 int64_t fs_truncate(uint32_t handle);     /* size 0, blocks freed */
 /* Cut the file at `size`, or extend it with zeros to `size`. RatFS cuts

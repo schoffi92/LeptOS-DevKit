@@ -16,6 +16,7 @@ set -e
 VERSION=v1.53.0
 HERE=$(cd "$(dirname "$0")" && pwd)
 DK=$(cd "$HERE/../.." && pwd)
+. "$DK/ports/deps.sh"
 SRC=$HERE/upstream
 BUILD=${BUILD:-$HERE/build}
 DIST=$HERE/dist
@@ -31,9 +32,8 @@ fi
 # The release the patch is made for; tagged "pristine" for
 # test/run_host_tests.sh, which builds it unpatched too.
 if [ ! -d "$SRC" ]; then
-    git -c advice.detachedHead=false clone -q --depth 1 --branch "$VERSION" \
-        https://github.com/libuv/libuv.git "$SRC"
-    git -C "$SRC" config core.autocrlf false
+    fetch_git https://github.com/libuv/libuv.git "$VERSION" \
+        840404ce8ba7cc0204be52389a6cfff9f2c90fb6 "$SRC"
     git -C "$SRC" tag pristine
 fi
 cd "$SRC"
@@ -49,6 +49,7 @@ elif ! git apply --reverse --check "$HERE/leptos.patch" 2>/dev/null; then
 fi                                      # (else: already applied)
 
 # ---- Build -------------------------------------------------------------
+fresh libuv "$BUILD"
 if command -v ninja >/dev/null; then GEN=Ninja; else GEN="Unix Makefiles"; fi
 cmake -S "$SRC" -B "$BUILD" -G "$GEN" \
     -DCMAKE_TOOLCHAIN_FILE="$DK/cmake/leptos.cmake" \
@@ -74,6 +75,8 @@ Version: ${VERSION#v}
 Libs: -L\${libdir} -luv
 Cflags: -I\${includedir}
 EOF
+
+port_made libuv
 
 # ---- uv-tests.lapp: libuv's tests, to run on LeptOS ---------------------
 cd "$HERE"

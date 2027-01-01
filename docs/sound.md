@@ -2,12 +2,21 @@
 
 LeptOS plays sound through one service, **audiod**. Every program that
 makes sound opens a *stream* to it; audiod mixes the streams and hands the
-mix to the driver of the sound card (AC'97, Intel HD Audio or Sound
-Blaster 16; with no card, a null driver plays it to nowhere at the right
+mix to the driver of the sound card (AC'97, Intel HD Audio, Sound
+Blaster 16 or USB; with no card, a null driver plays it to nowhere at the right
 pace). How loud each thing is heard is set in three places, and this page
 is mostly about the two that belong to the user: the **master volume** and
 the **app volumes**, set in the tray's volume popup and in the **volume
 mixer**, `volumemixerdlg`.
+
+One card plays at a time. A USB card or headset (`docs/usb.md`) takes over
+from the built-in one as soon as it is plugged in, and the built-in one goes
+on when it is pulled out; programs notice nothing. The driver that is not in
+use plays silence and waits for audiod's `AUDIO_MSG_ATTACH`. The null driver
+(`audnull`) always waits too: if the last card goes, or its driver ends, it
+takes over, and programs that play go on. A PC may have several HD Audio
+controllers (up to 4 are started) and codecs; one that only feeds a monitor
+(HDMI, DisplayPort) or S/PDIF is passed over.
 
 ## How loud: three volumes
 
@@ -124,6 +133,12 @@ ring (43 ms at 48 kHz), and comes down after a second. If the card runs dry
 all the same, one block more is kept from then on, until the driver starts
 again. Emulated cards take their sound in lumps, so there it stays near 40 ms.
 
+A node whose function waits for another process in every block, such as one it
+lets an effect run in, names that process with `lsound_helper(node, pid)`: it is
+then as urgent as the node's thread, until the node goes or the process ends. It
+must be the same user's. Otherwise it would wait its turn behind busy programs,
+and the node with it.
+
 The drivers do not rely on interrupts alone: when none came for 10 ms, they
 look at the card themselves. If that happens often and the card falls behind
 the clock, they say so in the log and use longer buffers from then on (32 ms instead of
@@ -208,6 +223,9 @@ Input).
 
 Linked to the card straight, a microphone near the speakers howls.
 
+Programs made with SDL 2 record through the graph as well, from the
+microphone, what is heard, or any node (`docs/sdl2.md`, "Recording").
+
 **Nobody listens unseen.** While a program's node hears anything, the tray
 shows its name, `hears: record`, or how many there are. The microphone comes
 first: `mic: record`, or `mic: on` if it goes to the speakers only. Effects
@@ -232,6 +250,7 @@ lsound *l = lsound_open("Quieter", 2, 2, 0, quieter, NULL);   /* 2 in, 2 out */
 
 | Function | What it does |
 |---|---|
+| `lsound_helper(node, pid)` | a process the node waits for is urgent, too ("In time") |
 | `lsound_open(name, ins, outs, delay, fn, ud)` | a node; NULL with `errno` (`EPERM`: not in the group `audio`) |
 | `lsound_close(l)` | it goes, with its links; then `fn` runs no more |
 | `lsound_id(l)` | its number, for links |

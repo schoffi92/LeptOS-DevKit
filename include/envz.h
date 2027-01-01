@@ -18,7 +18,6 @@ error_t envz_add (char **envz, size_t *envz_len, const char *name, const char *v
 error_t envz_merge (char **envz, size_t *envz_len, const char *envz2, size_t envz2_len, int override);
 void envz_remove(char **envz, size_t *envz_len, const char *name);
 void envz_strip (char **envz, size_t *envz_len);
-
 #ifdef __cplusplus
 }
 #endif

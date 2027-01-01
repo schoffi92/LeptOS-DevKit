@@ -15,6 +15,7 @@ set -e
 VERSION=4.4.1
 HERE=$(cd "$(dirname "$0")" && pwd)
 DK=$(cd "$HERE/../.." && pwd)
+. "$DK/ports/deps.sh"
 SRC=$HERE/upstream
 BUILD=${BUILD:-$HERE/build}
 PACK_KEY=${PACK_KEY:-$HOME/.config/leptos/pack.key}
@@ -27,8 +28,8 @@ fi
 # ---- Source ------------------------------------------------------------
 if [ ! -d "$SRC" ]; then
     mkdir -p "$SRC"
-    curl -fsSL "https://ftp.gnu.org/gnu/make/make-$VERSION.tar.gz" \
-        | tar -xz -C "$SRC" --strip-components=1
+    fetch_tar "https://ftp.gnu.org/gnu/make/make-$VERSION.tar.gz" \
+        dd16fb1d67bfab79a72f5e8390735c49e3e8e70b4945a15ab1f81ddb78658fb3 "$SRC" --strip-components=1
     ( cd "$SRC" && git init -q && git config core.autocrlf false && git add -A && \
       git -c user.name=build -c user.email=build@localhost commit -qm "make $VERSION" )
 fi
@@ -52,13 +53,13 @@ fi                                      # (else: already applied)
 # Found by configure: posix_spawn, which make prefers to fork and exec;
 # mkfifo, so the jobserver (-j) is a FIFO, make 4.4's default; no pselect,
 # so make waits for a job token with read() and SIGCHLD.
-# configure again when LeptOS's libc is newer than what it found: a new
-# devkit brings functions (mkfifo, ttyname, ...) that change config.h.
+# All of it again for a new LeptOS (fresh): a new devkit brings functions
+# (mkfifo, ttyname, ...) that change config.h.
 # MAP: messages name source files, not where they are on this machine.
 MAP="-ffile-prefix-map=$SRC/="
-mkdir -p "$BUILD"
+fresh make "$BUILD"
 cd "$BUILD"
-if [ ! -f Makefile ] || ! grep -q -e "$MAP" Makefile || [ "$DK/lib/libc.so" -nt config.status ]; then
+if [ ! -f Makefile ] || ! grep -q -e "$MAP" Makefile; then
     rm -f config.cache
     "$SRC/configure" --host=x86_64-leptos-linux-gnu --build="$("$SRC/build-aux/config.guess")" \
         CC="$DK/bin/leptos-cc" CPPFLAGS="-DPOSIX $MAP" \

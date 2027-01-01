@@ -17,6 +17,7 @@ SHA256=a4478176d1fc0d3adcef3ccdb32c72c8fd6179773253508d359e293613376be4
 
 build() {
     mkdir -p pack/bin pack/share/vim pack/share/doc/vim
+    use_port ncurses ports/ncurses/dist/lib/libncursesw.a
     cp -r "$DK/ports/ncurses/dist" nc
     CC=$T/dk/bin/leptos-cc
     "$CC" -O2 -Wall -c "$HERE/leptos.c" -o leptos.o

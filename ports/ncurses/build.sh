@@ -22,6 +22,7 @@ VERSION=6.6
 FALLBACKS=leptos,xterm-256color,xterm,vt100,vt220,linux,screen,screen-256color,tmux-256color,dumb
 HERE=$(cd "$(dirname "$0")" && pwd)
 DK=$(cd "$HERE/../.." && pwd)
+. "$DK/ports/deps.sh"
 SRC=$HERE/upstream
 HOSTB=$HERE/build-host
 BUILD=$HERE/build
@@ -40,8 +41,8 @@ fi
 if [ ! -d "$SRC/.git" ]; then
     rm -rf "$SRC"
     mkdir -p "$SRC"
-    curl -fsSL "https://ftp.gnu.org/gnu/ncurses/ncurses-$VERSION.tar.gz" \
-        | tar -xz -C "$SRC" --strip-components=1
+    fetch_tar "https://ftp.gnu.org/gnu/ncurses/ncurses-$VERSION.tar.gz" \
+        355b4cbbed880b0381a04c46617b7656e362585d52e9cf84a67e2009b749ff11 "$SRC" --strip-components=1
     git -C "$SRC" init -q
     git -C "$SRC" config core.autocrlf false
     git -C "$SRC" add -A
@@ -109,6 +110,8 @@ Libs: -L\${libdir} -l${l}w
 Cflags: -DNCURSES_STATIC -I\${includedir}/ncursesw -I\${includedir}
 EOF
 done
+
+port_made ncurses
 
 # ---- install: into the devkit --------------------------------------------
 if [ "$MODE" = install ]; then

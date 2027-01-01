@@ -20,6 +20,7 @@ VERSION=1.24.3
 CMAKE_VERSION=3.31.8
 HERE=$(cd "$(dirname "$0")" && pwd)
 DK=$(cd "$HERE/../.." && pwd)
+. "$DK/ports/deps.sh"
 SRC=$HERE/upstream
 BUILD=${BUILD:-$HERE/build}
 DIST=$HERE/dist
@@ -43,8 +44,8 @@ if [ -z "$CMAKE" ]; then
         if ! cmake_ok "$HERE/host-cmake/bin/cmake"; then
             rm -rf "$HERE/host-cmake"
             mkdir -p "$HERE/host-cmake"
-            curl -fsSL "https://github.com/Kitware/CMake/releases/download/v$CMAKE_VERSION/cmake-$CMAKE_VERSION-linux-x86_64.tar.gz" \
-                | tar -xz -C "$HERE/host-cmake" --strip-components=1
+            fetch_tar "https://github.com/Kitware/CMake/releases/download/v$CMAKE_VERSION/cmake-$CMAKE_VERSION-linux-x86_64.tar.gz" \
+                630615d8e98ac33eba7fbe472626dff5c899c85af3c024585ae109166a6909d0 "$HERE/host-cmake" --strip-components=1
         fi
         CMAKE=$HERE/host-cmake/bin/cmake
     fi
@@ -52,9 +53,8 @@ fi
 
 # ---- Source ----------------------------------------------------------------
 if [ ! -d "$SRC" ]; then
-    git -c advice.detachedHead=false clone -q --depth 1 --branch "$VERSION" \
-        https://github.com/kcat/openal-soft.git "$SRC"
-    git -C "$SRC" config core.autocrlf false
+    fetch_git https://github.com/kcat/openal-soft.git "$VERSION" \
+        dc7d7054a5b4f3bec1dc23a42fd616a0847af948 "$SRC"
     git -C "$SRC" tag pristine
 fi
 cd "$SRC"
@@ -72,6 +72,8 @@ fi                                      # (else: already applied)
 cp -R "$HERE/files/." "$SRC/"
 
 # ---- Build -----------------------------------------------------------------
+use_port libcxx lib/libc++.a
+fresh openal "$BUILD"
 "$CMAKE" -S "$SRC" -B "$BUILD" -G Ninja \
     -DCMAKE_TOOLCHAIN_FILE="$DK/cmake/leptos.cmake" \
     -DCMAKE_BUILD_TYPE=Release \
@@ -107,6 +109,8 @@ Version: $VERSION
 Libs: -L\${libdir} -lopenal -lgfx -lc++ -lc++abi -lunwind -lm
 Cflags: -I\${includedir} -I\${includedir}/AL -DAL_LIBTYPE_STATIC
 PC
+
+port_made openal
 
 # ---- openal.lapp: openal-info, altonegen, altest ---------------------------
 cd "$HERE"

@@ -13,6 +13,7 @@ set -e
 VERSION=v0.18.0
 HERE=$(cd "$(dirname "$0")" && pwd)
 DK=$(cd "$HERE/../.." && pwd)
+. "$DK/ports/deps.sh"
 SRC=$HERE/upstream
 BUILD=$HERE/build
 PACK_KEY=${PACK_KEY:-$HOME/.config/leptos/pack.key}
@@ -24,7 +25,8 @@ fi
 
 # The source, at the release the patch is made for.
 if [ ! -d "$SRC" ]; then
-    git clone -q --depth 1 --branch "$VERSION" https://github.com/quickjs-ng/quickjs.git "$SRC"
+    fetch_git https://github.com/quickjs-ng/quickjs.git "$VERSION" \
+        d7215b0ad3fc2c562e8317fd9bca058fd4863804 "$SRC"
 fi
 cd "$SRC"
 if git apply --check "$HERE/leptos.patch" 2>/dev/null; then
@@ -34,6 +36,7 @@ elif ! git apply --reverse --check "$HERE/leptos.patch" 2>/dev/null; then
     exit 1
 fi                                      # (else: already applied)
 
+fresh quickjs-ng "$BUILD"
 if command -v ninja >/dev/null; then GEN=Ninja; else GEN="Unix Makefiles"; fi
 cmake -S "$SRC" -B "$BUILD" -G "$GEN" \
     -DCMAKE_TOOLCHAIN_FILE="$DK/cmake/leptos.cmake" \

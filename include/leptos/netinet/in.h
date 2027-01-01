@@ -9,6 +9,10 @@
 #include <stdint.h>
 #include <sys/socket.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /* POSIX has <netinet/in.h> define these; newlib's <sys/types.h> does only
    when BSD names are visible (not under -D_XOPEN_SOURCE=600, say). Its
    guards, so neither defines them twice. */
@@ -71,3 +75,7 @@ static inline uint16_t htons(uint16_t x) { return __builtin_bswap16(x); }
 static inline uint16_t ntohs(uint16_t x) { return __builtin_bswap16(x); }
 static inline uint32_t htonl(uint32_t x) { return __builtin_bswap32(x); }
 static inline uint32_t ntohl(uint32_t x) { return __builtin_bswap32(x); }
+
+#ifdef __cplusplus
+}
+#endif

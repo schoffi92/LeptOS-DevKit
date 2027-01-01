@@ -6,11 +6,13 @@
 #
 # The compiler is the devkit's leptos-cc (this machine's gcc with LeptOS's
 # headers and libraries), or with -DLEPTOS_CLANG=ON (or LEPTOS_CLANG=1 in
-# the environment) leptos-clang, the devkit's own clang (ports/clang);
-# C++ goes to leptos-c++ or leptos-clang++ (docs/cpp.md). find_package(PkgConfig) finds the devkit's
+# the environment) leptos-clang, clang for LeptOS; C++ goes to leptos-c++ or
+# leptos-clang++. Those come with the LeptOS DevKit repository's ports
+# (docs/cpp.md there). find_package(PkgConfig) finds the devkit's
 # libraries through its lib/pkgconfig, find_path and find_library look only
-# in the devkit. Programs only: LeptOS has no shared libraries of your own
-# yet. In CMakeLists.txt, LEPTOS is true.
+# in the devkit. CMake builds programs and static libraries with it; a shared
+# library of your own is leptos-cc -shared (docs/libraries.md, "A pack's own
+# libraries"). In CMakeLists.txt, LEPTOS is true.
 
 set(CMAKE_SYSTEM_NAME Generic)          # no shared libraries, no rpaths
 set(CMAKE_SYSTEM_PROCESSOR x86_64)

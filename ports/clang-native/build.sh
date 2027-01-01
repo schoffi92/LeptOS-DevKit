@@ -15,6 +15,7 @@ VERSION=23.1.8
 SHA256=3c29e3e3f31b01df916fabbbf3590bb1901e6e88f96daa1891f9722a33916433
 HERE=$(cd "$(dirname "$0")" && pwd)
 DK=$(cd "$HERE/../.." && pwd)
+. "$DK/ports/deps.sh"
 WORK=${WORK:-$HERE/../clang/work}
 PACK_KEY=${PACK_KEY:-$HOME/.config/leptos/pack.key}
 JOBS=${JOBS:-$(nproc)}
@@ -25,7 +26,8 @@ if [ "$1" = clean ]; then
     exit 0
 fi
 HOSTBIN=$WORK/build-clang/bin
-[ -x "$HOSTBIN/clang-tblgen" ] && [ -f "$DK/clang/leptos/lib/libc++.a" ] || {
+need_port clang clang/leptos/lib/libc++.a runtimes
+[ -x "$HOSTBIN/clang-tblgen" ] || {
     echo "build.sh: build ports/clang first (WORK: $WORK)" >&2; exit 1; }
 CMAKE=cmake
 [ ! -x "$WORK"/cmake-*/bin/cmake ] || CMAKE=$(ls "$WORK"/cmake-*/bin/cmake)
@@ -73,6 +75,7 @@ set(CMAKE_AR "$N/dk/clang/bin/llvm-ar")
 set(CMAKE_RANLIB "$N/dk/clang/bin/llvm-ranlib")
 X
 B=$N/build
+fresh clang-native "$B"
 log() {
     l=$HERE/build/$1.log; shift
     "$@" > "$l" 2>&1 || { grep -a 'error:\|undefined' "$l" | head -20 >&2; tail -5 "$l" >&2; exit 1; }
