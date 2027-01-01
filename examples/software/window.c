@@ -89,7 +89,7 @@ static void load(void)
             struct row *r = &rows[nrows++];
             r->at = i;
             r->app = a;
-            r->rec = installed_read(text_of(a, "name"));
+            r->rec = installed_now(text_of(a, "name"));
             if (strcmp(text_of(r->rec, "source"), src[i].name)) {
                 cJSON_Delete(r->rec);
                 r->rec = NULL;
@@ -105,10 +105,13 @@ static void load(void)
             known |= rows[k].rec && !strcmp(text_of(rows[k].rec, "name"), names[i]);
         if (known)
             continue;
+        cJSON *rec = installed_now(names[i]);
+        if (!rec)
+            continue;
         struct row *r = &rows[nrows++];
         r->at = -1;
         r->app = NULL;
-        r->rec = installed_read(names[i]);
+        r->rec = rec;
         snprintf(r->id, sizeof r->id, "%s", names[i]);
     }
 }
@@ -393,6 +396,7 @@ static void scpt(const char *what, void (*then)(void), const char *const *words)
     int in[2], out[2], n = 0, e;
     char *v[24];
     posix_spawn_file_actions_t fa;
+    posix_spawnattr_t at;
     if (child)
         return;
     v[n++] = SCPT;
@@ -415,7 +419,12 @@ static void scpt(const char *what, void (*then)(void), const char *const *words)
     posix_spawn_file_actions_adddup2(&fa, in[0], 0);
     posix_spawn_file_actions_adddup2(&fa, out[1], 1);
     posix_spawn_file_actions_adddup2(&fa, out[1], 2);
-    e = posix_spawn(&child, SCPT, &fa, NULL, v, environ);
+    /* A group of its own: Stop is for what scpt started, too (git, a build). */
+    posix_spawnattr_init(&at);
+    posix_spawnattr_setflags(&at, POSIX_SPAWN_SETPGROUP);
+    posix_spawnattr_setpgroup(&at, 0);
+    e = posix_spawn(&child, SCPT, &fa, &at, v, environ);
+    posix_spawnattr_destroy(&at);
     posix_spawn_file_actions_destroy(&fa);
     close(in[0]);
     close(out[1]);
@@ -498,11 +507,16 @@ static void on_refresh(MgfWidget *w, void *data)
     RUN_SCPT(_("Getting the lists..."), reload, "refresh");
 }
 
+static void stop_child(void)
+{
+    if (child)
+        kill(-child, SIGTERM);          /* (root's part, once begun, finishes) */
+}
+
 static void on_stop(MgfWidget *w, void *data)
 {
     (void)w, (void)data;
-    if (child)
-        kill(child, SIGTERM);           /* (root's part, once begun, finishes) */
+    stop_child();
 }
 
 static void on_page_closed(MgfWidget *w, void *data)
@@ -704,6 +718,8 @@ static void on_close(MgfWidget *w, void *data)
     (void)data;
     if (child && mgf_message(win, "warning", "yesno", _("Something is still being done. Close anyway?")) != 0)
         mgf_cancel(w);
+    else
+        stop_child();
 }
 
 static void on_about(MgfMenuItem *i, void *data)

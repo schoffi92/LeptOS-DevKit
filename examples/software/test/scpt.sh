@@ -107,6 +107,33 @@ good "remove" ./scpt remove one
 gone "nothing beside it" /usr/local/etc/one.conf.new; gone "all gone" /usr/local/bin/one; here "but the changed setting" /usr/local/etc/one.conf
 gone "no empty folder" /usr/local/share/one; rm -f $SW_ROOT/usr/local/etc/one.conf*
 
+# A failed upgrade leaves the version before where it is.
+says "two is 1.0, and has been 1.0a" "two 1.0 -> 1.0a" ./scpt updates
+good "upgrade two" ./scpt -y upgrade two
+pack $r two 1.0b; index; ./scpt refresh > /dev/null
+cp $w/fake/pkg $w/pkg.good; printf '#!/bin/sh\nexit 1\n' > $w/fake/pkg
+no "an upgrade that fails" "not installed" ./scpt -y upgrade two; cp $w/pkg.good $w/fake/pkg
+good "undo after it" ./scpt undo two; says "the version before" "two  *1.0 " ./scpt list
+# An app that somebody removed with pkg.
+rm $SW_ROOT/var/lib/pkg/two.lapp
+says "removed with pkg" "removed with pkg" ./scpt list
+says "no updates for it" '^$' sh -c './scpt updates; echo'
+good "upgrade leaves it" ./scpt -y upgrade; gone "it stays away" /var/lib/pkg/two.lapp
+good "but on request" ./scpt -y install two; here "it is back" /var/lib/pkg/two.lapp
+# A library pack, and a program in /usr/local that needs it.
+lib() {
+    printf '{ "format": 1, "name": "lib", "version": "%s", "type": "library", "title": "A library", "files": [ { "path": "lib/libt.so.%s", "mode": "0755", "uid": 0, "gid": 0 } ], "permissions": [], "needs": [] }' $1 $2 > $w/m.json
+    echo lib > $w/prog; PACK_KEY=$w/app.key $bin/mkpack $r/packs/lib.lapp $w/m.json lib/libt.so.$2=$w/prog > $w/log 2>&1 || { cat $w/log; exit 1; }
+}
+lib 1.0 1.0.0; index; ./scpt refresh > /dev/null
+good "a library" ./scpt -y install lib
+good "a program" ./scpt -y install --local one; printf 'ELF\0libc.so.1\0libt.so.1\0more' > $SW_ROOT/usr/local/bin/one
+no "remove a library that is needed" "needs its libt.so.1: remove that first" ./scpt remove lib; here "it is still there" /var/lib/pkg/lib.lapp
+lib 2.0 2.0.0; index; ./scpt refresh > /dev/null
+no "one that is another library now" "does not have it" ./scpt -y upgrade lib
+lib 1.1 1.1.0; index; ./scpt refresh > /dev/null; good "a newer one of the same" ./scpt -y upgrade lib
+good "without the program" ./scpt remove one; good "the library may go" ./scpt remove lib; rm $r/packs/lib.lapp; index; ./scpt refresh > /dev/null
+
 # What has to be refused.
 mkdir -p $SW_ROOT/usr/local/bin; echo theirs > $SW_ROOT/usr/local/bin/one
 no "a file that is there" "not this app" ./scpt -y install --local one
@@ -121,14 +148,18 @@ no "a changed pack" "another file" ./scpt -y install three
 head -c 100 $w/keep > $r/packs/three.lapp; no "half a pack" "not installed" ./scpt -y install three
 cp $w/keep $r/packs/three.lapp; good "the right one, then" ./scpt -y install three
 c=$HOME/.cache/software/test
-root() { ./software-root t1 "$@"; e=$?; cat $SW_ROOT/var/lib/software/log; return $e; }
+root() { ./software-root "$@" t1; e=$?; cat $SW_ROOT/var/lib/software/log; return $e; }
 sed 's/Does it/Does IT/' $c/index.json > $w/index.json; cp $c/index.json.minisig $w/
-no "a changed index, at root" "not signed" root pack test $w/index.json $w/keep app
+no "not the app that the prompt named, at root" "is three, not one" root pack one test $c/index.json $w/keep app
+printf 'pack\tthree\ttest\t%s\t%s\tapp\n' $c/index.json $w/keep > $w/list
+no "nor in a list" "is not what the list has" root install one $w/list
+no "nothing but packs in a list" "is no list of packs" sh -c "printf 'remove\\tthree\\n' > $w/l2; ./software-root install three $w/l2 t1; cat $SW_ROOT/var/lib/software/log; exit 1"
+no "a changed index, at root" "not signed" root pack three test $w/index.json $w/keep app
 mkdir -p $w/alt/packs; pack $w/alt three 1.0 app "" share/three/odd
-no "another pack with its name, at root" "not the file" root pack test $c/index.json $w/alt/packs/three.lapp app
+no "another pack with its name, at root" "not the file" root pack three test $c/index.json $w/alt/packs/three.lapp app
 cp $r/index.json $w/old.json; cp $r/index.json.minisig $w/old.json.minisig; index; good "refresh" ./scpt refresh
 good "install with it" ./scpt -y install three
-no "an older index, at root" "older than" root pack test $w/old.json $w/keep app
+no "an older index, at root" "older than" root pack three test $w/old.json $w/keep app
 cp $r/index.json $w/new.json; cp $r/index.json.minisig $w/new.json.minisig
 cp $w/old.json $r/index.json; cp $w/old.json.minisig $r/index.json.minisig
 no "an older index from the server" "older list" ./scpt refresh
@@ -139,14 +170,14 @@ X
 minisign -S -s $w/app.key -m $w/late.json -t "leptos-index test $(python3 -c "import json;print(json.load(open('$w/late.json'))['serial'])")" > /dev/null
 cp $w/late.json $r/index.json; cp $w/late.json.minisig $r/index.json.minisig
 no "an index out of date" "out of date" ./scpt refresh
-no "the same at root" "out of date" root pack test $w/late.json $w/keep app
+no "the same at root" "out of date" root pack three test $w/late.json $w/keep app
 cp $w/new.json $r/index.json; cp $w/new.json.minisig $r/index.json.minisig
 r2=$w/repo2; mkdir -p $r2/packs; r1=$r; r=$r2; repo second; sed 's/app\./other./g; s/, *$/,/' $r/repo.json | grep -v system_ | sed 's/other.pub",/other.pub" }/' > $w/x; cp $w/x $r/repo.json
 pack $r2 two 9.0 other; index $r2; r=$r1
 good "a second source" ./scpt -y source add $url/repo2 $w/other.pub
 says "it does not update the first one's app" '^$' sh -c './scpt updates | grep second; echo'
 no "nor can it take its name" "installed from test" ./scpt -y install second/two
-no "nor sign for it" "not signed" root pack test $HOME/.cache/software/second/index.json $r2/packs/two.lapp app
+no "nor sign for it" "not signed" root pack two test $HOME/.cache/software/second/index.json $r2/packs/two.lapp app
 echo x > $SW_ROOT/x; cp $w/keep $SW_ROOT/var/lib/pkg/three.lapp; cp $r2/packs/two.lapp $SW_ROOT/var/lib/pkg/one.lapp
 no "an app that pkg installed" "not by the Software Center" ./scpt -y install one
 rm $SW_ROOT/var/lib/pkg/one.lapp
@@ -174,7 +205,8 @@ good "only the patches" ./scpt -y system --patches
 is "a, b, no further" "$(grep VERSION $SW_ROOT/etc/os-release)" 'VERSION_ID="2027.1b"'
 says "2027.1b has no newer patch" "no newer patch" ./scpt -y system --patches
 no "no way back" "no source has a way" ./scpt -y system 2027.1
-no "a patch for another version, at root" "is for LeptOS" root update test $c/index.json $r/patches/a.lpatch
+no "a patch to another version than the prompt said, at root" "goes to LeptOS 2027.1a" root update 2027.1b test $c/index.json $r/patches/a.lpatch
+no "a patch for another version, at root" "is for LeptOS" root update 2027.1a test $c/index.json $r/patches/a.lpatch
 says "to the release" "2027.2 now" ./scpt -y system
 is "there" "$(grep VERSION $SW_ROOT/etc/os-release)" 'VERSION_ID="2027.2"'
 
@@ -185,6 +217,29 @@ no "a new key is not just taken" "new key" ./scpt refresh
 good "but on request" ./scpt -y source new-key test
 key next > $w/want.key; good "upgrade with it" ./scpt -y upgrade
 says "two 2.0" "two  *2.0 " ./scpt list
+# A title that wants to be more: a line of its own in the source's .conf.
+r3=$w/repo3; mkdir -p $r3; printf '{ "id": "sly", "title": "x\\nsystem_key = %s", "app_key": "%s", "app_pub": "%s" }' "$(key system)" $w/other.key $w/other.pub > $r3/repo.json; index $r3
+./scpt -y source add $url/repo3 $w/other.pub > $w/log 2>&1
+says "a line break in a title is no line" "^1$" sh -c "grep -c system_key $SW_ROOT/etc/software/sources/sly.conf"
+says "and gives no system key" "^0$" sh -c "grep -c '^system_key' $SW_ROOT/etc/software/sources/sly.conf"
+printf 'name = sly2\ntitle = x\nsystem_key = %s\nsystem_key = %s\nurl = https://example.org/\ntype = packs\napp_key = %s\n' $(key system) $(key next) $(key other) > $w/twice
+no "a line twice, at root" "is there twice" root source-put sly2 $w/twice
+sed '/^system_key/d' $w/twice > $w/once; no "another source than the prompt said" "is source sly2, not good" root source-put good $w/once
+./scpt source remove sly > /dev/null
+
+# Files as a build gives them, but made by hand: a link that leads out, by way
+# of another one that does not.
+printf 'name = tool\ntitle = tool\nurl = https://example.org/t.git\ntype = git\non = yes\nbranch = main\n' > $SW_ROOT/etc/software/sources/tool.conf; mkdir $w/outside
+python3 - $w/tree $w/outside <<'X'
+import sys
+d = "share/a/b/c/d/e/f/g/h/i/j/k/l"; n = d.count("/") + 1; b = b"evil"
+o = b"software-tree 1\nF 0644 2 lib/x\nx\n" + ("L %s/in\n%slib\n" % (d, "../" * n)).encode()
+o += ("L %s/in/out\n%s\n" % (d, "../" * (n + 1) + sys.argv[2][1:])).encode()
+open(sys.argv[1], "wb").write(o + ("F 0755 4 %s/in/out/evil\n" % d).encode() + b + b"E\n")
+X
+no "a file below a link, at root" "is below a link" root tree tool tool 1 $(printf %040d 1) main $w/tree $(sha256sum $w/tree | cut -c1-64)
+is "nothing outside" "$(ls $w/outside)" ""; gone "and nothing inside" /usr/local/share/a; rm $SW_ROOT/etc/software/sources/tool.conf
+
 good "off" ./scpt source off test
 no "nothing from it then" "no source has it" ./scpt -y install one
 good "on" ./scpt source on test
@@ -201,6 +256,16 @@ says "listed so" "cut.*not complete" ./scpt list
 gone "no work left behind" /var/lib/software/work
 chmod 755 $SW_ROOT/usr/local/share/cut
 good "again: whole" ./scpt -y install --local cut
+# From an app to files, cut off in the middle.
+good "as an app" ./scpt -y install --app cut; mkdir -p $SW_ROOT/usr/local/share/cut; chmod 500 $SW_ROOT/usr/local/share/cut
+no "cut off on the way to /usr/local" "not completely installed" ./scpt -y install --local cut
+chmod 755 $SW_ROOT/usr/local/share/cut
+good "again, and it is whole" ./scpt -y install --local cut; gone "the app is gone" /var/lib/pkg/cut.lapp
+says "listed once" "cut  *1.1  *test  */usr/local" ./scpt list
+good "an app again" ./scpt -y install --app cut; mkdir -p $SW_ROOT/usr/local/share/cut; chmod 500 $SW_ROOT/usr/local/share/cut
+./scpt -y install --local cut > /dev/null 2>&1; chmod 755 $SW_ROOT/usr/local/share/cut
+good "cut off, then removed" ./scpt remove cut; gone "the app is gone" /var/lib/pkg/cut.lapp; gone "the files too" /usr/local/bin/cut
+good "installed anew" ./scpt -y install --local cut
 is "all of it" "$(cat $SW_ROOT/usr/local/share/cut/a $SW_ROOT/usr/local/share/cut/b $SW_ROOT/usr/local/bin/cut)" "share/cut/a of 1.1
 share/cut/b of 1.1
 cut 1.1"
@@ -250,6 +315,11 @@ good "a fixed tag" ./scpt -y source add-git fixed $url/gitrepo/.git --tag v1.9
 good "build it" ./scpt -y build fixed
 echo 2 > $g/new; G add .; G commit -m moved; G tag -f v1.9; serve; ./scpt refresh fixed > /dev/null 2>&1
 no "a moved tag" "moved" ./scpt -y build fixed
+# Before a release.
+g=$w/prerepo; cp -r $w/gitrepo $g; for t in v2.0-beta v2.0-rc1 v2.0-rc2 v2.0; do G tag $t; done; serve
+good "tags with candidates" ./scpt -y source add-git pre $url/prerepo/.git --tags 'v*'; says "the release is the newest" "Tag v2.0," ./scpt log pre
+G tag -d v2.0; serve; rm -rf $HOME/.cache/software/pre/git; ./scpt refresh pre > /dev/null; says "without it, the last candidate" "Tag v2.0-rc2," ./scpt log pre
+./scpt source remove pre > /dev/null
 # A build that leaves a pack, with more files than path() has buffers.
 g=$w/packrepo; mkdir -p $g/packs; x=; for i in $(seq 40); do x="$x share/many/f$i"; done
 pack $g many 1.0 app '' "$x"; echo '{ "format": 1, "gives": "pack", "build": ["true"], "pack": "packs/many.lapp" }' > $g/leptos.json
@@ -290,5 +360,13 @@ due "daily, last time lies ahead" yes $m $((m + 9999999))
 echo monday > $w/when; due "Mondays, on Monday" yes $((m + 60)) $((m - 60)); due "Mondays, once" no $((m + 80000)) $((m + 60))
 due "Mondays, on Sunday" no $((m + 604799)) $((m + 60)); due "Mondays, the next Monday" yes $((m + 604800)) $((m + 60))
 due "Mondays, off on Monday: on Wednesday" yes $((m + 200000)) $((m - 60))
+fi
+# It tells of something new once; and offline is not "looked".
+if [ -x ./software-check ]; then
+printf '#!/bin/sh\necho "$*" >> $SW_ROOT/told\n' > $w/fake/notify; chmod 755 $w/fake/notify
+./scpt -y install two > /dev/null 2>&1; pack $r two 2.1 next; index
+says "it looks" "^looked" ./software-check look; says "and tells" "apps: 1" cat $SW_ROOT/told
+./software-check look > /dev/null; is "once" "$(grep -c apps: $SW_ROOT/told)" 1
+kill $server; wait $server 2>/dev/null; says "offline" "^offline" ./software-check look
 fi
 echo "scpt: $fails failed"; [ $fails = 0 ]

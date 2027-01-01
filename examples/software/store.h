@@ -42,6 +42,10 @@ const cJSON *index_app(const cJSON *index, const char *name);
 
 /* What was installed from a source; NULL if nothing is by this name. */
 cJSON *installed_read(const char *name);
+/* An app that somebody removed with pkg since: recorded, but not there. */
+int removed_since(const cJSON *rec);
+/* installed_read, without those. */
+cJSON *installed_now(const char *name);
 int installed_list(char names[][32], int max);
 /* The version of the pack that pkg has by this name: 1, or 0. */
 int pack_version(const char *name, char *version, size_t size);
@@ -57,6 +61,14 @@ void items_free(struct items *l);
 int prefix_path(const char *p);                         /* may be put there */
 int link_ok(const char *path, const char *target);      /* stays in there */
 void items_of(const cJSON *rec, struct items *l);
+
+/* Are the folders above dir/p, as far as they are there, real ones? A link
+   among them could lead anywhere. */
+int real_way(const char *dir, const char *p);
+
+/* What the password prompt says is installed, "a,b,c": scpt names it, and
+   software-root checks that it is so. */
+void names_label(char *out, size_t size, const char *const *names, int n);
 
 /* A folder as one file, and back: how files built by the user reach root. */
 int tree_pack(const char *dir, const char *file, struct items *l);

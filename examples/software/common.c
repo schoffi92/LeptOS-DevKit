@@ -333,9 +333,28 @@ int plain_path(const char *s)
     }
 }
 
+/* Does s go on with what marks a version before the release? */
+static int before_release(const char *s)
+{
+    static const char *const words[] = { "rc", "alpha", "beta", "preview", "pre", "dev" };
+    if (*s && strchr("-._+~", *s))
+        s++;
+    for (size_t i = 0; i < sizeof words / sizeof *words; i++) {
+        size_t n = strlen(words[i]);
+        if (!strncasecmp(s, words[i], n) && !((s[n] | 32) >= 'a' && (s[n] | 32) <= 'z'))
+            return 1;
+    }
+    return 0;
+}
+
 int version_cmp(const char *a, const char *b)
 {
+    int number = 0;                     /* a marker counts after a number only */
     while (*a || *b) {
+        int pa = number && before_release(a), pb = number && before_release(b);
+        if (pa != pb)
+            return pa ? -1 : 1;
+        number = *a >= '0' && *a <= '9';
         if (*a >= '0' && *a <= '9' && *b >= '0' && *b <= '9') {
             char *ea, *eb;
             unsigned long x = strtoul(a, &ea, 10), y = strtoul(b, &eb, 10);
@@ -553,6 +572,13 @@ char *zip_entry(const char *zip, const char *want, size_t max, size_t *size)
     free(d);
     close(fd);
     return r;
+}
+
+void cut_to_soname(char *name)
+{
+    char *so = strstr(name, ".so."), *d = so ? strchr(so + 4, '.') : NULL;
+    if (d)
+        *d = '\0';
 }
 
 int zip_names(const char *zip, void (*each)(const char *, void *), void *ctx)

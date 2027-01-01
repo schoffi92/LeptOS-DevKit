@@ -93,9 +93,9 @@ int as_root(int n, const char *const *words)
 #else
     v[k++] = "/apps/software/bin/software-root";
 #endif
-    v[k++] = token;
-    for (int i = 0; i < n && k < 15; i++)
+    for (int i = 0; i < n && k < 14; i++)
         v[k++] = (char *)words[i];
+    v[k++] = token;                     /* last: the password prompt shows the beginning */
     v[k] = NULL;
     fflush(stdout);
 #ifdef SW_TEST
@@ -312,12 +312,16 @@ static int source_new(struct source *s, const char *question)
     char why[200], *t = source_text(s);
     struct source check;
     int bad = source_parse(t, &check, why, sizeof why) ? say(s->name, "%s", why) : 0;
+    /* It has to say what the user was shown, no more. */
+    if (!bad && (strcmp(s->url, check.url) || strcmp(s->type, check.type) || strcmp(s->app_key, check.app_key) ||
+                 strcmp(s->system_key, check.system_key) || strcmp(s->ssh_key, check.ssh_key)))
+        bad = say(s->name, "its name or title is not valid");
     if (!bad && access(sys_path(SOURCES "/%s.conf", s->name), F_OK) == 0)
         bad = say(s->name, "is a source already");
     if (!bad)
         bad = !ask(question);
     const char *f = cache("source.conf");
-    bad = bad || make_dirs(cache("%s", s->name), 0700) || write_file(f, t, strlen(t), 0600) || ROOT("source-put", f);
+    bad = bad || make_dirs(cache("%s", s->name), 0700) || write_file(f, t, strlen(t), 0600) || ROOT("source-put", s->name, f);
     free(t);
     return bad ? say(s->name, "not added") : 0;
 }
@@ -346,6 +350,9 @@ static int source_add(int n, char **v)
     free(t);
     snprintf(s.name, sizeof s.name, "%s", text_of(x, "id"));
     snprintf(s.title, sizeof s.title, "%s", text_of(x, "title"));
+    for (char *c = s.title; *c; c++)    /* one line of the source's .conf */
+        if ((unsigned char)*c < ' ' || *c == 127)
+            *c = ' ';
     cJSON_Delete(x);
     if (!plain_name(s.name))
         return say(v[0], "its list has no valid name");
@@ -473,7 +480,7 @@ static int cmd_source(int n, char **v)
         s.on = !strcmp(v[0], "on");
         char *t = source_text(&s);
         const char *f = cache("source.conf");
-        int bad = make_dirs(cache("%s", s.name), 0700) || write_file(f, t, strlen(t), 0600) || ROOT("source-put", f);
+        int bad = make_dirs(cache("%s", s.name), 0700) || write_file(f, t, strlen(t), 0600) || ROOT("source-put", s.name, f);
         free(t);
         return bad ? say(v[1], "not changed") : 0;
     }
@@ -527,7 +534,7 @@ static int cmd_search(int n, char **v)
             if (!ok)
                 continue;
             hits++;
-            cJSON *r = installed_read(text_of(a, "name"));
+            cJSON *r = installed_now(text_of(a, "name"));
             int mine = r && !strcmp(text_of(r, "source"), src[i].name);
             printf("%s/%s %s%s%s%s\n    ", src[i].name, text_of(a, "name"), text_of(a, "version"),
                    mine ? " (installed" : "", mine && strcmp(text_of(r, "version"), text_of(a, "version")) ? ": " : "",
@@ -549,7 +556,7 @@ static int find_app(const char *what, const cJSON **app)
     const char *slash = strchr(what, '/'), *name = slash ? slash + 1 : what;
     char own[32] = "";
     int at = -1, n = 0;
-    cJSON *r = installed_read(name);
+    cJSON *r = installed_now(name);
     if (!slash)
         snprintf(own, sizeof own, "%s", text_of(r, "source"));
     cJSON_Delete(r);
@@ -592,7 +599,7 @@ static int cmd_info(const char *what)
         }
     printf("%-13s %.1f MB\n%-13s %s\n", "Size:", number_of(a, "size") / 1e6, "Installs:",
            flag_of(a, "system") ? "as an app, or into " PREFIX " (--local)" : "as an app");
-    cJSON *r = installed_read(text_of(a, "name"));
+    cJSON *r = installed_now(text_of(a, "name"));
     if (r)
         printf("%-13s %s, %s\n", "Installed:", text_of(r, "version"),
                strcmp(text_of(r, "form"), "app") ? "in " PREFIX : "as an app");
@@ -662,7 +669,8 @@ static int plan(int at, const cJSON *a, int local, int depth)
 
 static int run_jobs(void)
 {
-    char *text = must(malloc(200 * 1300));
+    char *text = must(malloc(200 * 1340)), label[400];
+    const char *names[200];
     double size = 0;
     size_t n = 0;
     int bad = 0;
@@ -687,12 +695,15 @@ static int run_jobs(void)
         const char *f = fetch_listed(s, ix[jobs[i].at], jobs[i].app, "packs_url");
         if ((bad = !f))
             break;
-        n += (size_t)snprintf(text + n, 1300, "pack\t%s\t%s\t%s\t%s\n", s->name, cache("%s/index.json", s->name), f,
-                              jobs[i].local ? "local" : "app");
+        names[i] = text_of(jobs[i].app, "name");
+        n += (size_t)snprintf(text + n, 1340, "pack\t%.30s\t%s\t%s\t%s\t%s\n", names[i], s->name,
+                              cache("%s/index.json", s->name), f, jobs[i].local ? "local" : "app");
     }
+    if (!bad)
+        names_label(label, sizeof label, names, njobs);
     const char *b = cache("batch");
     if (!bad)
-        bad = write_file(b, text, n, 0600) || ROOT("batch", b);
+        bad = write_file(b, text, n, 0600) || ROOT("install", label, b);
     free(text);
     for (int i = 0; i < njobs; i++) {
         const char *name = text_of(jobs[i].app, "name");
@@ -718,7 +729,7 @@ static int cmd_install(int n, char **v)
         int at = find_app(v[i], &a);
         if (at < 0)
             return 1;
-        cJSON *r = installed_read(text_of(a, "name"));
+        cJSON *r = installed_now(text_of(a, "name"));
         int local = form ? form == 2 : r && strcmp(text_of(r, "form"), "app");
         int same = r && !strcmp(text_of(r, "version"), text_of(a, "version")) && !flag_of(r, "unfinished") &&
                    local == !!strcmp(text_of(r, "form"), "app");
@@ -733,9 +744,12 @@ static int cmd_install(int n, char **v)
 
 /* ---- Updates --------------------------------------------------------------------------- */
 
-/* Is there something newer for this record? Its place in ix, or -1. */
+/* Is there something newer for this record? Its place in ix, or -1. What was
+   removed with pkg does not come back by itself. */
 static int newer(const cJSON *r, const cJSON **a)
 {
+    if (removed_since(r))
+        return -1;
     for (int i = 0; i < nsrc; i++)
         if (!strcmp(src[i].name, text_of(r, "source")) && (*a = index_app(ix[i], text_of(r, "name"))) &&
             version_cmp(text_of(*a, "version"), text_of(r, "version")) > 0)
@@ -816,7 +830,8 @@ static int find_way(const cJSON *x, const char *os, const char *to, const cJSON 
     return steps;
 }
 
-static void print_updates(const struct source *s, const cJSON *x, const char *os, const char *to)
+/* lines: for a program, as "scpt --plain updates" gives them. */
+static void print_updates(const struct source *s, const cJSON *x, const char *os, const char *to, int lines)
 {
     const cJSON *way[50];
     int n = find_way(x, os, to, way, 50);
@@ -825,7 +840,7 @@ static void print_updates(const struct source *s, const cJSON *x, const char *os
             int sec = !strcmp(text_of(way[i], "kind"), "security");
             if (sec != !pass)
                 continue;
-            if (plain) {
+            if (lines) {
                 printf("system\t%s\t%s\t%s\t%s\n", s->name, text_of(way[i], "from"), text_of(way[i], "to"),
                        text_of(way[i], "kind"));
                 continue;
@@ -844,7 +859,7 @@ static int cmd_updates(void)
     os_version(os, sizeof os);
     for (int i = 0; i < nsrc; i++)
         if (ix[i] && *src[i].system_key)
-            print_updates(&src[i], ix[i], os, "");
+            print_updates(&src[i], ix[i], os, "", plain);
     for (int i = 0; i < all; i++) {
         const cJSON *a;
         cJSON *r = installed_read(names[i]);
@@ -893,7 +908,7 @@ static int cmd_system(const char *to)
         return 0;
     }
     printf("LeptOS %s, updates from %s:\n", os, src[at].name);
-    print_updates(&src[at], ix[at], os, to ? to : "");
+    print_updates(&src[at], ix[at], os, to ? to : "", 0);
     for (int i = 0; i < n; i++) {
         snprintf(question, sizeof question, "Install the update to LeptOS %s (%.1f MB%s)?", text_of(way[i], "to"),
                  number_of(way[i], "size") / 1e6, flag_of(way[i], "restart") ? ", then restart" : "");
@@ -902,7 +917,7 @@ static int cmd_system(const char *to)
         const char *f = fetch_listed(&src[at], ix[at], way[i], "patches_url");
         if (!f)
             return 1;
-        if (ROOT("update", src[at].name, cache("%s/index.json", src[at].name), f))
+        if (ROOT("update", text_of(way[i], "to"), src[at].name, cache("%s/index.json", src[at].name), f))
             return say(NULL, "LeptOS was not updated to %s", text_of(way[i], "to"));
         unlink(f);
         if (plain)

@@ -34,7 +34,8 @@ int plain_name(const char *s);
 /* "a/b/c" of plain names (a dot may start one): no "..", nothing empty. */
 int plain_path(const char *s);
 
-/* Versions by their numbers: 2027.1 < 2027.1a < 2027.1b < 2027.2 < 2027.10. */
+/* Versions by their numbers: 2027.1 < 2027.1a < 2027.1b < 2027.2 < 2027.10.
+   What comes before a release is older than it: 2.0-beta < 2.0-rc1 < 2.0. */
 int version_cmp(const char *a, const char *b);
 
 /* Run argv (found on PATH) and wait: its exit status, 128 + a signal, or 127.
@@ -53,6 +54,9 @@ double number_of(const cJSON *o, const char *key);
 /* An entry of a zip (stored or deflated), malloc'ed with a 0 after it; NULL
    if there is none, or it is damaged or over max. */
 char *zip_entry(const char *zip, const char *name, size_t max, size_t *size);
+/* "libfoo.so.1.2.0", a library pack's file, is there as "libfoo.so.1", its
+   soname, too: cut to that, in place. */
+void cut_to_soname(char *name);
 /* Every name in it, one after the other to each(); 0, or 1 if damaged. */
 int zip_names(const char *zip, void (*each)(const char *name, void *ctx), void *ctx);
 

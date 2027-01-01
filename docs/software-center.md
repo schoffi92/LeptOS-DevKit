@@ -34,9 +34,20 @@ not ask; the system still asks for the password of a user in `wheel`.
 another app there, or one you made, is never replaced. A file in `etc/` that
 you changed stays; the new one is put beside it as `.new`.
 
+`undo` goes back one version; an upgrade that failed does not count. An app
+that you removed with `pkg` or the App Manager stays away: `upgrade` does not
+bring it back. A library is not removed while a program in `/usr/local`, or
+another app, needs it.
+
+The password prompt says what is about to be done (`software-root install
+chess ...`, `software-root remove chess ...`); `software-root` refuses if that
+is not what it was given. Stop in the window ends a download or a build; what
+root has begun is finished.
+
 By itself it never looks for updates, unless you choose so on the Sources
 page: never, every day, or every Monday (if the computer was off then, when it
-is on again). `software-check` then gets the lists anew and shows a
+is on again; if no source can be reached, it tries again every half hour).
+`software-check` then gets the lists anew and shows a
 notification if something is newer; it installs nothing. The choice is the word
 `daily` or `monday` in `~/.config/software-check`. The session starts it
 (`/etc/session`); a session of your own, `~/.session`, needs the line
@@ -133,6 +144,8 @@ The repository is built on this computer, as the user: `leptos.json` says how
 `PREFIX=/usr/local`. What that puts there is shown and then installed into
 `/usr/local`. Files outside of it, or links leading out of it, stop it.
 `--branch` follows a branch, `--tag` one tag, `--tags` the newest that fits.
+Of `v2.0-beta`, `v2.0-rc1` and `v2.0` the last is the newest; `v2.1-rc1` is
+newer than `v2.0`, and fits `v*`.
 If a branch was rewritten or a tag moved, it stops and says so.
 
 Without `--ssh-key` nothing but the address says whose it is. With it, only

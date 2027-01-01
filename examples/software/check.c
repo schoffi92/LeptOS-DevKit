@@ -19,7 +19,11 @@
 #include <unistd.h>
 
 #define _(s) gettext(s)
+#ifdef SW_TEST
+#define SCPT "./scpt"
+#else
 #define SCPT "/apps/software/bin/scpt"
+#endif
 #define DAY 86400
 
 extern char **environ;
@@ -40,16 +44,24 @@ static int run(char *const argv[], const char *out)
     return st;
 }
 
-static void check(void)
+/* 1 if it could look: 0 when not one source could be reached (offline, say). */
+static int check(void)
 {
-    char now[340], told[340], line[400], old[400], title[120], body[300];
-    int apps = 0, security = 0, system = 0, fresh = 0;
+    char now[340], told[340], got[340], line[400], old[400], title[120], body[300];
+    int apps = 0, security = 0, system = 0, fresh = 0, looked;
     snprintf(now, sizeof now, "%s/.cache/software/updates", home);
     snprintf(told, sizeof told, "%s/.cache/software/told", home);
-    if (run((char *const[]){ SCPT, "--plain", "refresh", NULL }, "/dev/null") != 0)
-        ;                               /* offline, say; the lists of before still count */
+    snprintf(got, sizeof got, "%s/.cache/software/refreshed", home);
+    /* It says a line for each list it got. Without any, those of before still
+       count. */
+    looked = run((char *const[]){ SCPT, "--plain", "refresh", NULL }, got) == 0;
+    FILE *g = fopen(got, "r");
+    looked |= g && fgetc(g) != EOF;
+    if (g)
+        fclose(g);
+    unlink(got);
     if (run((char *const[]){ SCPT, "--plain", "updates", NULL }, now) != 0)
-        return;
+        return looked;
     FILE *f = fopen(now, "r"), *t = NULL;
     while (f && fgets(line, sizeof line, f)) {
         int known = 0;
@@ -69,7 +81,7 @@ static void check(void)
     if (f)
         fclose(f);
     if (!fresh)
-        return;
+        return looked;
     if (security)
         snprintf(title, sizeof title, "%s", _("A security update for LeptOS"));
     else
@@ -80,6 +92,7 @@ static void check(void)
     if (run((char *const[]){ "notify", "-a", "Software Center", "-t", security ? "20000" : "8000", "-w", "30", title, body,
                              NULL }, "/dev/null") == 0)
         rename(now, told);
+    return looked;
 }
 
 /* Is it time to look? last: when it did, 0 for never. A time that lies ahead
@@ -122,6 +135,11 @@ int main(int argc, char **argv)
         puts(due(when, atoll(argv[2]), atoll(argv[3])) ? "yes" : "no");
         return 0;
     }
+    if (argc == 2 && getenv("HOME")) {  /* software-check look: now */
+        snprintf(home, sizeof home, "%s", getenv("HOME"));
+        puts(check() ? "looked" : "offline");
+        return 0;
+    }
 #endif
     const char *h = getenv("HOME");
     setlocale(LC_ALL, "");
@@ -137,7 +155,8 @@ int main(int argc, char **argv)
         chosen(file, when);
         if (!due(when, time(NULL), stat(stamp, &st) == 0 ? st.st_mtime : 0))
             continue;
-        check();
+        if (!check())
+            continue;                   /* again in half an hour */
         FILE *f = fopen(stamp, "w");
         if (f)
             fclose(f);

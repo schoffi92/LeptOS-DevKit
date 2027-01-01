@@ -94,6 +94,8 @@ int source_parse(const char *text, struct source *s, char *why, size_t size)
                     BAD("unknown line \"%.*s\"", (int)(k < 40 ? k : 40), l);
                 if (v > n || n - v >= f[i].size)
                     BAD("%s is too long", f[i].key);
+                if (*f[i].to)           /* (a title with a line break, say) */
+                    BAD("%s is there twice", f[i].key);
                 memcpy(f[i].to, l + v, n - v);
                 f[i].to[n - v] = '\0';
             }
@@ -257,6 +259,21 @@ cJSON *installed_read(const char *name)
     return r;
 }
 
+int removed_since(const cJSON *r)
+{
+    char have[32];
+    return r && !strcmp(text_of(r, "form"), "app") && !pack_version(text_of(r, "name"), have, sizeof have);
+}
+
+cJSON *installed_now(const char *name)
+{
+    cJSON *r = installed_read(name);
+    if (!removed_since(r))
+        return r;
+    cJSON_Delete(r);
+    return NULL;
+}
+
 int installed_list(char names[][32], int max) { return names_in(sys_path(STATE "/installed"), ".json", names, max); }
 
 int pack_version(const char *name, char *v, size_t size)
@@ -351,6 +368,36 @@ int link_ok(const char *p, const char *t)
         if (!t[n])
             return depth > 0;
         t += n + 1;
+    }
+}
+
+int real_way(const char *dir, const char *p)
+{
+    char at[1024];
+    struct stat st;
+    size_t top = strlen(dir) + 1;
+    if (snprintf(at, sizeof at, "%s/%s", dir, p) >= (int)sizeof at)
+        return 0;
+    for (char *s = at + top; (s = strchr(s, '/')); *s++ = '/') {
+        *s = '\0';
+        if (lstat(at, &st) != 0)
+            return errno == ENOENT;     /* not there yet: nothing below either */
+        if (!S_ISDIR(st.st_mode))
+            return 0;
+    }
+    return 1;
+}
+
+void names_label(char *out, size_t size, const char *const *names, int n)
+{
+    size_t k = 0;
+    *out = '\0';
+    for (int i = 0; i < n; i++) {
+        if (i == 8) {
+            snprintf(out + k, size - k, ",and-%d-more", n - i);
+            return;
+        }
+        k += (size_t)snprintf(out + k, size - k, "%s%.30s", i ? "," : "", names[i]);
     }
 }
 
@@ -493,6 +540,11 @@ int tree_unpack(const char *file, const char *dir, struct items *l)
         }
         snprintf(p, sizeof p, "%s", line + at);
         snprintf(to, sizeof to, "%s", path("%s/%s", dir, p));
+        /* A link of its own could lead it out of dir. */
+        if (!real_way(dir, p)) {
+            bad = say(p, "is below a link, not a folder");
+            break;
+        }
         *strrchr(to, '/') = '\0';
         if ((bad = make_dirs(to, 0700)))
             break;

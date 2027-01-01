@@ -126,13 +126,11 @@ static void add_libs(cJSON *o, const cJSON *m)
     cJSON *gives = cJSON_AddArrayToObject(o, "provides");
     cJSON_ArrayForEach(e, cJSON_GetObjectItemCaseSensitive(m, "files")) {
         const char *p = text_of(e, "path");
-        char name[256], *so, *d;
+        char name[256];
         if (strncmp(p, "lib/", 4))
             continue;
         snprintf(name, sizeof name, "%s", p + 4);
-        /* libfoo.so.1.2.0 is there as libfoo.so.1, its soname, too. */
-        if ((so = strstr(name, ".so.")) && (d = strchr(so + 4, '.')))
-            *d = '\0';
+        cut_to_soname(name);
         cJSON_AddItemToArray(gives, cJSON_CreateString(name));
     }
 }
