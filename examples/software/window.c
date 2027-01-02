@@ -134,7 +134,7 @@ static const char *state_of(const struct row *r)
         return "";
     if (flag_of(r->rec, "unfinished"))
         return _("not complete");
-    if (r->app && version_cmp(text_of(r->app, "version"), text_of(r->rec, "version")) > 0) {
+    if (r->app && !os_too_old(r->app) && version_cmp(text_of(r->app, "version"), text_of(r->rec, "version")) > 0) {
         snprintf(t, sizeof t, _("installed: %.30s"), text_of(r->rec, "version"));
         return t;
     }
@@ -161,6 +161,10 @@ static void show_about(void)
         n += snprintf(t + n, sizeof t - (size_t)n, "\n%.2000s", text_of(a, "description"));
         if (*text_of(a, "changes"))
             n += snprintf(t + n, sizeof t - (size_t)n, "\n%s %.2000s", _("New:"), text_of(a, "changes"));
+        if (r->app && os_too_old(r->app)) {
+            n += snprintf(t + n, sizeof t - (size_t)n, "\n");
+            n += snprintf(t + n, sizeof t - (size_t)n, _("Needs LeptOS %.30s or newer"), os_too_old(r->app));
+        }
         if (r->app)
             snprintf(t + n, sizeof t - (size_t)n, _("\nFrom %s, %.0f KB"), src[r->at].title, number_of(a, "size") / 1024 + 0.5);
         else
@@ -169,10 +173,10 @@ static void show_about(void)
     mgf_set_text(about, t);
     int newer = r && r->app && r->rec && version_cmp(text_of(r->app, "version"), text_of(r->rec, "version")) > 0;
     int is_app = r && r->rec && !strcmp(text_of(r->rec, "form"), "app");
-    int idle = !mgf_visible(stop_b);
+    int idle = !mgf_visible(stop_b), fits = r && r->app && !os_too_old(r->app);
     mgf_set_text(install, newer && is_app ? _("&Update") : _("&Install as an app"));
-    mgf_set_enabled(install, idle && r && r->app && (!is_app || newer || flag_of(r->rec, "unfinished")));
-    mgf_set_enabled(local, idle && r && r->app && flag_of(r->app, "system") && (!r->rec || is_app || newer));
+    mgf_set_enabled(install, idle && fits && (!is_app || newer || flag_of(r->rec, "unfinished")));
+    mgf_set_enabled(local, idle && fits && flag_of(r->app, "system") && (!r->rec || is_app || newer));
     mgf_set_enabled(remove_b, idle && r && r->rec);
     mgf_set_enabled(undo, idle && r && r->rec);
     mgf_set_enabled(details, idle && r && r->app);

@@ -30,6 +30,11 @@ msgstr "installiert"
 msgid "New:"
 msgstr "Neu:"
 
+#: window.c:162
+#, c-format
+msgid "Needs LeptOS %.30s or newer"
+msgstr "Braucht LeptOS %.30s oder neuer"
+
 #: window.c:161
 #, c-format
 msgid ""

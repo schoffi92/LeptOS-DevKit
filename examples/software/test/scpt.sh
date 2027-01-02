@@ -208,6 +208,11 @@ no "another source cannot take it" "installed from test" ./scpt -y install secon
 says "nor update it" "came 1.0 -> 1.1" ./scpt updates
 no "one signed by another stays" "not by the Software Center" ./scpt -y install alien
 no "one without a signature too" "not by the Software Center" ./scpt -y install plain
+mkdir -p $r/info; echo '{ "needs_os": "2027.1c" }' > $r/info/came.json; index; ./scpt refresh > /dev/null
+says "no word of an update for a newer LeptOS" '^0$' sh -c './scpt updates | grep -c "came 1.0"'
+says "nor is it installed" "up to date" ./scpt -y upgrade
+no "named, it says why" "needs LeptOS 2027.1c" ./scpt -y upgrade came
+rm $r/info/came.json; index; ./scpt refresh > /dev/null
 good "the upgrade" ./scpt -y upgrade
 here "it is pkg's now" /var/lib/pkg/came.lapp; here "with a record" /var/lib/software/installed/came.json
 gone "what was left out does not come" /var/lib/pkg/left.lapp

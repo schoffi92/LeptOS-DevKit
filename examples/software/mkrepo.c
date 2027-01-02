@@ -13,6 +13,8 @@
  *   { "id": "example", "title": "Example apps", "days": 90,
  *     "app_key": "/home/ann/app.key", "app_pub": "/home/ann/app.pub",
  *     "system_pub": "/home/ann/system.pub" }
+ * and "needs_os": "2027.1", the oldest LeptOS its apps run on (an app's own
+ * in info/ goes before it);
  * and, if the packs or patches are not beside the index but elsewhere (say,
  * in a GitHub release), "packs_url" and "patches_url": "https://.../", where
  * the files are by their names alone.
@@ -38,6 +40,7 @@
 const char *program = "mkrepo";
 static const char *dir;
 static char app_key[512], app_pub[64], system_key[512], system_pub[64];
+static char needs_os[32];               /* the source's; an app may have its own */
 
 #define FILES_MAX 2000
 
@@ -87,6 +90,15 @@ static void copy_text(cJSON *to, const cJSON *from, const char *key)
 {
     if (*text_of(from, key))
         cJSON_AddStringToObject(to, key, text_of(from, key));
+}
+
+/* "needs_os", the oldest LeptOS an app runs on: 2027.1, 2027.1a. */
+static int check_os(const char *where, const char *v)
+{
+    size_t n = strspn(v, "0123456789.");
+    if (!*v || (n && v[0] != '.' && strlen(v) < 16 && strspn(v + n, "abcdefghijklmnopqrstuvwxyz") == strlen(v + n)))
+        return 0;
+    return say(where, "\"needs_os\" is no version of LeptOS: \"%s\"", v);
 }
 
 static int add_file(cJSON *o, const char *rel)
@@ -178,6 +190,7 @@ static int add_app(cJSON *apps, const char *file)
         bad = !info;
         copy_text(o, info, "category");
         copy_text(o, info, "changes");
+        bad |= check_os(ip, text_of(info, "needs_os"));
         copy_text(o, info, "needs_os");
         if (*text_of(info, "icon"))
             bad |= add_picture(o, "icon", text_of(info, "icon"));
@@ -186,6 +199,8 @@ static int add_app(cJSON *apps, const char *file)
         cJSON_ArrayForEach(e, shots)
             bad |= add_picture(a, NULL, cJSON_IsString(e) ? e->valuestring : "");
     }
+    if (*needs_os && !*text_of(o, "needs_os"))
+        cJSON_AddStringToObject(o, "needs_os", needs_os);
     if (!bad) {
         cJSON_AddItemToArray(apps, o);
         o = NULL;
@@ -316,6 +331,8 @@ static int make_index(void)
     cJSON_AddNumberToObject(x, "format", 1);
     copy_text(x, repo, "id");
     copy_text(x, repo, "title");
+    bad |= check_os("repo.json", text_of(repo, "needs_os"));
+    snprintf(needs_os, sizeof needs_os, "%s", text_of(repo, "needs_os"));
     for (int i = 0; i < 2; i++) {
         const char *key = i ? "patches_url" : "packs_url", *u = text_of(repo, key);
         if (*u && (strncmp(u, "https://", 8) || u[strlen(u) - 1] != '/'))

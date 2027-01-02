@@ -55,6 +55,7 @@ const char *pack_file(const char *name);
 int pack_version(const char *name, char *version, size_t size);
 
 void os_version(char *v, size_t size);  /* VERSION_ID */
+const char *os_too_old(const cJSON *a); /* the LeptOS this app needs, if ours is older; or NULL */
 
 /* A file or link below PREFIX. */
 struct item { char *path, *link; char sha[65]; unsigned mode; };

@@ -413,6 +413,14 @@ void os_version(char *v, size_t size)
     free(t);
 }
 
+const char *os_too_old(const cJSON *a)
+{
+    char os[32];
+    const char *need = text_of(a, "needs_os");
+    os_version(os, sizeof os);
+    return *need && version_cmp(os, need) < 0 ? need : NULL;
+}
+
 /* ---- Files below PREFIX --------------------------------------------------- */
 
 struct item *items_add(struct items *l, const char *p)

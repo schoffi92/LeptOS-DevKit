@@ -49,8 +49,12 @@ pack bad.lapp one 0.9 $w/app.key; no "a second version" "second pack" ./mkrepo $
 echo rubbish > $r/packs/bad.lapp; no "a file that is no pack" "no app pack" ./mkrepo $r
 rm $r/packs/bad.lapp
 echo '{ "icon": "../../etc/passwd" }' > $r/info/two.json; no "a picture outside" "no path" ./mkrepo $r
+echo '{ "needs_os": "new" }' > $r/info/two.json; no "no version of LeptOS" "no version of LeptOS" ./mkrepo $r
 echo '{ "icon": "pics/none.png" }' > $r/info/two.json; no "a missing picture" "none.png" ./mkrepo $r
 rm $r/info/two.json
+repo ', "needs_os": "2027.1"'; echo '{ "needs_os": "2027.1c" }' > $r/info/two.json; good "a source for LeptOS 2027.1" ./mkrepo $r
+has "the source's oldest LeptOS" '"needs_os":	"2027.1"'; has "an app's own" '"needs_os":	"2027.1c"'
+rm $r/info/two.json; repo
 good "the old index is untouched by all that" minisign -Vm $r/index.json -p $w/app.pub
 
 # patch FILE FROM TO KEY KIND: a small .lpatch, by the tools a system patch is made with

@@ -30,6 +30,11 @@ msgstr "telepítve"
 msgid "New:"
 msgstr "Újdonság:"
 
+#: window.c:162
+#, c-format
+msgid "Needs LeptOS %.30s or newer"
+msgstr "LeptOS %.30s vagy újabb kell hozzá"
+
 #: window.c:161
 #, c-format
 msgid ""

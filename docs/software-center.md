@@ -101,8 +101,13 @@ A source is a folder on any web server (GitHub Pages, say):
          "app_key": "/home/ann/keys/app.key",
          "app_pub": "/home/ann/keys/app.pub" }
 
+   `"needs_os": "2027.1"` is the oldest LeptOS the apps run on: an older one
+   shows them, but does not install them or announce their updates.
+   Apps made for 2027.1 run on every later 2027.x.
+
 3. Build the packs with that key: `make lapp PACK_KEY=~/keys/app.key`.
-4. `info/NAME.json`, each part optional:
+4. `info/NAME.json`, each part optional (`needs_os` here is for this app, in
+   place of the source's):
 
        { "category": "Games", "changes": "Two new levels.",
          "needs_os": "2027.1", "icon": "pics/icon.png",
