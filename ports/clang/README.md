@@ -87,7 +87,7 @@ The devkit itself changed in three places for clang:
   `<mdspan>`, `jthread` and `stop_token`, `atomic::wait`, the chrono
   calendar and its formatting, `format_error`. On Linux, against the same
   libc++ built for Linux, all 26 checks pass. Built for LeptOS, it needs
-  nothing libc lacks; it has not run on LeptOS yet:
+  nothing libc lacks; this test has not run on LeptOS yet:
 
   ```sh
   leptos-clang++ -O2 -std=c++23 -o modern ports/clang/test/modern.cpp
@@ -106,7 +106,9 @@ The devkit itself changed in three places for clang:
 
 ## Not done
 
-- **Running on LeptOS**: none of the above has run on a LeptOS machine.
+- **These tests on LeptOS**: none of the above has run on a LeptOS machine.
+  Other programs made with this compiler have, on LeptOS 2027.1: clang
+  itself (`../clang-native`), Ninja and 7-Zip.
 - **No time zones**: `std::chrono::zoned_time` and the tz database are off
   (`LIBCXX_ENABLE_TIME_ZONE_DATABASE=OFF`); calendars and durations work.
 - **Not in libc++ 23 yet**: `std::views::chunk`, among other C++23/26

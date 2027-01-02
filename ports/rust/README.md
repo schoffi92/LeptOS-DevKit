@@ -94,9 +94,10 @@ devkit snapshot run `build.sh` again: the copies are renewed.
 
 ## Tests
 
-LeptOS's simulator runs only Lua apps, so no Rust program has run on
-LeptOS yet. The tests run the very files LeptOS would run, on Linux or
-WSL: `test/shim` is a `libc.so.2` that takes LeptOS's calls, with
+On LeptOS 2027.1 itself four Rust programs were installed and did one
+small job each: ripgrep, fd, bat and hexyl. `test/checks` and the cdylib
+have not run there. The tests run the very files LeptOS would run, on
+Linux or WSL: `test/shim` is a `libc.so.2` that takes LeptOS's calls, with
 LeptOS's types, sizes and numbers (its half that the program sees is
 compiled with the devkit's headers), and does them with Linux's. It
 keeps LeptOS's limits: 63 threads, 32 descriptors, the main thread's
@@ -113,5 +114,5 @@ not how LeptOS's kernel behaves.
   `exitstatus_debug_display_tests` (it expects no "(core dumped)" in a
   text). The limits on threads and descriptors are lifted for it.
 
-`test/checks` is also the program to try first on LeptOS itself:
+`test/checks` is also the program to try next on LeptOS itself:
 `cd test/checks && ../../leptos-cargo build --release`.

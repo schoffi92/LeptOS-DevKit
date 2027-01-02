@@ -137,8 +137,9 @@ its security fixes go to master only, and the release lacks those of 2026.
 
 ## Tests
 
-The simulator runs only Lua apps, and **nothing here has run on LeptOS
-itself yet**. `test/run_host_tests.sh` comes close: `test/leptrun.c` loads
+On LeptOS 2027.1 itself both packs were installed and the viewer's window
+opened. **The server has not been started there, and no connection was
+tried.** `test/run_host_tests.sh` comes close: `test/leptrun.c` loads
 the packs' own LeptOS programs with the devkit's libraries on Linux or WSL
 and passes their kernel calls to the simulator, so that the display server,
 inputd and clipd are LeptOS's. The kernel, netd and the drivers are not.

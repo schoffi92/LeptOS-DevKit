@@ -73,7 +73,8 @@ as the terminal gives them.
 
 ## Tests
 
-The simulator runs only Lua apps, so nothing here has run on LeptOS yet.
+On LeptOS 2027.1 itself the shell was installed, made a database file and
+read it back; the Lua module was not tried there.
 `test/run_host_tests.sh` builds the amalgamation on Linux or WSL with the
 pack's flags and `leptos.c`, and tries the shell: tables and a
 transaction, FTS5, JSON, the math functions, R*Tree, `integrity_check`,

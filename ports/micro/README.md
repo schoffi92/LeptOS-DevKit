@@ -46,7 +46,8 @@ no box drawing.
 
 ## Tests
 
-The simulator runs only Lua apps, so micro hasn't run on LeptOS yet.
+On LeptOS 2027.1 itself the pack was installed and micro started; editing
+was not tried there.
 `test/run_host_tests.sh` builds micro from the same sources for Linux or
 WSL with `ports/go`'s host test build (`GOOS=leptos` with the tag
 `leptoshost`, on glibc), and `test/micro_pty.py` drives it in a

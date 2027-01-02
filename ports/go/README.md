@@ -53,8 +53,9 @@ libc gives the program its threads (pthreads, with `g` in TLS at
 
 ## Tests
 
-LeptOS's simulator runs only Lua apps, so this Go hasn't run on LeptOS
-yet. `test/run_host_tests.sh` tries the same `GOOS=leptos` code on
+On LeptOS 2027.1 itself one Go program has started: micro (`../micro`).
+Go's own tests have not run there. `test/run_host_tests.sh` tries the
+same `GOOS=leptos` code on
 Linux or WSL: with the build tag `leptoshost` the runtime and `syscall`
 take glibc's layouts (signal numbers, `sigaction`, `ucontext`, termios)
 from the `*_leptoshost*` files, `test/hostlibc.c` makes a `libc.so.2` of

@@ -74,5 +74,5 @@ signals, drives lists, trees, menus, dialogs and timers, and checks that
 handlers' exceptions come out of `mgf.run()`. At exit, any JS value the
 binding leaked fails an assertion.
 
-It tests the binding, not MGF: `qjs` and `notes.js` have not yet run on
-LeptOS itself (the simulator runs only Lua).
+It tests the binding, not MGF. On LeptOS 2027.1 itself `qjs` ran a small
+script with `qjs:os`; `notes.js`, and so the binding, has not been tried there.

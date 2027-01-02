@@ -61,7 +61,8 @@ and `null`.
 
 ## Tests
 
-The simulator runs only Lua apps, so OpenAL hasn't run on LeptOS yet.
+On LeptOS 2027.1 itself the pack was installed and `openal-info` ran; no
+sound was played there.
 `test/run_host_tests.sh` builds the same sources and backend for Linux or
 WSL, over `test/audiod_standin.c`. That file is libgfx's audio calls on
 the same ring as audiod's (`<rat/audio.h>`), drained at the stream's rate
