@@ -34,6 +34,7 @@ while read -r f; do
     case $f in ''|/*|*..*) continue ;; esac
     grep -qxF "$f" "$new" || { echo "gone: $f"; rm -f "$f"; }
 done < .devkit
+mkdir -p lib                        # (a fresh clone has none)
 find include docs lua templates licenses lib -type d -empty -delete
 tar -C "$FROM" -cf - -T "$new" | tar -xf -
 cp "$new" .devkit
