@@ -55,10 +55,18 @@ the program, which then needs only `libc.so`.
 
 ## Tests
 
-Nothing has run on LeptOS itself yet. `test/run_leptos_tests.sh` runs the pack's
-own programs with LeptOS's own C library in the simulator: they compile and link
-C, C++23 (format, ranges, threads, exceptions, files), assembly, and SDL's and
-the intrinsics' headers; with link-time optimization, from response files and
-from a library; and the results run there too. Not tried: clang with the packs of
-CMake, Ninja or make, as the simulator can't start programs the way they do. How much memory and time larger
-programs take on a real computer has not been measured.
+Tried on LeptOS 2027.1 itself (2 January 2027, VirtualBox, 3 GB of memory): a C
+and a C++23 program (format, exceptions, containers), and a C++ program of two
+files with Make, with Ninja and with CMake. A LeptOS from before that day does
+not start clang: its programs could have 16 MiB at most.
+
+Each start of `bin/llvm` takes some 4 seconds there, so a small C++ program is
+ready in about 15, two files with Make in about 20, and CMake's first look at
+the compilers takes more than a minute. How much memory larger programs take
+has not been measured.
+
+`test/run_leptos_tests.sh` runs the pack's own programs with LeptOS's own C
+library in the simulator: they compile and link C, C++23 (format, ranges,
+threads, exceptions, files), assembly, and SDL's and the intrinsics' headers;
+with link-time optimization, from response files and from a library; and the
+results run there too.

@@ -4,6 +4,7 @@
 # build.sh calls it. Files must be root's, so it runs itself again in a
 # user namespace, where it is root (unshare -r).
 set -e
+PATH=$PATH:/usr/sbin:/sbin       # mke2fs: not on every user's PATH
 [ "$(id -u)" = 0 ] || exec unshare -r sh "$0" "$@"
 HERE=$(cd "$(dirname "$0")" && pwd)
 ALPINE=$1 INIT=$2 OUT=$3

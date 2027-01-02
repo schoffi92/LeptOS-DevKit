@@ -203,6 +203,20 @@ index b57cdb31..07bc876c 100644
  int main(int ac, char const* const* av)
  {
    cmSystemTools::EnsureStdPipes();
+diff --git a/Source/cmcmd.cxx b/Source/cmcmd.cxx
+index c82cb32d..025e602b 100644
+--- a/Source/cmcmd.cxx
++++ b/Source/cmcmd.cxx
+@@ -1807,6 +1807,9 @@ static void cmcmdProgressReport(std::string const& dir, std::string const& num)
+   }
+   int fileNum =
+     static_cast<int>(cmsys::Directory::GetNumberOfFilesInDirectory(dirName));
++#ifdef __LeptOS__
++  fileNum += 2; // its readdir() leaves out "." and ".."
++#endif
+   if (count > 0) {
+     // print the progress
+     fprintf(stdout, "[%3i%%] ", ((fileNum - 3) * 100) / count);
 diff --git a/Source/ctest.cxx b/Source/ctest.cxx
 index 68c36dfb..88c197a8 100644
 --- a/Source/ctest.cxx
