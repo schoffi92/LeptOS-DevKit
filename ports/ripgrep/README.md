@@ -40,7 +40,7 @@ every run go into a file that `RIPGREP_CONFIG_PATH` names.
 
 ## Tests
 
-Nothing has run on LeptOS itself yet. The program of the pack itself is
+On LeptOS 2027.1 itself the pack was installed, and it searched a file. The program of the pack itself is
 tested, not a build for the PC:
 
 - `test/run_host_tests.sh` runs it on Linux or WSL, on a C library that behaves

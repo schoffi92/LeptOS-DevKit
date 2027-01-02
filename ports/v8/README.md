@@ -119,7 +119,8 @@ milliseconds:
 
 (The middle one of five runs each. JSON is C++ in V8 anyway.)
 
-Not tested on LeptOS itself yet. What can only be seen there:
+On LeptOS 2027.1 itself a small script ran (a `Map`, recursion, sorting, JSON).
+Not measured there yet:
 
 - whether `munmap` takes part of a mapping (if not, each 256 KiB heap page
   costs up to twice that);

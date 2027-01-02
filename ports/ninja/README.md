@@ -32,7 +32,7 @@ ninja -C build -d explain           # why it builds something
 
 ## Tests
 
-Nothing has run on LeptOS itself yet. The program of the pack itself is tested:
+On LeptOS 2027.1 itself it built a C++ program of two files with clang. The program of the pack itself is tested:
 
 - `test/run_host_tests.sh` runs it on Linux or WSL, on a C library that shows no
   file times: 30 checks of real builds, with files edited, deleted and

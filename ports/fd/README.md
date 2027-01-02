@@ -38,7 +38,7 @@ and `~/.config/fd/ignore` name (`-I`). `fd --help` tells all of it.
 
 ## Tests
 
-Nothing has run on LeptOS itself yet. The program of the pack itself is
+On LeptOS 2027.1 itself the pack was installed, and it found a file. The program of the pack itself is
 tested, not a build for the PC:
 
 - `test/run_host_tests.sh` runs it on Linux or WSL, on a C library that behaves

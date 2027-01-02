@@ -7,7 +7,8 @@
 #   ./build.sh            fetch, patch, build, pack
 #   ./build.sh clean      remove what it made
 #
-# Needs: libc++ in the devkit (ports/libcxx/build.sh), g++ 9+, python3,
+# Needs: libc++ in the devkit (ports/libcxx/build.sh), g++ 9+, python3
+# (3.6 to 3.11: Node 16's configure takes no newer one),
 # ninja, curl, about 3 GB of disk and an hour on 12 cores.
 #
 # V8 is built with its JIT, which writes code first and then makes it

@@ -5,7 +5,8 @@
 #   ./build.sh            fetch, patch, configure, build, pack
 #   ./build.sh clean      remove what it made
 #
-# Needs: libc++ in the devkit (ports/libcxx/build.sh), g++ 9+, python3,
+# Needs: libc++ in the devkit (ports/libcxx/build.sh), g++ 9+, python3
+# (3.6 to 3.11: Node 16's configure takes no newer one),
 # ninja, curl, about 5 GB of disk and an hour or two on 12 cores. libuv is
 # built first (ports/libuv/build.sh) if its dist/ is missing.
 #

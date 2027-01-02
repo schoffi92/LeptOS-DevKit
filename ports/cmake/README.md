@@ -20,14 +20,16 @@ librhash, cppdap).
 
 ## On LeptOS
 
-The compiler on LeptOS is `/bin/tcc` (`docs/tinycc.md`), and the Unix
+The compilers on LeptOS are `/bin/tcc` (`docs/tinycc.md`) and, for C++ too,
+clang (`ports/clang-native`), and the Unix
 Makefiles generator needs GNU make (`ports/make`). CMake looks for make in
-`/apps/make/bin` as well as on `PATH`. (Not yet tried on LeptOS: see
-"Tests".)
+`/apps/make/bin` as well as on `PATH`.
 
 ```sh
 CC=tcc /apps/cmake/bin/cmake -S . -B build
 /apps/cmake/bin/cmake --build build
+/apps/cmake/bin/cmake -S . -B build2 -DCMAKE_C_COMPILER=/apps/clang/bin/clang \
+    -DCMAKE_CXX_COMPILER=/apps/clang/bin/clang++
 ```
 
 `uname` says `LeptOS`, so a native build uses
@@ -101,4 +103,7 @@ LeptOS, `execute_process`, `try_run`, custom commands and ctest's tests go
 through our libuv port's `posix_spawn` path. libuv's own tests check that
 path on Linux (`ports/libuv`, "Tests"), not under cmake.
 
-On LeptOS itself, cmake has not been run yet.
+On LeptOS 2027.1 itself, cmake with clang and GNU make has built a C++ program
+of two files (2 January 2027). Its first look at the compilers took more than a
+minute, as each start of clang takes some 4 seconds. ctest, cpack and TinyCC
+have not been tried there.

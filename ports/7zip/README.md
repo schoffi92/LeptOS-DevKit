@@ -34,7 +34,7 @@ RAR packer: `LICENSE`, and `unRarLicense.txt` in the pack.
 
 ## Tests
 
-Nothing has run on LeptOS itself yet. `test/run_leptos_tests.sh` runs the pack's own program with
+On LeptOS 2027.1 itself the pack was installed, and it packed and tested a file. `test/run_leptos_tests.sh` runs the pack's own program with
 LeptOS's own C library in the simulator: 20 checks. They pack and unpack each
 format, compare with Python's own modules, and cover passwords, volumes and a
 folder of 3000 files. Unpacking rar has not been tried.
