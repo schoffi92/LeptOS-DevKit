@@ -84,9 +84,10 @@ the user who starts it. Add only sources you trust.
 A source is a folder on any web server (GitHub Pages, say):
 
     repo.json                 what the source is; stays at home
-    packs/NAME.lapp           the apps
+    packs/2027.1/NAME.lapp    the apps, by the oldest LeptOS they run on
     info/NAME.json            more about one, if wanted
-    patches/*.lpatch          updates of LeptOS, if wanted
+    patches/2027.1/*.lpatch   updates of LeptOS, if wanted, by the version
+                              they are put on
     index.json, index.json.minisig        made by mkrepo
 
 1. Make a key without a password. It is the source's identity: keep it safe,
@@ -117,6 +118,23 @@ A source is a folder on any web server (GitHub Pages, say):
    the folder. Do so again for each change, and before the list's time is
    over.
 
+### For several versions of LeptOS
+
+Apps made for 2027.1 run on every later 2027.x; on 2028.1 they may not. So an
+app can be in several folders, `packs/2027.1/game.lapp` and
+`packs/2028.1/game.lapp`, and each LeptOS gets its own: of those that run on
+it, the one in the newest folder. Give the newer one a higher version as well,
+so that it comes as an update when LeptOS itself was updated. What `info/`
+says of one alone is in `info/2028.1/game.json`.
+
+An app from another year's folder is offered with a warning that it may not
+run. If it is known not to, `"last_os": "2027"` in `info/NAME.json` says so (the
+last LeptOS it runs on, `2027` for all of that year's): later ones do not
+install it.
+
+The folders may be left out (`packs/NAME.lapp`); then `needs_os` is as said
+above. With `packs_url` every file needs a name of its own.
+
 `mkrepo` is in the pack (`/apps/software/bin/mkrepo`); on Linux, `make host`
 in `examples/software` makes `host-mkrepo` (it needs cJSON and zlib, and
 `minisign` to sign).
@@ -134,7 +152,8 @@ Made in LeptOS's own sources (`make patch`, `docs/patching.md` there), signed
 with the patch key. Corrections of 2027.1 are 2027.1a, 2027.1b and so on,
 each a patch from the one before; then 2027.2 from the last of them. A patch
 says what it is for: `security`, `fix` or `other`; security updates are shown
-first. Put them into `patches/`, and into `repo.json`:
+first. Put them into `patches/2027.1/`, the folder of the version they are put
+on (their "from"), and into `repo.json`:
 
     "system_pub": "/home/ann/keys/system.pub"
 
@@ -182,7 +201,7 @@ it anew.
 | `created`, `expires` | Unix seconds |
 | `system_key` | the system key, if there is one |
 | `packs_url`, `patches_url` | where the files are, if not beside the list |
-| `apps` | name, version, title, description, company, category, changes, `needs`, `needs_os`, `system`, file, size, sha256, icon, screenshots |
+| `apps` | name, version, title, description, company, category, changes, `needs`, `needs_os`, `last_os`, `system`, file, size, sha256, icon, screenshots |
 | `updates` | from, to, kind, title, file, size, sha256, restart |
 
 On the user's computer:

@@ -72,17 +72,35 @@ z.writestr("manifest.json", m); z.writestr("SHA256SUMS", sums); z.write(w + "/SU
 P
 }
 patch a.lpatch 2027.1 2027.1a $w/system.key security
-patch b.lpatch 2027.1a 2027.2 $w/system.key other
+mkdir $r/patches/2027.1a; patch 2027.1a/b.lpatch 2027.1a 2027.2 $w/system.key other
 good "patches" ./mkrepo $r
+has "one in the folder of its version" '"file":	"patches/2027.1a/b.lpatch"'
 has "their kind" '"kind":	"security"'
 ./mkrepo $r > $w/log 2>&1; if grep -q "no patch leads" $w/log; then bad "no warning when every way leads on"; else ok "no warning when every way leads on"; fi
 patch c.lpatch 2027.1a 2027.1b $w/system.key fix
 ./mkrepo $r > $w/log 2>&1; if grep -q "2027.1b: warning: no patch leads on" $w/log; then ok "a dead end is told"; else bad "a dead end is told"; fi
 patch c.lpatch 2027.1 2027.1a $w/system.key fix; no "two patches for one step" "second patch" ./mkrepo $r
 patch c.lpatch 2027.2 2027.1 $w/system.key fix; no "a patch backwards" "back to" ./mkrepo $r
+was=$r; r=$w/wrong; mkdir -p $r/packs $r/patches/2027.1; repo; patch 2027.1/d.lpatch 2027.2 2027.3 $w/system.key fix
+no "a patch in another version's folder" "belongs in patches/2027.2" ./mkrepo $r; r=$was
 patch c.lpatch 2027.2 2027.3 $w/app.key fix; no "a patch signed with the app key" "not signed with this" ./mkrepo $r
 rm $r/patches/c.lpatch
 fi
+
+# By the version of LeptOS: each case in a source of its own.
+was=$r
+source_for() { r=$w/$1; mkdir -p $r/packs/2027.1 $r/packs/2028.1 $r/info/2028.1; repo "$2"; pack 2027.1/four.lapp four 1.0 $w/app.key; pack 2028.1/four.lapp four 2.0 $w/app.key; }
+source_for years
+echo '{ "last_os": "2027", "category": "Old" }' > $r/info/four.json; echo '{ "category": "New" }' > $r/info/2028.1/four.json
+good "an app for two versions of LeptOS" ./mkrepo $r
+has "the one in its folder" '"file":	"packs/2028.1/four.lapp"'; has "the other too" '"file":	"packs/2027.1/four.lapp"'
+has "the folder says what it needs" '"needs_os":	"2028.1"'; has "its last LeptOS" '"last_os":	"2027"'; has "what is said of one alone" '"category":	"New"'
+pack 2028.1/more.lapp four 2.1 $w/app.key; no "twice for one version" "second pack" ./mkrepo $r
+source_for differ; echo '{ "needs_os": "2027.2" }' > $r/info/2028.1/four.json; no "the folder and info/ differ" "but the pack is in" ./mkrepo $r
+echo '{ "last_os": "x" }' > $r/info/2028.1/four.json; no "no last version" "last_os is no version" ./mkrepo $r
+source_for apart ', "packs_url": "https://example.org/x/"'; no "one name for two files elsewhere" "needs its own" ./mkrepo $r
+source_for odd; mkdir $r/packs/old; no "a folder that is no version" "the folder is no version" ./mkrepo $r
+r=$was
 
 good "a new app key" ./mkrepo --new-key app $w/next.key $w/next.pub $r
 good "its notice is signed with the old one" minisign -Vm $r/app-key.new -p $w/app.pub

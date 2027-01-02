@@ -39,6 +39,16 @@ msgstr ""
 msgid "New:"
 msgstr ""
 
+#: window.c:164
+#, c-format
+msgid "Runs on LeptOS up to %.30s only"
+msgstr ""
+
+#: window.c:164
+#, c-format
+msgid "Made for LeptOS %.30s: it may not run on this one"
+msgstr ""
+
 #: window.c:162
 #, c-format
 msgid "Needs LeptOS %.30s or newer"

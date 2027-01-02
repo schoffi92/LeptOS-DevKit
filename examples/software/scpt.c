@@ -586,13 +586,13 @@ static int cmd_info(const char *what)
 {
     static const char *const f[][2] = { { "Title", "title" }, { "Version", "version" }, { "By", "company" },
                                         { "Category", "category" }, { "About", "description" }, { "New", "changes" },
-                                        { "Needs LeptOS", "needs_os" } };
+                                        { "Needs LeptOS", "needs_os" }, { "Up to LeptOS", "last_os" } };
     const cJSON *a;
     int i = find_app(what, &a);
     if (i < 0)
         return 1;
     printf("%-13s %s/%s\n", "App:", src[i].name, text_of(a, "name"));
-    for (int k = 0; k < 7; k++)
+    for (int k = 0; k < 8; k++)
         if (*text_of(a, f[k][1])) {
             printf("%s:%*s", f[k][0], 13 - (int)strlen(f[k][0]), "");
             put_text(text_of(a, f[k][1]), "\n");
@@ -638,13 +638,18 @@ static int plan(int at, const cJSON *a, int local, int depth)
 {
     const cJSON *n, *b, *g;
     char os[32];
-    const char *name = text_of(a, "name"), *need = os_too_old(a);
+    const char *name = text_of(a, "name"), *need = text_of(a, "needs_os");
+    int fit = os_fit(a);
     for (int i = 0; i < njobs; i++)
         if (jobs[i].app == a)
             return 0;
     os_version(os, sizeof os);
-    if (need)
+    if (fit == OS_TOO_OLD)
         return say(name, "needs LeptOS %s; this is %s (scpt system updates it)", need, os);
+    if (fit == OS_TOO_NEW)
+        return say(name, "runs on LeptOS up to %s; this is %s", text_of(a, "last_os"), os);
+    if (fit == OS_MAYBE)
+        printf("%s is made for LeptOS %s and may not run on %s.\n", name, need, os);
     if (local && !flag_of(a, "system"))
         return say(name, "is not made for " PREFIX ": install it as an app");
     if (depth > 10 || njobs == 200)
@@ -774,7 +779,7 @@ static int cmd_upgrade(int n, char **v)
         for (int k = 0; k < n; k++)
             want |= !strcmp(names[i], v[k]);
         cJSON *r = want ? installed_read(names[i]) : NULL;
-        if (r && (at = newer(r, &a)) >= 0 && (n || !os_too_old(a)))    /* (named: say why not) */
+        if (r && (at = newer(r, &a)) >= 0 && (n || os_fit(a) <= OS_MAYBE))    /* (named: say why not) */
             bad |= plan(at, a, strcmp(text_of(r, "form"), "app") != 0, 0);
         cJSON_Delete(r);
     }
@@ -864,7 +869,7 @@ static int cmd_updates(void)
         const cJSON *a;
         cJSON *r = installed_read(names[i]);
         int at = r ? newer(r, &a) : -1;
-        if (at >= 0 && os_too_old(a))   /* not for this LeptOS: nothing to do about it */
+        if (at >= 0 && os_fit(a) > OS_MAYBE)    /* not for this LeptOS: nothing to do about it */
             at = -1;
         if (at >= 0)
             printf(plain ? "app\t%s\t%s\t%s\t%s\n" : "  %s/%s %s -> %s\n", src[at].name, names[i], text_of(r, "version"),

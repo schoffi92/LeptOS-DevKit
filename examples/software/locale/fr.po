@@ -30,6 +30,16 @@ msgstr "installé"
 msgid "New:"
 msgstr "Nouveau :"
 
+#: window.c:164
+#, c-format
+msgid "Runs on LeptOS up to %.30s only"
+msgstr "Fonctionne seulement jusqu’à LeptOS %.30s"
+
+#: window.c:164
+#, c-format
+msgid "Made for LeptOS %.30s: it may not run on this one"
+msgstr "Fait pour LeptOS %.30s : peut ne pas fonctionner sur celui-ci"
+
 #: window.c:162
 #, c-format
 msgid "Needs LeptOS %.30s or newer"

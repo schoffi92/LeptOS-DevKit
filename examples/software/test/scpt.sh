@@ -226,6 +226,24 @@ good "remove the second source" ./scpt source remove second
 mkdir -p $r/info; echo '{ "needs_os": "2027.1c", "category": "Tools" }' > $r/info/one.json; index; ./scpt refresh > /dev/null
 no "an app that needs a newer LeptOS" "needs LeptOS 2027.1c" ./scpt -y install one; rm $r/info/one.json
 
+# Apps for several versions of LeptOS: each LeptOS takes its own.
+os() { sed "s/VERSION_ID=.*/VERSION_ID=\"$1\"/" $SW_ROOT/etc/os-release > $SW_ROOT/etc/os && mv $SW_ROOT/etc/os $SW_ROOT/etc/os-release; }
+for o in 2027.1:1.0 2027.1c:1.5 2028.1:2.0; do mkdir -p $r/packs/${o%:*}; pack $r dual ${o#*:}; mv $r/packs/dual.lapp $r/packs/${o%:*}/; done
+for x in solo last; do pack $r $x 1.0; mv $r/packs/$x.lapp $r/packs/2027.1/; done; echo '{ "last_os": "2027" }' > $r/info/last.json
+index; ./scpt refresh > /dev/null
+says "on 2027.1 the first" "dual 1.0" ./scpt search dual; says "and only it" '^1$' sh -c './scpt search dual | grep -c test/dual'
+good "it comes" ./scpt -y install dual; says "from its folder" "dual  *1.0 " ./scpt list
+says "no word of the others" '^0$' sh -c './scpt updates | grep -c dual'
+os 2027.1b; says "2027.1b: still the first" "dual 1.0" ./scpt search dual
+os 2027.4; says "2027.4: the one from 2027.1c on" "dual 1.0 -> 1.5" ./scpt updates
+os 2028.1; good "2028.1: its own" ./scpt -y upgrade dual; says "it is that" "dual  *2.0 " ./scpt list
+says "one of 2027 on 2028.1: a warning" "may not run on 2028.1" ./scpt -y install solo
+no "not after its last LeptOS" "up to 2027; this is 2028.1" ./scpt -y install last
+os 2027.8; good "but on all of that year" ./scpt -y install last
+os 2026.1; no "too old for all: the least is named" "needs LeptOS 2027.1;" ./scpt -y install dual
+os 2027.1; for x in dual solo last; do ./scpt remove $x > /dev/null; done
+mkdir $w/byos; mv $r/packs/202* $w/byos/
+
 # LeptOS itself.
 patch() {
     python3 - "$r/patches/$1.lpatch" $2 $3 "$w/$4.key" $5 "$w" <<'P'
@@ -238,7 +256,7 @@ subprocess.run(["minisign", "-S", "-s", key, "-m", w + "/SUMS", "-t", "leptos-pa
 z = zipfile.ZipFile(out, "w"); z.writestr("manifest.json", m); z.writestr("SHA256SUMS", sums); z.write(w + "/SUMS.minisig", "SHA256SUMS.minisig"); z.close()
 P
 }
-patch a 2027.1 2027.1a system fix; patch b 2027.1a 2027.1b system security; patch c 2027.1b 2027.2 system other
+patch a 2027.1 2027.1a system fix; mkdir -p $r/patches/2027.1a; patch 2027.1a/b 2027.1a 2027.1b system security; patch c 2027.1b 2027.2 system other
 patch d 2027.1 2027.2 system other; index; good "refresh" ./scpt refresh
 says "a new release, the short way" "2027.1 -> 2027.2" ./scpt updates
 good "only the patches" ./scpt -y system --patches

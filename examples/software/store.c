@@ -190,6 +190,48 @@ int source_list(struct source **v)
     return k;
 }
 
+/* ---- For which LeptOS ------------------------------------------------------ */
+
+static int fit(const cJSON *app, const char *os)
+{
+    const char *need = text_of(app, "needs_os"), *last = text_of(app, "last_os");
+    size_t n = strlen(last);
+    if (*need && version_cmp(os, need) < 0)
+        return OS_TOO_OLD;
+    if (n && version_cmp(os, last) > 0 && (strncmp(os, last, n) || (os[n] >= '0' && os[n] <= '9')))
+        return OS_TOO_NEW;
+    return *need && !n && atoi(os) != atoi(need) ? OS_MAYBE : OS_FITS;
+}
+
+/* Is a rather than b the one for this LeptOS? Of those that run, the one
+   made for the newest; if none does, the one that needs the least newer. */
+static int better(const cJSON *a, const cJSON *b, const char *os)
+{
+    int fa = fit(a, os), fb = fit(b, os), c = version_cmp(text_of(a, "needs_os"), text_of(b, "needs_os"));
+    if ((fa <= OS_MAYBE) != (fb <= OS_MAYBE))
+        return fa <= OS_MAYBE;
+    if (fa > OS_MAYBE && (fa == OS_TOO_OLD) != (fb == OS_TOO_OLD))
+        return fa == OS_TOO_OLD;
+    return fa == OS_TOO_OLD ? c < 0 : c > 0;
+}
+
+/* A list can have an app several times, for several versions of LeptOS: only
+   the one for ours stays, and nobody else has to think of it. */
+static void choose_apps(cJSON *x)
+{
+    char os[32];
+    cJSON *apps = cJSON_GetObjectItemCaseSensitive(x, "apps"), *a = apps ? apps->child : NULL;
+    os_version(os, sizeof os);
+    while (a) {
+        cJSON *next = a->next, *b = apps->child;
+        while (b != a && strcmp(text_of(b, "name"), text_of(a, "name")))
+            b = b->next;
+        if (b != a)
+            cJSON_Delete(cJSON_DetachItemViaPointer(apps, better(a, b, os) ? b : a));
+        a = next;
+    }
+}
+
 /* ---- The index ------------------------------------------------------------ */
 
 cJSON *index_load(const struct source *s, const char *file, int *late, char *why, size_t size)
@@ -228,6 +270,7 @@ cJSON *index_load(const struct source *s, const char *file, int *late, char *why
             snprintf(why, size, "its list is from the future: this computer's clock is wrong");
         } else {
             free(t);
+            choose_apps(x);
             return x;
         }
     }
@@ -413,12 +456,11 @@ void os_version(char *v, size_t size)
     free(t);
 }
 
-const char *os_too_old(const cJSON *a)
+int os_fit(const cJSON *app)
 {
     char os[32];
-    const char *need = text_of(a, "needs_os");
     os_version(os, sizeof os);
-    return *need && version_cmp(os, need) < 0 ? need : NULL;
+    return fit(app, os);
 }
 
 /* ---- Files below PREFIX --------------------------------------------------- */

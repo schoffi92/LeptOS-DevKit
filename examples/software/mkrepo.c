@@ -23,7 +23,12 @@
  * DIR/packs/NAME.lapp       the apps, signed with the app key (PACK_KEY)
  * DIR/patches/NAME.lpatch   system updates, signed with the system key
  * DIR/info/NAME.json        more about an app: { "category", "changes",
- *                           "needs_os", "icon", "screenshots": [...] }
+ *                           "needs_os", "last_os", "icon", "screenshots": [...] }
+ * or, by the version of LeptOS:
+ * DIR/packs/2027.1/NAME.lapp      the oldest LeptOS it runs on ("needs_os").
+ *                                 An app may be in several of these folders
+ * DIR/info/2027.1/NAME.json       about that one; if missing, info/NAME.json
+ * DIR/patches/2027.1/NAME.lpatch  the LeptOS it is put on: the patch's "from"
  *
  * Keys have no password: minisign would ask for it each time.
  */
@@ -41,6 +46,7 @@ const char *program = "mkrepo";
 static const char *dir;
 static char app_key[512], app_pub[64], system_key[512], system_pub[64];
 static char needs_os[32];               /* the source's; an app may have its own */
+static int packs_apart;                 /* "packs_url": only the files' own names count there */
 
 #define FILES_MAX 2000
 
@@ -92,13 +98,13 @@ static void copy_text(cJSON *to, const cJSON *from, const char *key)
         cJSON_AddStringToObject(to, key, text_of(from, key));
 }
 
-/* "needs_os", the oldest LeptOS an app runs on: 2027.1, 2027.1a. */
-static int check_os(const char *where, const char *v)
+/* A version of LeptOS: 2027.1, 2027.1a; 2027, all of that year's. */
+static int check_os(const char *where, const char *what, const char *v)
 {
     size_t n = strspn(v, "0123456789.");
     if (!*v || (n && v[0] != '.' && strlen(v) < 16 && strspn(v + n, "abcdefghijklmnopqrstuvwxyz") == strlen(v + n)))
         return 0;
-    return say(where, "\"needs_os\" is no version of LeptOS: \"%s\"", v);
+    return say(where, "%s is no version of LeptOS: \"%s\"", what, v);
 }
 
 static int add_file(cJSON *o, const char *rel)
@@ -150,11 +156,11 @@ static int add_picture(cJSON *to, const char *key, const char *rel)
     return add_file(o, rel);
 }
 
-static int add_app(cJSON *apps, const char *file)
+/* rel: the file, from DIR on; os: the version folder it is in, or "". */
+static int add_app(cJSON *apps, const char *rel, const char *os)
 {
-    char rel[300], want[300];
-    snprintf(rel, sizeof rel, "packs/%s", file);
-    const char *p = path("%s/%s", dir, rel);
+    char want[300], p[1024], ip[1024];
+    snprintf(p, sizeof p, "%s/%s", dir, rel);
     char *t = zip_entry(p, "manifest.json", 1 << 20, NULL);
     cJSON *m = t ? cJSON_Parse(t) : NULL, *o = NULL, *info = NULL;
     const cJSON *e;
@@ -165,11 +171,6 @@ static int add_app(cJSON *apps, const char *file)
         bad = say(p, "is no app pack");
         goto out;
     }
-    cJSON_ArrayForEach(e, apps)
-        if (!strcmp(text_of(e, "name"), name)) {
-            bad = say(p, "is a second pack called %s: only one version of an app is offered", name);
-            goto out;
-        }
     snprintf(want, sizeof want, "leptos-pack %s %s", name, version);
     if ((bad = check_signature(p, app_pub, want)))
         goto out;
@@ -184,14 +185,20 @@ static int add_app(cJSON *apps, const char *file)
         cJSON_AddTrueToObject(o, "system");
     bad = add_file(o, rel);
     add_libs(o, m);
-    const char *ip = path("%s/info/%s.json", dir, name);
+    snprintf(ip, sizeof ip, "%s/info/%s/%s.json", dir, os, name);
+    if (!*os || access(ip, F_OK) != 0)
+        snprintf(ip, sizeof ip, "%s/info/%s.json", dir, name);
     if (!bad && access(ip, F_OK) == 0) {
         info = read_json(ip);
         bad = !info;
         copy_text(o, info, "category");
         copy_text(o, info, "changes");
-        bad |= check_os(ip, text_of(info, "needs_os"));
-        copy_text(o, info, "needs_os");
+        bad |= check_os(ip, "needs_os", text_of(info, "needs_os")) | check_os(ip, "last_os", text_of(info, "last_os"));
+        if (*os && *text_of(info, "needs_os") && strcmp(os, text_of(info, "needs_os")))
+            bad = say(ip, "says LeptOS %s, but the pack is in packs/%s", text_of(info, "needs_os"), os);
+        if (!*os)
+            copy_text(o, info, "needs_os");
+        copy_text(o, info, "last_os");
         if (*text_of(info, "icon"))
             bad |= add_picture(o, "icon", text_of(info, "icon"));
         const cJSON *shots = cJSON_GetObjectItemCaseSensitive(info, "screenshots");
@@ -199,12 +206,18 @@ static int add_app(cJSON *apps, const char *file)
         cJSON_ArrayForEach(e, shots)
             bad |= add_picture(a, NULL, cJSON_IsString(e) ? e->valuestring : "");
     }
-    if (*needs_os && !*text_of(o, "needs_os"))
-        cJSON_AddStringToObject(o, "needs_os", needs_os);
+    if (*os || (*needs_os && !*text_of(o, "needs_os")))
+        cJSON_AddStringToObject(o, "needs_os", *os ? os : needs_os);
+    cJSON_ArrayForEach(e, apps) {
+        if (!bad && !strcmp(text_of(e, "name"), name) && !strcmp(text_of(e, "needs_os"), text_of(o, "needs_os")))
+            bad = say(p, "is a second pack called %s: only one is offered for a version of LeptOS", name);
+        if (!bad && packs_apart && !strcmp(strrchr(text_of(e, "file"), '/'), strrchr(rel, '/')))
+            bad = say(p, "has the name of %s: with \"packs_url\" each file needs its own", text_of(e, "file"));
+    }
     if (!bad) {
         cJSON_AddItemToArray(apps, o);
         o = NULL;
-        printf("%-12s %s\n", name, version);
+        printf("%-12s %-10s %s%s\n", name, version, *os ? "LeptOS " : "", os);
     }
 out:
     cJSON_Delete(m);
@@ -213,11 +226,10 @@ out:
     return bad;
 }
 
-static int add_update(cJSON *updates, const char *file)
+static int add_update(cJSON *updates, const char *rel, const char *os)
 {
-    char rel[300], want[300];
-    snprintf(rel, sizeof rel, "patches/%s", file);
-    const char *p = path("%s/%s", dir, rel);
+    char want[300], p[1024];
+    snprintf(p, sizeof p, "%s/%s", dir, rel);
     char *t = zip_entry(p, "manifest.json", 1 << 24, NULL);
     cJSON *m = t ? cJSON_Parse(t) : NULL, *o = NULL;
     const cJSON *e;
@@ -230,6 +242,8 @@ static int add_update(cJSON *updates, const char *file)
         bad = say(p, "is a system patch, but repo.json has no \"system_pub\"");
     } else if (version_cmp(from, to) >= 0) {
         bad = say(p, "goes from %s back to %s", from, to);
+    } else if (*os && strcmp(os, from)) {
+        bad = say(p, "is for LeptOS %s: it belongs in patches/%s", from, from);
     }
     cJSON_ArrayForEach(e, updates)
         if (!bad && !strcmp(text_of(e, "from"), from) && !strcmp(text_of(e, "to"), to))
@@ -253,6 +267,34 @@ static int add_update(cJSON *updates, const char *file)
             printf("%-12s %s -> %s\n", text_of(o, "kind"), from, to);
     }
     cJSON_Delete(m);
+    return bad;
+}
+
+/* DIR/sub's files, then those in its folders, one for each version of LeptOS. */
+static int add_all(cJSON *to, const char *sub, const char *end, int (*add)(cJSON *, const char *, const char *))
+{
+    static char *v[FILES_MAX], *in[FILES_MAX];
+    char rel[600];
+    struct stat st;
+    int bad = 0, n = list(sub, end, v);
+    for (int i = 0; i < n; i++) {
+        snprintf(rel, sizeof rel, "%s/%s", sub, v[i]);
+        bad |= add(to, rel, "");
+        free(v[i]);
+    }
+    n = list(sub, "", v);
+    for (int i = 0; i < n; i++) {
+        snprintf(rel, sizeof rel, "%s/%s", sub, v[i]);
+        if (stat(path("%s/%s", dir, rel), &st) == 0 && S_ISDIR(st.st_mode) && !(bad |= check_os(rel, "the folder", v[i]))) {
+            int m = list(rel, end, in);
+            for (int k = 0; k < m; k++) {
+                snprintf(rel, sizeof rel, "%s/%s/%s", sub, v[i], in[k]);
+                bad |= add(to, rel, v[i]);
+                free(in[k]);
+            }
+        }
+        free(v[i]);
+    }
     return bad;
 }
 
@@ -311,10 +353,9 @@ static int read_repo(cJSON **repo)
 
 static int make_index(void)
 {
-    static char *v[FILES_MAX];
     cJSON *repo, *old, *x = cJSON_CreateObject();
     char day[16], *t, comment[200];
-    int bad = read_repo(&repo), n;
+    int bad = read_repo(&repo);
     if (bad)
         return 1;
     time_t now = time(NULL);
@@ -331,7 +372,8 @@ static int make_index(void)
     cJSON_AddNumberToObject(x, "format", 1);
     copy_text(x, repo, "id");
     copy_text(x, repo, "title");
-    bad |= check_os("repo.json", text_of(repo, "needs_os"));
+    bad |= check_os("repo.json", "needs_os", text_of(repo, "needs_os"));
+    packs_apart = *text_of(repo, "packs_url") != '\0';
     snprintf(needs_os, sizeof needs_os, "%s", text_of(repo, "needs_os"));
     for (int i = 0; i < 2; i++) {
         const char *key = i ? "patches_url" : "packs_url", *u = text_of(repo, key);
@@ -345,12 +387,8 @@ static int make_index(void)
     cJSON_AddNumberToObject(x, "created", (double)now);
     cJSON_AddNumberToObject(x, "expires", (double)now + days * 86400);
     cJSON *apps = cJSON_AddArrayToObject(x, "apps"), *updates = cJSON_AddArrayToObject(x, "updates");
-    n = list("packs", ".lapp", v);
-    for (int i = 0; i < n; i++)
-        bad |= add_app(apps, v[i]), free(v[i]);
-    n = list("patches", ".lpatch", v);
-    for (int i = 0; i < n; i++)
-        bad |= add_update(updates, v[i]), free(v[i]);
+    bad |= add_all(apps, "packs", ".lapp", add_app);
+    bad |= add_all(updates, "patches", ".lpatch", add_update);
     check_ways(updates);
     if (!bad) {
         const char *p = path("%s/index.json", dir);

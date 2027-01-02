@@ -55,7 +55,11 @@ const char *pack_file(const char *name);
 int pack_version(const char *name, char *version, size_t size);
 
 void os_version(char *v, size_t size);  /* VERSION_ID */
-const char *os_too_old(const cJSON *a); /* the LeptOS this app needs, if ours is older; or NULL */
+/* Does this app run on our LeptOS? An app's "needs_os" is the oldest it runs
+   on, its "last_os", if any, the last ("2027": all of that year's). Apps
+   run on every later LeptOS of the same year; on another year's they may. */
+enum { OS_FITS, OS_MAYBE, OS_TOO_OLD, OS_TOO_NEW };
+int os_fit(const cJSON *app);
 
 /* A file or link below PREFIX. */
 struct item { char *path, *link; char sha[65]; unsigned mode; };

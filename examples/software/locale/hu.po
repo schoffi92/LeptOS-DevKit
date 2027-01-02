@@ -30,6 +30,16 @@ msgstr "telepítve"
 msgid "New:"
 msgstr "Újdonság:"
 
+#: window.c:164
+#, c-format
+msgid "Runs on LeptOS up to %.30s only"
+msgstr "Legfeljebb LeptOS %.30s alatt fut"
+
+#: window.c:164
+#, c-format
+msgid "Made for LeptOS %.30s: it may not run on this one"
+msgstr "LeptOS %.30s rendszerhez készült: ezen lehet, hogy nem fut"
+
 #: window.c:162
 #, c-format
 msgid "Needs LeptOS %.30s or newer"
